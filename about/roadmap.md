@@ -21,7 +21,8 @@ description: "MyBatis SQL Visualizer 的开发路线：规划中的 MPJ fill 关
 
 ### 预览与诊断
 
-- Wrapper → SQL 静态解析（Lambda / 字符串 / MPJ / Kotlin），XML 与注解动态 SQL 预览（OGNL 面板）
+- Wrapper → SQL 静态解析（Lambda / 字符串 / MPJ / Kotlin / 自研 Wrapper 子类），XML 与注解动态 SQL 预览（OGNL 面板）
+- 独立 SQL 预览工作台：粘贴 SQL / mapper XML / iBatis 片段即识别，格式化、填值、复制或直接执行，粘贴即出性能建议
 - iBatis 2.x sqlMap 预览、参数交互与双向跳转（独立渲染链，按官方引擎保真对照）
 - MBG Example 语句预览按调用点还原条件（列名与操作符自调用点反推，左栏按条件文本可填）
 - 运行期拼接 SQL 填值，自研框架 `<pages>` 数据源 HQL 识别
@@ -50,7 +51,7 @@ description: "MyBatis SQL Visualizer 的开发路线：规划中的 MPJ fill 关
 
 - 多框架日志捕获（Log → SQL 还原），含 ShardingSphere 双段日志与 iBatis 2.x 三行组日志
 - 来源位置可选显示类名#方法名、跨通道去重折叠、风暴期追赶与丢弃计数
-- 耗时显示与慢查询检测、N+1 同模板计数徽章
+- 耗时显示与慢查询检测、N+1 同模板计数徽章与「疑似 N+1」行动徽章（可点开聚合视图）
 - 精确跳转源码、调用栈弹层点击帧跳转、定时任务线程调用栈
 - SQL 历史常驻页签：两级导航、收藏与钉住、正则检索、历史对比
 - 三种显示模式、多选批量复制、展示与导出脱敏

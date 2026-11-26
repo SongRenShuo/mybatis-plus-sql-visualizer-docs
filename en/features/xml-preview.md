@@ -25,18 +25,43 @@ When the carrier tag itself or an ancestor carries `type="hql"` / `"jpql"`, the 
 
 ## Mapper Two-Way Navigation
 
-Mapper XML `select` / `insert` / `update` / `delete` tag lines and Mapper interface method lines each get a navigation gutter icon, clicking either jumps to its counterpart: from the XML statement line to the interface method, and from the interface method to the XML statement.
+There are four navigation entry points between mapper XML and the Mapper interface, each with its own icon:
+
+| Location | Icon | Jumps to |
+|----------|------|----------|
+| XML statement line (`select` / `insert` / `update` / `delete`) | Navigation arrow | The matching interface method |
+| `<mapper namespace="...">` root tag line | "Jump to Mapper interface" | The interface class itself, even when it has no methods at all |
+| Interface method line | Navigation arrow | The matching XML statement |
+| Interface declaration line | "Class → its XML root tag" | The mapper XML root tag |
 
 Targets are resolved by `namespace` + tag `id`; when resolution fails no icon is shown — the plugin never guesses a same-named method as a fallback. The icons obey the gutter master switch and the "mapper XML statements" group switch in settings.
 
 Resolution runs on a custom IDE index: icons appear within milliseconds even in large projects, no longer slowing down with project size or going missing for long stretches; while the index is still warming up the icons don't flash away either — a statement confirmed to exist in this session stays put. Once an interface method is deleted or the `<mapper namespace>` is renamed, the icon is withdrawn immediately instead of lingering on a dead target.
 
-Beyond the icons, navigation is also wired into IDEA's native entries: Ctrl+B / Ctrl+Click jumps both ways between Mapper interface methods and XML statements, and Ctrl+Alt+Home pops up the "related symbols" chooser — the keys are owned by platform actions, so rebinding in the Keymap follows automatically.
+Beyond the icons, navigation is also wired into IDEA's native entries: Ctrl+B / Ctrl+Click jumps both ways between Mapper interface methods and XML statements, and Ctrl+Alt+Home pops up the "related symbols" chooser — the keys are owned by platform actions, so rebinding in the Keymap follows automatically. The root-tag and class-name icons honour both entries too.
 
 <GifPlayer src="/demo/mapper-nav-jump.gif" alt="Mapper two-way navigation: in UserMapper.xml, clicking the navigation icon on the selectUserListByXml statement line jumps to the matching selectUserListByXml method in the UserMapper interface; clicking the icon on that interface method line jumps back to the XML statement" />
 
-::: details Coexisting with peer navigation plugins (When to read: you have MyBatisCodeHelperPro or similar installed)
-When a peer MyBatis navigation plugin (currently: MyBatisCodeHelperPro) is enabled, it draws its own jump arrow on the same line — two icons stacked on one line help nobody, so this plugin **yields** its two navigation icons by default. The behavior is controlled by the setting "Yield Mapper navigation icons when a peer MyBatis navigation plugin is present" (on by default, in the same block as the gutter group switches): turn it off to keep this plugin's icons even when the peer is present. Other gutters (SQL preview, annotation SQL, JPA / HQL, JDBC, Wrapper chains, etc.) are unaffected by the yielding. The yield gate only applies to MyBatis mapper files — iBatis jump arrows always show, since competitors have no iBatis capability and there is no icon conflict (see [iBatis 2.x SQL Preview & Navigation](./ibatis-preview)).
+### SQL preview on interface method lines
+
+Besides the navigation arrow, a Mapper interface method line also carries an SQL preview icon, served by the same renderer as XML statement lines and gutter previews:
+
+- Click the icon, or put the caret on the method name / parameters / return type and press `Alt+Shift+Q` (the context menu is the same entry), to preview the XML statement that method is bound to — the parameter table, `<include>` and `${}` injection behave exactly as when clicking an XML statement line
+- When a `databaseId` variant exists, a chooser lets you pick the variant
+- Methods with no XML statement (including MyBatis-Plus built-in CRUD) still fall back to the previous chain, without misleading "not found" prompts
+- The annotation-SQL shortcut is method-scoped: with the caret on a declaration like `int createDemoTable();` (annotation on the previous line) it previews that method's own `@Select` / `@Update` instead of listing every annotation SQL in the file; the file-level list remains the fallback when the caret sits in blank class-body space
+- A method line therefore carries two icons, fixed in the order **preview on the left, navigation on the right**, mirroring the XML side. When yielding to a peer plugin only navigation yields and preview stays (all three competitors only draw jump arrows on the Java side), so with only MyBatisCodeHelperPro installed the line is no longer empty
+
+::: details Which parameters get a preview icon (When to read: icons look duplicated, or one is missing)
+In a signature like `List<Order> selectByXxx(@Param("ew") Wrapper<Order> ew)`, a Wrapper parameter on an interface or abstract method with no body is only the `${ew.customSqlSegment}` placeholder, not a previewable chain start — so the parameter name no longer carries an icon (previously it appeared beside the method-line preview icon, looking like a duplicate). Parameters of implementation classes and of interface `default` methods (which have a body) keep their icons.
+:::
+
+::: details Coexisting with peer navigation plugins (When to read: you have MyBatisCodeHelperPro / MyBatisX / MyBatisPlus or similar installed)
+When a peer MyBatis navigation plugin is enabled it draws its own jump arrow on the same line — two icons stacked on one line help nobody, so this plugin **yields** its navigation icons by default. The currently registered peers are MyBatisCodeHelperPro, MyBatisX and MyBatisPlus.
+
+Yielding covers **both sides**: neither mapper XML statement lines nor Mapper interface method lines show this plugin's navigation icons, leaving only the peer's set at that position; the root-tag and class-name icons yield the same way. The behaviour is controlled by the setting "Yield XML and Mapper navigation icons when a peer MyBatis navigation plugin is present" (on by default, in the same block as the gutter group switches); turn it off to keep this plugin's icons even when the peer is present — toggling it recomputes open mapper / XML files immediately, no reopening needed.
+
+The capability boundary is stated plainly: on the XML side all three peers draw arrows; on the Java side MyBatisX and MyBatisPlus draw them (anchored on the method name), while MyBatisCodeHelperPro's UAST arrow does not materialise on current platforms — with only that one installed the Java method line genuinely ends up empty after yielding, and the preview icon is still there. Other gutters (SQL preview, annotation SQL, JPA / HQL, JDBC, Wrapper chains, etc.) are unaffected. The yield gate only applies to MyBatis mapper files — iBatis jump arrows always show, since competitors have no iBatis capability and there is no icon conflict (see [iBatis 2.x SQL Preview & Navigation](./ibatis-preview)).
 :::
 
 ## Supported Dynamic Tags

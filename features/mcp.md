@@ -53,6 +53,10 @@ description: "MyBatis SQL Visualizer 的 MCP Server 把 SQL 能力交给 AI Agen
 
 比如 `sqlv_mapper_check` 除了静态契约核查，还能对渲染产物做写风险与性能分析——这是静态校验器产不出的实证形态。
 
+### 输出分档（省 AI 上下文）
+
+`sqlv_render_logs` 与 `sqlv_history_search` 支持一个可选的 `detail` 参数。不传时行为与原来完全一致——每条语句都带完整还原 SQL，历史契约不变；传 `detail=false` 拿到的是摘要档：一行头部加 160 字符的 SQL 预览，适合上下文预算紧张、只需要先看「有哪些」的场景。默认档不变意味着老会话里的调用不需要任何改动。
+
 ## 典型工作流
 
 <GifPlayer src="/demo/mcp-agent.gif" alt="AI Assistant 的 ACP agent 经 IDE 内置 MCP 调用 sqlv_check_sql：面板中出现 mcp: idea/sqlv_check_sql 调用卡，随后按工具返回的语句类型、dangerous 与 findings 给出分析结论" />
@@ -126,7 +130,9 @@ description: "MyBatis SQL Visualizer 的 MCP Server 把 SQL 能力交给 AI Agen
 - 十一个工具逐项启用 / 禁用
 - 「全部启用」「全部禁用」快捷切换
 
-所有变更即时生效：下一次工具列表刷新或工具调用就按新配置走，无需重启 IDE。
+所有变更即时生效：下一次工具列表刷新或工具调用就按新配置走，无需重启 IDE。子页里改动并确定即广播，挂到平台扩展点上的过滤 provider 当场热注册或热注销——不需要重启。
+
+门控到底有没有挂上，设置页 MCP 区有一行只读状态直接回答：已生效 / 平台契约未识别 / 已关闭 / 无此能力 / 已熔断 / 尚未探测，不用翻 `idea.log` 猜。平台过滤器契约若再变形，探测走的是白名单策略——出现任何未登记的方法形态就整份不注册；万一运行期仍被调到未知方法，代理先按返回类型给出安全值、并立刻把自己从平台扩展点摘掉，最坏结果是门控不生效而不是 MCP 服务不可用。需要逃生时还可以只关掉过滤注册、不卸载插件。
 
 禁用也不只是「从清单里消失」：所有工具共用的执行入口在每次调用前都会重新核对开关——外部会话即使记住了工具名直接调用，也会拿到 `TOOL_DISABLED` 错误，不会执行任何工具逻辑。
 

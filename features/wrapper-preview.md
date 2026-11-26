@@ -25,6 +25,7 @@ description: "查看 MyBatis-Plus Wrapper / LambdaQueryWrapper 生成的 SQL—�
 - 字符串版 `QueryWrapper` / `UpdateWrapper` / `DeleteWrapper`
 - `MPJLambdaWrapper` / `MPJQueryWrapper` 联表查询
 - `service.lambdaQuery()` / `service.lambdaUpdate()` 等服务链
+- 自研 Wrapper 子类（MPJ 套壳封装）：`CustomJoinWrapper extends AbstractLambdaJoinBaseWrapper<…>` 这类把 MPJ 整套复制改名、或在自己的框架里再包一层的 Wrapper，沿类型父链识别（按全限定名前缀、接口同名组合判定，依赖未索引时按链方法兜底）——声明行与 `selectJoinList` / `selectJoinOne` / `selectJoinMap` / `selectJoinCount` 调用行都能直接预览。join 消费族另有守卫：wrapper 没被识别时不输出 `WHERE id IN (?, ...)` 这类凭空条件的 SQL
 
 空参删除与更新调用同样有预览入口：`mapper.delete(null)` / `service.remove(null)` / `mapper.update(entity, null)` 这类「没拼任何条件」的调用行也挂 gutter 图标，预览面板给全表删除 / 更新的红字警示；非 MyBatis-Plus / JPA 接收者（如 `redisTemplate.delete(null)`）不亮图标。
 
@@ -58,6 +59,8 @@ description: "查看 MyBatis-Plus Wrapper / LambdaQueryWrapper 生成的 SQL—�
 - `list.remove(wrapper)` / `map.remove(k, wrapper)` 这类 JDK 容器上的同名调用不参与判型——方法名撞上不等于 SQL 消费
 
 `update(entity, wrapper)` 预览的 SET 部分逐列给出参数来源：每列各占一行（如 `patch.order_no`），填哪个改哪个，不再是一格填值全列共用。
+
+`setEntity(entity)` 同样按列拆开：实体全列展开出来的每个条件各占一个独立参数键（`query.id`、`query.password`…），左侧参数栏改哪个框只影响对应的那一个条件——此前所有条件共用一个匿名键，改任意一格整段 WHERE 都变成同一个值，点「清除」也只清掉第一个框。`setUpdateEntity` 与 `updatable(entity)` 的全列 SET 同批修正。
 
 ### 动态条件勾选
 
@@ -166,6 +169,17 @@ UPDATE / DELETE 缺少有效过滤条件时，点「执行 SQL」的确认弹窗
 
 预览出 SQL 的同时，面板顶部元信息行下方按静态规则逐条给出性能建议（如 `ORDER BY` 无 `LIMIT`、`LIKE` 含前导通配符、缺少 `WHERE`、子查询过深等）；红前缀 `⚠` 为警告、蓝前缀 `ℹ` 为提示，与 EXPLAIN 的真实执行计划同屏对照。可见文案按宽度预算截断（末尾补 `…`），**悬停可看全部建议的完整文本**。
 
+信息各归各位：警告正文只在顶部黄色横幅里出现一次（横幅悬停给全文，另有「复制错误信息」），元信息行不再重复贴一遍，表名与判型依据因此不会被警告挤掉；性能建议从元信息行搬到工具栏下方整行展示，不再被工具栏挤成半句，放不下时整行尾部省略、悬停给全文。
+
+### 实体字段的识别口径
+
+预览展开实体列时，认的是「真机语义」，不是类里出现的每一个字段：
+
+- 静态常量（`TABLE_NAME`、日志器等）不当表列
+- 父子类同名字段只保留子类那一条——`@TableLogic` / `@TableId` / `@Version` / `@TableField` 随子类字段生效，不再总是取父类那份
+- 参数类型提示与 XML 属性补全同步去噪：`serialVersionUID` 不出现在候选里，`@类@` 静态成员补全不受影响
+- 父类文件改过之后预览立即按新字段解析，不沿用旧缓存
+
 ### 逻辑删除注入
 
 实体含 `@TableLogic` 时自动追加 `AND deleted = 值`（值可在设置页配置，默认 0）。
@@ -179,6 +193,8 @@ IntelliJ IDEA Ultimate + Database 插件环境下，预览后自动创建临时 
 打开预览只显示 SQL，执行控制台在你第一次执行（或切换数据源）时才准备——预览打开不再把工程短暂拖进重索引，补全也不会跟着失灵。打开 mapper 文件时，插件还在后台预热一次预览装配（只算不建界面，结果丢弃），把冷启动成本挪到你点击之前，首次点开更快。
 
 面板状态行会如实说明当前数据源是怎么来的：活控制台绑定显示「已绑定」；只有记忆命中时显示「数据源（上次使用）」或「数据源（本模块上次使用）」——多模块工程里各模块记住各自上次用的源，不会串到别的模块的库；都没有则提示「未绑定数据源（在控制台执行一次查询即可绑定）」。
+
+数据源改名或 IDE 重建会让 UUID 与名字两级记忆同时落空。这时还有第三道兜底：按「URL + 用户 + 库名」的连接事实指纹恢复——唯一命中就静默复用，不再每次弹选择器；命中多条歧义则一律交给你选，不猜。
 
 执行用的控制台按**绑定身份**复用：预览头部绑定的是哪个库，就落在那个库的控制台上执行，不会再出现「预览显示已绑定 A 库、执行却跑在 B 库的既有控制台」的错位；你显式换过源之后，数据源选择器恢复完整的数据源列表。
 

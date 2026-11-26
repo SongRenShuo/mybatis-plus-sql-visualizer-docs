@@ -21,7 +21,8 @@ What's shipped and what's next. Per-feature details live in [Features](/en/featu
 
 ### Preview & diagnostics
 
-- Wrapper → SQL static parsing (Lambda / string / MPJ / Kotlin), plus XML and annotation dynamic-SQL preview (OGNL panel)
+- Wrapper → SQL static parsing (Lambda / string / MPJ / Kotlin / self-developed Wrapper subclasses), plus XML and annotation dynamic-SQL preview (OGNL panel)
+- Standalone SQL preview workbench: paste SQL / mapper XML / iBatis fragments and they are recognised, then formatted, filled, copied or executed — with performance advice on paste
 - iBatis 2.x sqlMap preview, interactive parameters and two-way navigation (dedicated render chain, golden-checked against the official engine)
 - MBG Example statement preview with conditions restored from call sites (column names and operators resolved backwards from the call site, fillable rows named after the conditions)
 - Fill-in values for runtime-concatenated SQL; HQL recognition for in-house `<pages>` datasources
@@ -50,7 +51,7 @@ See [SQL → Java](/en/features/sql-to-java) · [Code completion](/en/features/c
 
 - Multi-framework log capture (Log → SQL restoration), including ShardingSphere two-segment logs and iBatis 2.x three-line groups
 - Optional class#method in the source position, cross-channel dedup folding, storm catch-up and dropped counters
-- Duration display with slow-query detection, N+1 same-template counter badge
+- Duration display with slow-query detection, N+1 same-template counter badge and a "suspected N+1" action badge that opens a filtered aggregate view
 - Precise source jump, call-stack popup with click-to-frame navigation, scheduled-task thread stacks
 - Persistent SQL history tab: two-level navigation, favorites and pins, regex search, history diff
 - Three display modes, multi-select bulk copy, masking on display and export

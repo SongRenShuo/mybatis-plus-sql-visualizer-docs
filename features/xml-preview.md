@@ -25,18 +25,43 @@ mapper XML 的 `<select>` / `<update>` / `<delete>` / `<insert>` 行左侧 gutte
 
 ## Mapper 双向跳转
 
-mapper XML 的 `select` / `insert` / `update` / `delete` 标签行与 Mapper 接口方法行各出一枚跳转图标，点击互相跳转：XML 语句行跳到对应的接口方法，接口方法行跳到 XML 语句。
+mapper XML 与 Mapper 接口之间有四个方向的跳转入口，各自独立出图标：
+
+| 位置 | 图标 | 跳到 |
+|------|------|------|
+| XML 语句行（`select` / `insert` / `update` / `delete`） | 跳转箭头 | 对应的接口方法 |
+| `<mapper namespace="...">` 根标签行 | 「跳 Mapper 接口类」 | 对应的接口类（接口里一个方法都没有也能跳） |
+| 接口方法行 | 跳转箭头 | 对应的 XML 语句 |
+| 接口声明行 | 「类 → 对应 XML 根标签」 | mapper XML 根标签 |
 
 跳转目标按 `namespace` + 标签 `id` 解析，解析不到就不显示图标，也不会猜一个同名方法凑数。图标受设置页 gutter 总开关与「mapper XML 语句」分组开关控制。
 
 解析走 IDE 自定义索引：大工程里图标毫秒级出现，不再随项目体量变慢或长期缺席；索引尚未就绪时也不会闪没——本会话确认过存在的语句不再消失。接口方法删掉或 `<mapper namespace>` 改名后，图标立即摘除，不留「指向已死目标」的旧图标。
 
-除点击图标外，跳转也接入了 IDEA 原生入口：Ctrl+B / Ctrl+Click 在 Mapper 接口方法与 XML 语句间双向跳转，Ctrl+Alt+Home 弹出「关联符号」选择——键位归平台 action 所有，在 Keymap 里改绑自动跟随。
+除点击图标外，跳转也接入了 IDEA 原生入口：Ctrl+B / Ctrl+Click 在 Mapper 接口方法与 XML 语句间双向跳转，Ctrl+Alt+Home 弹出「关联符号」选择——键位归平台 action 所有，在 Keymap 里改绑自动跟随。根标签与类名两枚新图标同样接这两条原生入口。
 
 <GifPlayer src="/demo/mapper-nav-jump.gif" alt="Mapper 双向跳转：UserMapper.xml 里点 selectUserListByXml 语句行的跳转图标，编辑器落到 UserMapper 接口中同名的 selectUserListByXml 方法行；再点该接口方法行的跳转图标，跳回 XML 语句" />
 
-::: details 与同类导航插件共存（何时看：装了 MyBatisCodeHelperPro 等同类插件时）
-同类 MyBatis 导航插件（当前登记 MyBatisCodeHelperPro）启用时，对方会在同一行画自己的跳转箭头，两枚图标叠在一行没有意义——插件默认**让出**这两个跳转图标。行为由设置项「与同类 MyBatis 导航插件共存时让出 Mapper 跳转图标」控制（默认开，在 gutter 分组开关同一区块）：关闭后即使对方在位也保留本插件图标。其余 gutter（SQL 预览、注解 SQL、JPA / HQL、JDBC、Wrapper 链等）不受让位影响。让位门只作用于 MyBatis mapper 文件——iBatis 的跳转箭头照常显示，竞品没有 iBatis 能力、不存在图标冲突（见 [iBatis 2.x SQL 预览与跳转](./ibatis-preview)）。
+### 接口方法行的 SQL 预览
+
+Mapper 接口方法行除了跳转箭头，还有一枚 SQL 预览图标（与 XML 语句行、gutter 预览同一个渲染面）：
+
+- 点图标，或把光标停在方法名 / 参数 / 返回类型上按 `Alt+Shift+Q`（右键菜单同一入口），直接预览这个方法绑定的 XML 语句——参数表、`<include>`、`${}` 注入与 XML 语句行点击完全一致
+- 同名多方言（`databaseId`）变体弹选择器让你挑
+- 没有 XML 语句的方法（含 MyBatis-Plus 内置 CRUD）仍回落到原来的链，不出「未找到」这类错源提示
+- 注解 SQL 的快捷键按方法定位：光标停在 `int createDemoTable();` 这类声明行（注解在上一行）时直接预览该方法自己的 `@Select` / `@Update`，不再列出整个文件的注解 SQL；光标在类体空白处才回落到文件级列表
+- 方法行因此有两枚图标，顺序固定为**预览在左、跳转在右**，与 XML 语句行同构——开关同类插件让位时只让跳转、预览保留（三家竞品在 Java 侧都只有跳转箭头），只装 MyBatisCodeHelperPro 时开让位该行不再为空
+
+::: details 哪些参数上会出预览图标（何时看：图标看起来重复或某处没有图标）
+`List<Order> selectByXxx(@Param("ew") Wrapper<Order> ew)` 这种签名里，无方法体的接口 / 抽象方法上的 Wrapper 参数只是 `${ew.customSqlSegment}` 占位符、不是可预览的链起点，所以参数名上不再出图标（此前会在方法行预览图标旁边再出一枚，看着像重复）。实现类与接口 `default` 方法（有 body）的参数照旧出图标。
+:::
+
+::: details 与同类导航插件共存（何时看：装了 MyBatisCodeHelperPro / MyBatisX / MyBatisPlus 等同类插件时）
+同类 MyBatis 导航插件启用时，对方会在同一行画自己的跳转箭头，两枚图标叠在一行没有意义——插件默认**让出**跳转图标。当前登记的同类插件是 MyBatisCodeHelperPro、MyBatisX、MyBatisPlus。
+
+让位覆盖**两侧**：mapper XML 语句行与 Mapper 接口方法行都不再显示本插件的跳转图标，同一位置只留对方那一套；根标签与类名两枚跳转图标同理。行为由设置项「与同类 MyBatis 导航插件共存时让出 XML 与 Mapper 跳转图标」控制（默认开，与 gutter 分组开关同区块），关闭后即使对方在位也保留本插件图标，切换后已打开的 mapper / XML 立即重算、无需重开文件。
+
+能力边界如实说明：XML 侧三家都会画箭头；Java 侧 MyBatisX 与 MyBatisPlus 会画（锚方法名），MyBatisCodeHelperPro 的 UAST 箭头在当前平台不产出——只装它时，Java 方法行让位后确实会空，此时预览图标仍在。其余 gutter（SQL 预览、注解 SQL、JPA / HQL、JDBC、Wrapper 链等）不受让位影响。让位门只作用于 MyBatis mapper 文件——iBatis 的跳转箭头照常显示，竞品没有 iBatis 能力、不存在图标冲突（见 [iBatis 2.x SQL 预览与跳转](./ibatis-preview)）。
 :::
 
 ## 支持的动态标签

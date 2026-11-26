@@ -91,6 +91,7 @@ iBatis 的跳转箭头**不受**「与同类 MyBatis 导航插件共存时让位
 - 跳转是**语法级识别**：方法名 + 首参是字符串字面量，不做接收者类型解析。工程里若另有非 iBatis 的同名方法、且项目内恰有同名 sqlMap 语句，可能出现一次跳转；无目标时不产生任何效果。
 - 跨文件 id 清单（解析 `sqlMapConfig` 的 `<sqlMap resource>`）与 XML → Java 反查不在本期；跨文件 `<include>` 仅支持同文件与 namespace 回退。
 - Kotlin DAO 调用形态与 `<selectKey>` 隐式 id（`<insertId>-SelectKey`）暂不支持。
+- 自研框架里语句名写成 `组名@命名空间.语句id`（如 `cQAccountTypeByAccountType@custmg.qAccountTypeByAccountType`）时，`@` 是语句标识符的一部分。这类形态走快捷键预览同样能认：标识符判据接受 `@`，JDBC 通道认领后若渲染不出内容会自动再按 iBatis 语句解析一次——查到才接管，查不到仍给原来那句提示，不会静默换成别的结果。
 :::
 
 ## SQL 日志列表

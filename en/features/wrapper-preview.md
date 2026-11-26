@@ -24,6 +24,7 @@ Other preview icons (annotation SQL, XML, JPA/HQL, and more) keep the single-cli
 - String-based `QueryWrapper` / `UpdateWrapper` / `DeleteWrapper`
 - `MPJLambdaWrapper` / `MPJQueryWrapper` JOIN queries
 - `service.lambdaQuery()` / `service.lambdaUpdate()` and similar service chains
+- Self-developed Wrapper subclasses (MPJ shells): wrappers such as `CustomJoinWrapper extends AbstractLambdaJoinBaseWrapper<…>` — a copy of MPJ renamed wholesale, or another layer wrapped around it in your own framework — are recognised along the type's parent chain (by fully-qualified name prefix and by interface-name combination, falling back to chain-method detection when dependencies are not indexed). Both the declaration line and the `selectJoinList` / `selectJoinOne` / `selectJoinMap` / `selectJoinCount` call lines preview directly. The join-consuming family also has a guard: when the wrapper is not recognised, no SQL with invented conditions such as `WHERE id IN (?, ...)` is produced
 
 Empty-parameter delete and update calls get preview anchors too: `mapper.delete(null)` / `service.remove(null)` / `mapper.update(entity, null)` — calls with no conditions attached — carry a gutter icon, and the panel shows a red full-table delete/update warning; non-MyBatis-Plus / JPA receivers (e.g. `redisTemplate.delete(null)`) stay unlit.
 
@@ -57,6 +58,8 @@ The boundaries of type inference are equally visible:
 - Same-named calls on JDK containers (`list.remove(wrapper)` / `map.remove(k, wrapper)`) don't count as SQL consumption — a method-name collision is not a MyBatis-Plus consumption
 
 For `update(entity, wrapper)` previews the SET section gets a parameter source per column: one row each (e.g. `patch.order_no`), fill whichever column you want to change — no longer a single shared input that overwrites every column at once.
+
+`setEntity(entity)` splits the same way: every condition expanded from the entity's columns gets its own parameter key (`query.id`, `query.password`, …), so editing one input in the parameter panel affects only that one condition. Previously all conditions shared a single anonymous key — editing any input rewrote the entire WHERE clause to that value, and "Clear" only emptied the first box. The full-column SET of `setUpdateEntity` and `updatable(entity)` is fixed in the same pass.
 
 ### Dynamic Condition Toggles
 
@@ -165,6 +168,17 @@ Both kinds share the one dialog with the unbounded-write traits and add no extra
 
 As soon as the preview renders SQL, the panel lists static performance advice line by line below the meta row (`ORDER BY` without `LIMIT`, `LIKE` with a leading wildcard, a missing `WHERE`, overly deep subqueries and so on). A red `⚠` prefix marks warnings and a blue `ℹ` prefix marks hints, sitting side by side with the real EXPLAIN plan. The visible text is truncated to a width budget (an ellipsis at the end); **hover to read the full text of every suggestion**.
 
+Each piece of information stays in its own place: warning text appears once, in the yellow banner at the top (hover for the full text, plus "Copy error message"), and the meta row no longer repeats it — so the table name and the type-inference basis are not squeezed out by a warning. Performance advice moved out of the meta row onto a full line below the toolbar, no longer cut to half a sentence by the toolbar; when it does not fit the line end is ellipsized and hover reveals the full text.
+
+### How entity fields are recognised
+
+Expanding entity columns follows what the JVM actually sees, not every field that appears in the class:
+
+- Static constants (`TABLE_NAME`, loggers and the like) are not table columns
+- A field name shared between a parent and a child class keeps only the child declaration — `@TableLogic` / `@TableId` / `@Version` / `@TableField` apply from the child field, instead of always taking the parent's
+- Parameter type hints and XML attribute completion are de-noised the same way: `serialVersionUID` never appears among candidates, while `@Class@` static-member completion is unaffected
+- After a parent class file changes, previews resolve the new fields immediately instead of reusing a stale cache
+
 ### Logic Delete Injection
 
 Entities with `@TableLogic` auto-append `AND deleted = value` (the value is configurable in settings, default 0).
@@ -178,6 +192,8 @@ With IntelliJ IDEA Ultimate + Database plugin, a temporary `.sql` file is create
 Opening a preview only shows the SQL — the execution console is prepared when you first execute (or switch data source), so opening a preview no longer drags the whole project into a brief re-index and completion stays responsive. Opening a mapper file also triggers one background warm-up of the preview assembly (compute-only, no UI built, result discarded), moving the cold-start cost to before your click so the first open is faster.
 
 The panel's status row is explicit about where the current data source came from: an active console binding reads "bound"; when only a memory hit applies it reads "data source (last used)" or "data source (last used in this module)" — in a multi-module project each module remembers its own source and never borrows another module's database; with neither, it says "no data source bound (run one query in the console to bind)".
+
+Renaming a data source or rebuilding the IDE can wipe out both levels of memory at once (UUID and name). A third fallback covers that: recovery by the connection's fact fingerprint — URL, user and database name. A unique match is reused silently instead of popping the picker every time; several identical fingerprints mean ambiguity, and the choice goes to you rather than being guessed.
 
 The console used for execution is reused by **binding identity**: whichever database the preview header is bound to is the console the statement runs on — the old "preview says bound to A, execution lands on B's existing console" mismatch is gone; after you explicitly switch sources, the data-source picker restores the full data source list.
 

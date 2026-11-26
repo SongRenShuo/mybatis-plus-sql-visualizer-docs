@@ -84,7 +84,7 @@ description: "插件全部配置集中在 Settings > Tools > SQL Visualizer，�
 |--------|--------|------|
 | SQL / 参数前缀 | `Preparing:` / `Parameters:` | 控制台日志识别前缀 |
 | 项目启动时自动开始监听 | 关 | 打开项目、运行项目时自动开始捕捉（等价自动点「捕捉」）；开启设置本身不立即开始监听，等运行项目触发。手动停止后本会话不再自动弹回，再次运行项目时恢复自动开始 |
-| 发现 SQL 自动打开窗口 | 开 | 捕获到 SQL 时自动展开日志工具窗口（60 秒防抖、不抢焦点）；窗口被手动关闭后本会话内不再自动展开，重新开启开关、重启 IDE 或（自动监听开启时）再次运行项目后恢复 |
+| 发现 SQL 自动打开窗口 | 开 | 捕获到 SQL 时自动展开日志工具窗口（60 秒防抖、不抢焦点）；窗口被手动关闭后本会话内不再自动展开，重新开启开关、重启 IDE 或（自动监听开启时）再次运行项目后恢复。另有子开关「自动展开时让位给正在使用的面板」（默认开，父开关关闭时禁用）：同一侧栏已有其他工具窗口在显示时不展开，避免把 API 调试 / HTTP Client / Database 顶掉，SQL 照常捕获 |
 | 关闭工具窗口时停止监听 | 关 | 日志工具窗口被关闭时自动停止捕捉 |
 | 自动注入源码捕获拦截器 | 关 | 触发型开关：勾选时立即在项目中生成一次 `SqlSourceInterceptor` 与配置类（已存在则跳过），重启应用后实时日志携带源码位置。详见 [SQL 日志工具窗口 · 跳转到源码](../features/sql-log.md#跳转到源码) |
 | 增强捕获 | 开 | 字节码增强捕获通道，默认开启、勾选即授权（不再弹注入确认）：首轮运行即带 agent 完整采集——无需应用开启 SQL 日志，即得真实参数、毫秒级耗时、影响行数与真实源码位置；已在运行的应用进程由监听启动时的补扫直接接管；关掉开关回落控制台捕获；停止监听时联动停掉应用内采集 |
@@ -152,7 +152,7 @@ description: "插件全部配置集中在 Settings > Tools > SQL Visualizer，�
   <figcaption class="visually-hidden">OrderMapper.xml 的注入着色：select 标签与 SQL 关键字着色、${orderBy} 占位单独高亮</figcaption>
 </figure>
 
-**Mapper 双向跳转图标与共存让位**：mapper XML 语句行与 Mapper 接口方法行之间互跳的 gutter 图标（见 [XML 预览 · Mapper 双向跳转](../features/xml-preview.md#mapper-双向跳转)）受上面的总开关与「mapper XML 语句」组开关控制。另有设置项「**与同类 MyBatis 导航插件共存时让出 Mapper 跳转图标**」（默认开，与 gutter 分组开关同区块）：检测到同类 MyBatis 导航插件（当前登记 MyBatisCodeHelperPro）启用时隐藏这两个跳转图标，避免与对方自带的箭头叠在一行；关闭则即使对方在位也保留本插件图标。
+**Mapper 双向跳转图标与共存让位**：mapper XML 语句行与 Mapper 接口方法行之间互跳的 gutter 图标（见 [XML 预览 · Mapper 双向跳转](../features/xml-preview.md#mapper-双向跳转)）受上面的总开关与「mapper XML 语句」组开关控制。另有设置项「**与同类 MyBatis 导航插件共存时让出 XML 与 Mapper 跳转图标**」（默认开，与 gutter 分组开关同区块）：检测到同类 MyBatis 导航插件（当前登记 MyBatisCodeHelperPro、MyBatisX、MyBatisPlus）启用时隐藏跳转图标，避免与对方自带的箭头叠在一行；让位覆盖 XML 语句行与 Mapper 接口方法行两侧，切换后已打开的文件立即重算。关闭则即使对方在位也保留本插件图标。
 
 ## MCP 工具
 

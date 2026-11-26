@@ -60,7 +60,10 @@ Database badges show only the database type by default; enabling "Show full data
 - **Quiet console**: the agent's output in the application console is silent by default — only real degradations and circuit breaks are still reported (budget exhaustion, kill switch, registration blind spots and the like). To troubleshoot, append `logLevel=debug` to the `-javaagent` argument to restore the full detail.
 - **Turning it off**: collection stops and console capture takes over so the list never runs dry; the setting can be re-enabled at any time, with no cooldown.
 - **About the warning**: premain startup injection is the JVM's expected loading path and no longer produces the dynamic-attach warning; only when injection fails and falls back to dynamic attach (attach) may the application console on JDK 21+ show one agent warning (JEP 451) — expected behavior, a warning only, no impact on your app.
+- **Older JDKs**: the target application must run JDK 8 or newer. For projects on JDK 6/7 the version is checked before injection, and anything below 8 is skipped with a one-off explanation so application startup is unaffected (the agent is Java 8 bytecode, and JDK 6/7 cannot load its entry class — forcing injection would terminate the application JVM at startup). The settings status line states "target JDK below 8, injection skipped" and reflects the current run: running a newer JDK after an older one does not hide today's skip behind last run's "connection lost".
 - **Collection follows the listening state**: stopping listening also stops in-app collection — no more capture-and-discard waste; re-enabling listening resumes it, and after the agent mounts on project startup the listening state is reconciled automatically, so a project started with listening off no longer collects for nothing.
+- **Multiple modules in parallel**: yielding is decided per console line by process ownership — processes running the agent still yield to avoid double reporting, while modules without the agent keep parsing from the console, so "two modules, only one has the agent, the other goes dark" no longer happens
+- **Several applications at once**: each console's capture channel is wired up when the console is created, so the application started first still has one when you click "Start capture" later — the two collect independently, and "each one shows SQL when run alone but only the later one when run together" no longer happens
 :::
 
 ::: details Console-capture log formats and restore details (When to read: you only use the console channel and your logs are unusual or capture seems incomplete)
@@ -71,6 +74,7 @@ With enhanced capture none of this applies — skip it, along with the "log form
 - **Missing-parameter hints**: if a statement had no parameter-binding log captured at all, the preview says so and guides you to enable TRACE level (for JdbcTemplate it names `org.springframework.jdbc.core` specifically); only genuinely incomplete parameters report a count mismatch
 - **Statement-line-only projects**: after 1 second of silence the statement is judged complete and handed over (JdbcTemplate on DEBUG only, Tomcat spawning a thread per request), instead of staying stuck at "N lines scanned / 0 produced"
 - **Tail flush**: the MyBatis and Hibernate channels gained a silent flush — the last few SQL statements before a session ends no longer wait for the next execution to show up, matching the existing JdbcTemplate behavior
+- **Driver-internal statements**: the batch of system-variable queries an older driver runs when establishing a connection (mysql-connector 5.1's `SELECT @@session...` and friends) is recognized as driver-internal and filtered by default, instead of filling the top of the log
 :::
 
 Manual log pasting lives in the panel's "Log → SQL" tab — paste MyBatis / Hibernate / JdbcTemplate log text and it is restored into executable SQL, or read straight from the clipboard in one click:
@@ -82,6 +86,8 @@ Manual log pasting lives in the panel's "Log → SQL" tab — paste MyBatis / Hi
 ### Auto-Open Tool Window
 
 When the setting "Auto-open log window on SQL found" (on by default) is active, capturing the first SQL auto-opens the log tool window — debounced to once per 60 seconds, without stealing editor focus.
+
+In the new UI a side stripe shows one panel at a time, so auto-open also reads the room: when another tool window is already showing in the same stripe (you are watching an HTTP response, the HTTP Client, or the Database), it does not expand — SQL is still captured and waiting when you switch back, and the panel you were using is never shoved aside. A sub-switch in the settings SQL Log group, "Yield to the panel in use when auto-opening" (on by default, greyed out while the parent switch is off), controls this; turning it off restores unconditional opening.
 
 ::: details Open conditions and restore rules (When to read: the window "keeps popping back" or stops opening)
 - It only follows SQL capture: if the switch is on but capture has never started ("Auto-start listening on project launch" also off), nothing opens; clicking "Stop capture" disables auto-open as well.
@@ -109,7 +115,8 @@ Left to right, the SQL log tab's toolbar carries: capture, manage suppression ru
 ## SQL Highlighting & Execution Time
 
 - SQL summaries in the list are lexically colored: keywords, table names, strings, numbers and comments each in their own color; timestamps are dimmed gray, while durations are colored relative to the slow-query threshold
-- Durations on enhanced-capture entries are the real measured execution time (millisecond-accurate); console capture instead parses them from the log, supporting p6spy `elapsed`, MyBatis-Plus `Time:` output and a custom time prefix (configurable in settings, default `Time:`)
+- Durations on enhanced-capture entries are the real measured execution time (millisecond-accurate); console capture instead parses them from the log, supporting p6spy `elapsed`, MyBatis-Plus `Time:` output and a custom time prefix (configurable in settings, default `Time:`). The two sources are distinguishable in the list — a parsed approximation is prefixed with `~`, while a measured value is shown as-is
+- When the debugger suspends the application inside the same measurement window, enhanced-capture durations are reduced by the overlap between the suspension and that window: leaving the app at a breakpoint for ten minutes does not record that statement as a very slow query
 - With slow-query threshold T (default 1000ms, adjustable), durations `< T/2` are green, `T/2 ≤ duration < T` are orange, and `≥ T` are red; unknown durations are gray. A slow-query counter appears when slow queries are detected
 - The icon group on the left of the list provides sorting by time, duration and line number, plus same-structure clustering and grouping by target database; time and duration support ascending / descending order
 
@@ -150,6 +157,16 @@ Hunting a slow SQL has two steps: **find it** in the list, then **understand it*
 <GifPlayer src="/demo/slow-query-highlight.gif" alt="Slow-query durations appear in red, the panel shows a slow-query count, and the All dropdown is used to show only slow queries" />
 
 <GifPlayer src="/demo/n1-badge.gif" alt="Looping a single-row lookup on the same table five times: the list fills with structurally identical SELECTs differing only in the WHERE id value, the meta line reports the same-structure count, and the context menu offers 'Show only this structure'" />
+
+#### The suspected N+1 badge
+
+The amber same-structure count tells you *how many* entries look alike. When the count itself becomes a signal, a second badge says so in red: once one parameterised template accumulates **five or more** entries, its meta line carries a red "Suspected N+1 (N entries)" badge. Amber is a count, red is an action recommendation — the two are deliberately layered rather than merged.
+
+The decision is bucketed by **thread plus a 60-second sliding window**, which is what separates a loop from ordinary traffic: a query fired once per iteration inside a loop repeats within a short window on one thread and is flagged, while the same template spread across concurrent requests on different threads is not. Entries with no thread name (console lines without a thread prefix) fall back to a session-level window.
+
+Click the badge to see the whole picture: the list filters down to that template, and a summary line above reports the entry count, the first and last timestamps, and the threads involved — spelling out "spread across N threads" when they differ. "Show all" or Esc leaves the view. The older right-click "Show only this structure" entry still works as before.
+
+Detection is independent of SQL deduplication: turning dedup off only stops duplicate rows from collapsing for display, and N+1 detection keeps working. Both the threshold and the switch can be adjusted for those who need to tune them.
 
 **Understand it in the preview**: open any preview (double-click a log entry, or use a Wrapper / XML / JPA gutter icon) and the panel's meta line is followed by static performance advice — each item starts with `⚠` (warning, red) or `ℹ` (suggestion, blue) and items are separated by `；`; when the line runs out of room it truncates with an ellipsis and the full text appears on hover. The rules target the usual "index unusable / full scan / oversized result set" shapes, for example:
 
@@ -247,6 +264,7 @@ An enhanced-capture entry carries more than a single execution point — it carr
 
 <GifPlayer src="/demo/stack-scheduler-thread.gif" alt="Call stack of a scheduler thread: double-clicking a SchedulerDemoTask entry in the SQL log opens the preview, hovering the meta row's Call stack opens a popup titled 'Call stack · scheduling-1' whose frames read internal frames 16 / invoke SqlSessionInterceptor:425 / selectOne SqlSessionTemplate:160 / pollUser SchedulerDemoTask:40, and clicking the pollUser frame jumps to line 40 of that source" />
 - "Copy full call stack" at the bottom copies the raw snapshot verbatim, ready to paste into an issue or a chat
+- **Proxy frames become readable and jumpable**: JDK proxy frames are decoded back to the business interface's fully-qualified name carrying the call's identity, and CGLIB-enhanced frames have their suffix stripped to reveal the base class — clicking a proxy frame lands on the interface or base class source instead of a `$Proxy7` / `$$SpringCGLIB$$0` you cannot place. When decoding fails the frame is left as-is, with no guessed class pasted in
 
 How many frames are kept is configurable — "Call-stack snapshot frames" in settings (default 24, range 12–64): sampled at both ends, the top keeps JDBC / engine-side frames and the bottom always keeps 8 business-side frames, joined by an omission marker in the middle. Changes take effect via a hot push on save — no application restart.
 

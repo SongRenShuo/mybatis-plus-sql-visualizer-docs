@@ -91,6 +91,7 @@ iBatis jump arrows are **not** affected by the "yield Mapper jump icons when a s
 - Navigation is **syntax-level**: method name + a string-literal first argument, without receiver type resolution. If the project happens to contain a non-iBatis method of the same name and a sqlMap statement with the same id, one mis-jump is possible; with no target, nothing happens.
 - Cross-file id registries (parsing `<sqlMap resource>` from `sqlMapConfig`) and XML → Java reverse lookup are not in this release; cross-file `<include>` supports the same file and namespace fallback only.
 - Kotlin DAO call forms and implicit `<selectKey>` ids (`<insertId>-SelectKey`) are not supported yet.
+- In self-developed frameworks a statement name may be written as `group@namespace.statementId` (for example `cQAccountTypeByAccountType@custmg.qAccountTypeByAccountType`), where `@` belongs to the identifier. Shortcut preview recognises that form too: the identifier test accepts `@`, and if the JDBC channel claims the call but renders nothing it retries as an iBatis statement — taking over only when the lookup succeeds, and otherwise showing the original prompt instead of quietly returning something else.
 :::
 
 ## SQL log list

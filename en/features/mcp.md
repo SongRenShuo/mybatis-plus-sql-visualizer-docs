@@ -53,6 +53,10 @@ The plugin's checks and hints produce confidence scores — "might be risky", "w
 
 For example, `sqlv_mapper_check` goes beyond static contract checking and can also analyze rendered output for write risks and performance — empirical evidence no static verifier can produce.
 
+### Output tiers (saving AI context)
+
+`sqlv_render_logs` and `sqlv_history_search` accept an optional `detail` parameter. Omitting it keeps the previous behaviour exactly — every statement comes with its full restored SQL, so the historical contract is untouched. Passing `detail=false` yields the summary tier: one header line plus a 160-character SQL preview, handy when the context budget is tight and you only need to see what is there first. The unchanged default means calls in existing sessions need no edits at all.
+
 ## A Typical Workflow
 
 <GifPlayer src="/demo/mcp-agent.gif" alt="The ACP agent in AI Assistant calling the plugin MCP tool sqlv_check_sql over the built-in MCP server: an mcp: idea/sqlv_check_sql call card appears, followed by a conclusion drawn from the returned statement type, dangerous flag and findings" />
@@ -126,7 +130,9 @@ Settings → the "MCP Tools" page provides a gating area:
 - Per-tool enable / disable for all eleven tools
 - "Enable all" / "Disable all" shortcuts
 
-Every change takes effect immediately: the next tool-list refresh or tool call follows the new configuration — no IDE restart needed.
+Every change takes effect immediately: the next tool-list refresh or tool call follows the new configuration — no IDE restart needed. Applying changes on this sub-page broadcasts them, so the filter provider attached to the platform extension point is hot-registered or hot-removed on the spot instead of waiting for a restart.
+
+Whether gating actually engaged is answered by a read-only status line in the MCP area of settings: engaged / platform contract not recognised / off / not available / circuit-broken / not probed yet — no need to dig through `idea.log`. Should the platform's filter contract shift again, probing follows a whitelist policy: any unregistered method shape means nothing gets registered at all. And if an unknown method is somehow invoked at runtime, the proxy returns a safe value by return type and immediately detaches itself from the platform extension point — the worst outcome is gating not taking effect, never an unusable MCP service. For an escape hatch you can disable just the filter registration without uninstalling the plugin.
 
 Disabling is not just "disappearing from the list": the shared execution entry re-checks the switches before every call — an external session that remembers a tool's name and calls it directly gets a `TOOL_DISABLED` error, and no tool logic runs.
 
