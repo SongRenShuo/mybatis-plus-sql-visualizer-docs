@@ -166,6 +166,8 @@ The decision is bucketed by **thread plus a 60-second sliding window**, which is
 
 Click the badge to see the whole picture: the list filters down to that template, and a summary line above reports the entry count, the first and last timestamps, and the threads involved — spelling out "spread across N threads" when they differ. "Show all" or Esc leaves the view. The older right-click "Show only this structure" entry still works as before.
 
+<GifPlayer src="/demo/nplus1.gif" alt="A demo app queries row by row in a loop, triggering N+1: the list shows the red 'N same-structure entries — Suspected N+1' badge; clicking it enters the aggregated filtered view, where a summary line reports the entry count, first/last timestamps and the threads involved; 'Show all' exits" />
+
 Detection is independent of SQL deduplication: turning dedup off only stops duplicate rows from collapsing for display, and N+1 detection keeps working. Both the threshold and the switch can be adjusted for those who need to tune them.
 
 **Understand it in the preview**: open any preview (double-click a log entry, or use a Wrapper / XML / JPA gutter icon) and the panel's meta line is followed by static performance advice — each item starts with `⚠` (warning, red) or `ℹ` (suggestion, blue) and items are separated by `；`; when the line runs out of room it truncates with an ellipsis and the full text appears on hover. The rules target the usual "index unusable / full scan / oversized result set" shapes, for example:
