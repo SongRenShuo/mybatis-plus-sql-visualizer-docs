@@ -1,8 +1,14 @@
 [
   {
+    "version": "2026.11.27",
+    "date": "2026-11-27",
+    "notesHtml": "<ul>\n    <li>Mapper 接口方法行新增预览图标, 点图标或按 Alt+Shift+Q 直接预览对应 XML 语句, 让位时只让跳转预览保留</li>\n    <li>自研 Wrapper 子类现在也能预览了, 沿类型父链识别 MPJ 套壳封装, 声明行与 selectJoinList 等调用行都能直接预览</li>\n    <li>方法行两枚图标锁定为预览在左跳转在右, 改用 alignment 分列排布, 真机多轮复用与注册顺序不再影响左右序</li>\n    <li>方法行的 Wrapper 参数不再多出一枚重复预览图标, 无方法体的接口参数只作占位符不标</li>\n    <li>注解 SQL 的快捷键按方法定位, 光标停在方法声明行直接出该方法自己的 <code>@Select</code> 等语句, 不再弹全文件列表</li>\n    <li>修复两个应用同时开着时先启动的那个不再丢 SQL, 捕获通道先于捕获开启装配, 先建的控制台也能自动生效</li>\n    <li>修复预览链两处 UI 线程卡顿与一处回填丢失, 兜底锚点解析移到后台线程, 缺失片段选完即回填</li>\n    <li>修复从日志面板点设置停在 SQL 日志页中间的问题, 只切页时落点复位到页顶, 带目标定位不受影响</li>\n    <li>join 消费族加了守卫, wrapper 未识别时不再输出 WHERE id IN 这类凭空条件的错误 SQL</li>\n    <li>让位开关切换不再触发全项目重新分析, 只重算当前打开着的文件</li>\n    <li>发现 SQL 自动打开日志窗不再顶掉正在用的面板, 同侧已有工具窗时不展开, 设置页新增让位子开关</li>\n    <li>gutter 判定改为先做低成本判断, 补全上下文预热加了每项目次数上限</li>\n    <li>好用的话，欢迎到 Marketplace 页评分留言</li>\n</ul>",
+    "summaryZh": "Mapper 接口方法行新增预览图标, 点图标或按 Alt+Shift+Q 直接预览对应 XML 语句, 让位时只让跳转预览保留"
+  },
+  {
     "version": "2026.11.25",
     "date": "2026-11-25",
-    "notesHtml": "<ul>\n    <li>Mapper XML 根标签也加跳转图标, 点击或 Ctrl+B 或 Ctrl+Alt+Home 跳到接口类, 接口无方法也能跳</li>\n    <li>Mapper 接口类名也加跳转图标, 点击或 Ctrl+B 或 GotoRelated 跳到 XML 根标签, 对齐同类插件类级箭头</li>\n    <li>让位覆盖 XML 与 Mapper 两侧, 同类插件在位时只留对方图标, 切开关后立即重算, 让位登记扩到 MyBatisX 与 MyBatisPlus</li>\n    <li>好用的话，欢迎到 Marketplace 页评分留言</li>\n</ul>",
+    "notesHtml": "<ul>\n    <li>Mapper XML 根标签也加跳转图标, 点击或 Ctrl+B 或 Ctrl+Alt+Home 跳到接口类, 接口无方法也能跳</li>\n    <li>Mapper 接口类名也加跳转图标, 点击或 Ctrl+B 或 GotoRelated 跳到 XML 根标签, 对齐同类插件类级箭头</li>\n    <li>让位覆盖 XML 与 Mapper 两侧, 同类插件在位时只留对方图标, 切开关后立即重算, 让位登记扩到 MyBatisX 与 MyBatisPlus</li>\n</ul>",
     "summaryZh": "Mapper XML 根标签也加跳转图标, 点击或 Ctrl+B 或 Ctrl+Alt+Home 跳到接口类, 接口无方法也能跳"
   },
   {
@@ -127,7 +133,7 @@
   },
   {
     "version": "2026.10.13",
-    "date": "2026-10-15",
+    "date": "2026-10-13",
     "notesHtml": "<ul>\n    <li>增强捕获与控制台对同一 SQL 的观测融合，补齐源码跳转与耗时信息</li>\n    <li>增强捕获接管瞬间同一次执行重复成两行修复</li>\n    <li>原生控制台结果组件无收益摘取收敛</li>\n    <li>SQL 快捷模板失败反馈不再静默</li>\n    <li>历史与 XML 编辑性能优化</li>\n    <li>mapper XML 高亮与补全再收敛，新增引用导航、代码折叠与颜色设置</li>\n    <li>方言引号不匹配静态告警</li>\n    <li>SQL 快捷模板支持光标压在表名上使用</li>\n    <li>更多 SQL 承载形态可预览，含同工程方法返回与 StringBuffer 拼接</li>\n    <li>嵌入列名前缀按工程 Hibernate 命名策略解析，预览列名与真库一致</li>\n    <li>首次点执行 SQL 看不到结果的问题修复</li>\n    <li>MPJ 联表 ON 两侧列别名与 JOIN 图标签页若干修复</li>\n    <li>mapper XML 语法高亮与列名补全</li>\n    <li>SQL 历史工作流，条目钉住、正则检索、多格式导出与版本对比</li>\n    <li>预览参数预设，按语句隔离并可折叠</li>\n    <li>分页拦截器模拟，LIMIT 与 COUNT 可分别控制</li>\n    <li>EXPLAIN 结构化渲染，新增 Oracle 与 SQL Server 模板</li>\n    <li>MCP 新增本地 SQL 历史检索工具</li>\n    <li>增强捕获支持 PostgreSQL / Oracle / SQL Server / 达梦运行中应用</li>\n    <li>原生 MyBatis 拦截器自动注入</li>\n    <li>数据源上下文角标，可切换仅显示数据库类型</li>\n    <li>动态 SQL 条件求值结果标注与 N+1 同模板计数徽章</li>\n    <li>CRUD 与回滚 SQL 可移植导出，日志转 SQL 支持从剪贴板读取</li>\n    <li>设置落地页能力矩阵与引导通知试用按钮</li>\n    <li>空态与引导链接点击定位设置项</li>\n</ul>",
     "summaryZh": "增强捕获与控制台对同一 SQL 的观测融合，补齐源码跳转与耗时信息"
   },
