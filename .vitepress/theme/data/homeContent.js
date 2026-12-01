@@ -51,7 +51,7 @@ export const homeContent = {
       offline: '下载离线包',
       offlineHref: 'https://gitee.com/songrenshuo/mybatis-plus-sql-visualizer/releases',
       offlineTrack: 'gitee-releases',
-      highlights: ['更新无需重启 IDEA', '内网环境离线可用', '不发使用数据 · 代码不出本机'],
+      highlights: ['更新无需重启 IDEA', '内网环境离线可用', '零上报 · 代码不出本机'],
       statLabels: ['最新版本', 'IDEA 支持', '开源协议'],
       installPath: 'Settings → Plugins → Marketplace 搜索 MyBatis SQL Visualizer',
       codeJavaLabel: 'UserService.java',
@@ -303,7 +303,7 @@ export const homeContent = {
       titleAccent: '免费',
       title: '完全免费',
       description: '只有一档，没有付费版。所有功能永久免费，无需注册，无需登录。',
-      headline: ['¥0 永久使用', 'Apache-2.0 开源', '不发使用数据 · 代码不出本机', '15 种数据库方言'],
+      headline: ['¥0 永久使用', 'Apache-2.0 开源', '零上报 · 代码不出本机', '15 种数据库方言'],
       groups: [
         {
           name: 'SQL 预览',
