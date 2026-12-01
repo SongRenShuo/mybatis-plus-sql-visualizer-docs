@@ -138,11 +138,20 @@ export default defineConfig({
   // 默认语言
   lang: 'zh-CN',
 
-  // 主题：支持亮暗切换，默认亮色（'switch' 不跟随系统暗色偏好）
-  appearance: 'switch',
+  // 主题：保留右上角亮暗切换，但首次访问一律亮色，不跟随系统 prefers-color-scheme。
+  // 注意不能用 'switch'——它不是 VitePress 的合法取值，会被当成「真值 + 非 dark」处理，
+  // 客户端 initialValue 落成 'auto'：首屏脚本先渲染亮色，水合后系统是暗色就翻成暗色（闪一下）。
+  // 传对象形式时 initialValue 会覆盖 VitePress 的默认 'auto'，首屏脚本与客户端都取 'light'，不闪。
+  appearance: { initialValue: 'light' },
 
   // 自定义 head
   head: [
+    // 老访客一次性迁移：旧配置把默认值 'auto' 写进了 localStorage，会盖过上面的 'light'
+    // 默认、继续跟随系统暗色。本脚本排在 VitePress 的 check-dark-mode 之前执行，只跑一次
+    // （靠 flag 键去重）：把残留的 'auto' 改写成 'light'，手动切过暗色的 'dark' 不受影响。
+    // 只跑一次是必须的——@vueuse 的 useDark 在「切换目标 == 系统偏好」时会存 'auto'，
+    // 那种 'auto' 是用户的显式选择，不能每次加载都被抹成亮色。
+    ['script', {}, `;(()=>{try{const k='vitepress-theme-appearance',f='vitepress-theme-light-default-v1';if(!localStorage.getItem(f)){if(localStorage.getItem(k)==='auto')localStorage.setItem(k,'light');localStorage.setItem(f,'1')}}catch(e){}})()`],
     ['link', { rel: 'icon', href: '/favicon.ico', sizes: '48x48', type: 'image/x-icon' }],
     ['link', { rel: 'icon', href: '/favicon-96.png', sizes: '96x96', type: 'image/png' }],
     ['link', { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' }],
