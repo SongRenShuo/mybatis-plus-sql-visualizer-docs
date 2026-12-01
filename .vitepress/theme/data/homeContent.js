@@ -432,7 +432,7 @@ export const homeContent = {
       highlights: [
         'Updates without restarting IDEA',
         'Works offline on intranets',
-        'Reports no usage data · your code never leaves the machine',
+        'Zero outbound reporting · your code never leaves the machine',
       ],
       statLabels: ['Latest version', 'IDEA support', 'License'],
       installPath: 'Settings → Plugins → Marketplace, search for MyBatis SQL Visualizer',
@@ -734,7 +734,7 @@ export const homeContent = {
       titleAccent: 'Free',
       title: 'Completely Free',
       description: 'One tier only — there is no paid version. Every feature free forever, no sign-up, no login.',
-      headline: ['$0 forever', 'Apache-2.0 open source', 'Reports no usage data · code stays local', '15 database dialects'],
+      headline: ['$0 forever', 'Apache-2.0 open source', 'Zero outbound reporting · code stays local', '15 database dialects'],
       groups: [
         {
           name: 'SQL preview',
