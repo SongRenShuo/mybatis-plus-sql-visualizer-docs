@@ -117,8 +117,10 @@ Java 里运行期拼接出来的语句（字符串变量、三元、循环 `appe
 | KingBase（金仓） | `LIMIT count OFFSET offset` |
 | GaussDB / HighGo（瀚高）/ Vastbase（海量） | `LIMIT count OFFSET offset` |
 | SQLite / H2 | `LIMIT count OFFSET offset` |
-| Oracle | `OFFSET n ROWS FETCH NEXT m ROWS ONLY`（无 offset 时 `FETCH FIRST m ROWS ONLY`） |
+| Oracle | 按 Hibernate 大版本分档：**5.x（含 `Oracle12cDialect`）** 一律 `ROWNUM` 包装整条语句（`SELECT * FROM (…) WHERE ROWNUM <= m`；带 offset 时双层包装、外层 `WHERE rownum_ > n`）；**6.x + 12c** 才是 `OFFSET n ROWS FETCH NEXT m ROWS ONLY`（无 offset 时 `FETCH FIRST m ROWS ONLY`） |
 | SQL Server | `OFFSET {offset\|0} ROWS FETCH NEXT count ROWS ONLY` |
+
+Oracle 这一行**按 Hibernate 大版本分档**：5.x（含 `Oracle12cDialect`）把整条语句包成 `ROWNUM` 子查询（Hibernate 5.x 的 `LimitHandler` 对 Oracle 从不输出 `FETCH FIRST`，11g 也确实没有这个语法），6.x + 12c 才用 `OFFSET … FETCH`。预览按三档探测定档——依赖里的 `hibernate-core` 版本、`javax` / `jakarta.persistence` 命名空间、`hibernate.dialect` 配置；三档都判不出时按 `OFFSET … FETCH` 渲染（12c+ 合法），并在面板给一条信息级提示说明「分页形态未定档」。
 
 SQL Server 要注意一点：`OFFSET … FETCH NEXT` 子句必须跟在 `ORDER BY` 之后，语句没有排序时预览会自动补 `ORDER BY (SELECT NULL)` 占位（T-SQL 社区标准写法，表示「不指定顺序」）——否则产物在真机直接报 `Incorrect syntax near '0'.`；已有排序时不补。
 

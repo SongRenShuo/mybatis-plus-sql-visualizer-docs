@@ -116,8 +116,10 @@ The dialect count goes from 11 to 14: GaussDB is split out of the merged openGau
 | KingBase | `LIMIT count OFFSET offset` |
 | GaussDB / HighGo / Vastbase | `LIMIT count OFFSET offset` |
 | SQLite / H2 | `LIMIT count OFFSET offset` |
-| Oracle | `OFFSET n ROWS FETCH NEXT m ROWS ONLY` (or `FETCH FIRST m ROWS ONLY` when there is no offset) |
+| Oracle | Version-dependent: **5.x (including `Oracle12cDialect`)** always wraps the whole statement with `ROWNUM` (`SELECT * FROM (…) WHERE ROWNUM <= m`; double-wrapped with an outer `WHERE rownum_ > n` when there is an offset); **6.x + 12c** uses `OFFSET n ROWS FETCH NEXT m ROWS ONLY` (or `FETCH FIRST m ROWS ONLY` when there is no offset) |
 | SQL Server | `OFFSET {offset\|0} ROWS FETCH NEXT count ROWS ONLY` |
+
+The Oracle row is **tiered by Hibernate major version**: 5.x (including `Oracle12cDialect`) wraps the whole statement in a `ROWNUM` subquery (Hibernate 5.x's `LimitHandler` never emits `FETCH FIRST` for Oracle, and 11g has no such syntax anyway), while 6.x + 12c uses `OFFSET … FETCH`. The preview decides the tier from three probes — the `hibernate-core` version in the dependencies, the `javax` / `jakarta.persistence` namespace, and the `hibernate.dialect` configuration; when none of them resolves, it renders `OFFSET … FETCH` (legal on 12c+) and shows an informational note in the panel saying the pagination shape is undecided.
 
 One thing to know about SQL Server: the `OFFSET … FETCH NEXT` clause must follow an `ORDER BY`. When the statement has none, the preview appends an `ORDER BY (SELECT NULL)` placeholder (the community-standard way to say "no particular order") — without it the rendered SQL fails on a real server with `Incorrect syntax near '0'.`; no placeholder is added when an ORDER BY is already present.
 
