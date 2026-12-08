@@ -1,6 +1,6 @@
 ---
 title: 友情推荐
-description: "独立开发者作品推荐：IDEA 内置 HTTP 客户端 Cool Request、终端工具 7Shell，以及其他后端开发日常会用到的工具。每个都写了定位与适用场景，都是本人日常在用的东西。"
+description: "独立开发者作品推荐：IDEA 内置 HTTP 客户端 Cool Request、JSON 工具插件 Json Assistant、终端工具 7Shell，以及其他后端开发日常会用到的工具。每个都写了定位与适用场景，都是本人日常在用的东西。"
 ---
 
 # 友情推荐
@@ -13,6 +13,16 @@ description: "独立开发者作品推荐：IDEA 内置 HTTP 客户端 Cool Requ
     <div class="friend-card__info">
       <h3 class="friend-card__title">Cool Request</h3>
       <p class="friend-card__desc">IDEA 内置的 HTTP 客户端插件，类似 Postman 但直接嵌在 IDE 里。支持 Spring Boot、Spring MVC、JAX-RS 等框架，一键发送请求、调用任意对象方法、统计 API 耗时、生成在线文档，总下载量已超百万次。</p>
+    </div>
+  </a>
+</div>
+
+<div class="friend-card">
+  <a href="https://json.memoryzy.cn/overview.html" target="_blank" rel="noopener noreferrer" class="friend-card__link">
+    <img src="/json-assistant-icon.svg" width="40" height="40" alt="Json Assistant Logo" class="friend-card__icon friend-card__icon--json-assistant"/>
+    <div class="friend-card__info">
+      <h3 class="friend-card__title">Json Assistant</h3>
+      <p class="friend-card__desc">IntelliJ 系 IDE 的 JSON 工具插件，完整支持 JSON5，内置 JSONPath / JMESPath 查询、美化压缩、树视图与表格视图、JSON 与 JavaBean 互转，还能在 XML、YAML、TOML 等格式间转换，处理配置文件和接口数据很顺手。</p>
     </div>
   </a>
 </div>
@@ -63,6 +73,11 @@ description: "独立开发者作品推荐：IDEA 内置 HTTP 客户端 Cool Requ
   flex-shrink: 0;
   border-radius: 8px;
   margin-top: 2px;
+}
+
+/* Json Assistant 官方图标是深色，暗色主题下转成白色才看得见 */
+html.dark .friend-card__icon--json-assistant {
+  filter: brightness(0) invert(1);
 }
 
 .friend-card__icon--placeholder {

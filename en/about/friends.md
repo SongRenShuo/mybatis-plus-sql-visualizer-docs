@@ -1,6 +1,6 @@
 ---
 title: Friend Recommendations
-description: "Tools by fellow independent developers worth a look: Cool Request, an HTTP client inside IDEA, 7Shell terminal, and other utilities for backend work."
+description: "Tools by fellow independent developers worth a look: Cool Request, an HTTP client inside IDEA, Json Assistant for JSON, 7Shell terminal, and other utilities for backend work."
 ---
 
 # Friend Recommendations
@@ -13,6 +13,16 @@ A few good things built by fellow independent developers — IDEA plugins and de
     <div class="friend-card__info">
       <h3 class="friend-card__title">Cool Request</h3>
       <p class="friend-card__desc">An HTTP client plugin built right into IDEA — think Postman, but embedded in your IDE. Supports Spring Boot, Spring MVC, JAX-RS and more, with one-click requests, arbitrary method invocation, API timing stats, and online doc generation. Over a million downloads and counting.</p>
+    </div>
+  </a>
+</div>
+
+<div class="friend-card">
+  <a href="https://json.memoryzy.cn/overview.html" target="_blank" rel="noopener noreferrer" class="friend-card__link">
+    <img src="/json-assistant-icon.svg" width="40" height="40" alt="Json Assistant Logo" class="friend-card__icon friend-card__icon--json-assistant"/>
+    <div class="friend-card__info">
+      <h3 class="friend-card__title">Json Assistant</h3>
+      <p class="friend-card__desc">A JSON toolkit for IntelliJ-based IDEs with full JSON5 support: JSONPath / JMESPath queries, format and minify, tree and table views, JSON ↔ JavaBean conversion, and translation between XML, YAML, TOML and more. Handy for config files and API payloads.</p>
     </div>
   </a>
 </div>
@@ -63,6 +73,11 @@ A few good things built by fellow independent developers — IDEA plugins and de
   flex-shrink: 0;
   border-radius: 8px;
   margin-top: 2px;
+}
+
+/* Json Assistant's official icon is dark; turn it white in dark mode */
+html.dark .friend-card__icon--json-assistant {
+  filter: brightness(0) invert(1);
 }
 
 .friend-card__icon--placeholder {
