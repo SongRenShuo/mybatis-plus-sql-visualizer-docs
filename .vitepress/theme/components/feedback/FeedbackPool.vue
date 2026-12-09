@@ -85,7 +85,21 @@
               <h3 class="post-title">
                 <span v-if="post.isPinned" class="post-pin" :title="t('pinned', locale)"><FbIcon name="pin" :size="13" /></span>{{ post.title }}
               </h3>
-              <StatusBadge :status="post.status" :locale="locale" />
+              <span class="post-status-line">
+                <StatusBadge :status="post.status" :locale="locale" />
+                <!-- 合并关系：源帖已被并入目标需求，点标签直接看目标帖 -->
+                <button
+                  v-if="post.mergedInto"
+                  type="button"
+                  class="post-merge-tag"
+                  :title="t('mergedIntoLabel', locale, { n: post.mergedInto })"
+                  @click.stop="selectPost(post.mergedInto!)"
+                  @keydown.enter.stop
+                  @keydown.space.stop.prevent="selectPost(post.mergedInto!)"
+                >
+                  <FbIcon name="merge" :size="12" />{{ t('mergedInto', locale, { n: post.mergedInto }) }}
+                </button>
+              </span>
             </div>
             <div class="post-meta">
               <span class="post-type"><FbIcon :name="post.typeIcon" :size="13" />{{ typeLabel(post.type) }}</span>
@@ -145,6 +159,17 @@
                 @update="(c, v) => onVoteUpdate(post.postNo, c, v)"
               />
               <UiChip><FbIcon name="message" :size="12" />{{ post.commentCount }}</UiChip>
+              <!-- 合并关系：卡片本身点击开抽屉，这里用停止冒泡的按钮单独打开目标帖 -->
+              <UiChip
+                v-if="post.mergedInto"
+                as="button"
+                tone="brand"
+                class="kb-merge-tag"
+                :title="t('mergedIntoLabel', locale, { n: post.mergedInto })"
+                @click.stop="selectPost(post.mergedInto!)"
+              >
+                <FbIcon name="merge" :size="12" />{{ t('mergedInto', locale, { n: post.mergedInto }) }}
+              </UiChip>
               <UiChip mono class="kb-post-no">{{ post.postNo }}</UiChip>
             </template>
           </KanbanCard>
@@ -228,6 +253,8 @@ interface Post {
   tags: Array<{ name: string; color: string }>
   hasVoted: boolean
   isPinned: boolean
+  /** 被并入的目标需求编号（后端 merged_into）；null/缺省表示未合并 */
+  mergedInto?: string | null
 }
 
 const loading = ref(true)
@@ -721,6 +748,47 @@ function onVoteUpdate(postNo: string, count: number, hasVoted: boolean) {
   color: var(--ui-fg-muted);
 }
 
+/* 状态徽章 + 合并标签同行右对齐，窄屏可换行 */
+.post-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* 合并标签：沿用发丝线胶囊语言，只在悬停/聚焦时显强调色 */
+.post-merge-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-pill);
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--ui-fg-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.post-merge-tag:hover {
+  border-color: color-mix(in srgb, var(--ui-accent) 45%, var(--ui-border));
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+
+.post-merge-tag:focus-visible {
+  outline: none;
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 2px var(--ui-ring);
+}
+
 .post-meta {
   display: flex;
   flex-wrap: wrap;
@@ -770,6 +838,11 @@ function onVoteUpdate(postNo: string, count: number, hasVoted: boolean) {
 
 .kb-post-no {
   margin-left: auto;
+}
+
+/* 合并标签排在编号之前，编号仍钉在行尾 */
+.kb-merge-tag {
+  margin-left: 0;
 }
 
 /* 提交弹窗校验提示 */

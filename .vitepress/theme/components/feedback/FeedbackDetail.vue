@@ -9,6 +9,16 @@
       <div class="fd-header-top">
         <span class="fd-post-no">{{ post.postNo }}</span>
         <StatusBadge :status="post.status" :locale="locale" />
+        <!-- 合并关系：点标签切到目标需求（抽屉形态就地切，独立页走 ?postNo= 深链） -->
+        <button
+          v-if="post.mergedInto"
+          type="button"
+          class="fd-merge-tag"
+          :title="t('mergedIntoLabel', locale, { n: post.mergedInto })"
+          @click="openMergedInto"
+        >
+          <FbIcon name="merge" :size="13" />{{ t('mergedInto', locale, { n: post.mergedInto }) }}
+        </button>
         <span v-if="post.typeLabel" class="fd-type-chip"><FbIcon :name="typeIcon(post.type)" :size="14" /> {{ post.typeLabel }}</span>
       </div>
       <h1 class="fd-title">{{ post.title }}</h1>
@@ -127,7 +137,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted, useAttrs } from 'vue'
 import StatusBadge from './StatusBadge.vue'
 import FbIcon from './FbIcon.vue'
 import VoteButton from './VoteButton.vue'
@@ -145,6 +155,8 @@ const emit = defineEmits<{
   (e: 'back'): void
   (e: 'vote', count: number, hasVoted: boolean): void
   (e: 'commented'): void
+  /** 点「已并入 FR-xxxx」：上层（抽屉/页面）据此切到目标需求详情 */
+  (e: 'open-post', postNo: string): void
 }>()
 
 const locale = props.locale || 'zh'
@@ -221,6 +233,8 @@ interface Post {
   statusLogs: StatusLog[]
   attachments?: AttachmentFile[]
   hasVoted: boolean
+  /** 被并入的目标需求编号（后端 merged_into）；null/缺省表示未合并 */
+  mergedInto?: string | null
 }
 
 const loading = ref(true)
@@ -252,6 +266,28 @@ async function loadDetail() {
   } finally {
     loading.value = false
   }
+}
+
+/**
+ * 打开「已并入」的目标需求：
+ * 抽屉/页面形态下上层监听 open-post，就地切换（保持抽屉与背景列表，不跳页）；
+ * 页面把详情按普通组件挂载时没人监听，则回落到站点既有深链 ?postNo=，行为与邮件里的链接一致。
+ */
+// 注意 props 是普通对象：直接读 attrs 才能避免解构丢失响应性
+const attrs = useAttrs()
+const hasOpenPostListener = computed(() => attrs.onOpenPost !== undefined)
+
+function openMergedInto() {
+  const target = post.value?.mergedInto
+  if (!target) return
+  if (hasOpenPostListener) {
+    emit('open-post', target)
+    return
+  }
+  if (typeof window === 'undefined') return
+  const url = new URL(window.location.href)
+  url.searchParams.set('postNo', target)
+  window.location.assign(url.toString())
 }
 
 function onVoteUpdate(count: number, hasVoted: boolean) {
@@ -392,6 +428,36 @@ function formatSize(bytes: number): string {
   border-radius: 9999px;
   padding: 1px 8px;
   white-space: nowrap;
+}
+
+/* 合并标签：与类型胶囊同款外壳，强调色只在悬停/聚焦出现 */
+.fd-merge-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--vp-c-border);
+  border-radius: 9999px;
+  padding: 2px 9px;
+  background: transparent;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--vp-c-text-2);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s, background 0.2s;
+}
+
+.fd-merge-tag:hover {
+  border-color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+}
+
+.fd-merge-tag:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--vp-c-brand-soft);
 }
 
 .fd-title {
