@@ -121,18 +121,11 @@ const messages = {
     'type.bug': 'Bug',
     'type.improvement': '体验优化',
     'type.question': '疑问咨询',
-    // Status
+    // Status（库内四态：1 待审核 / 2 处理中 / 5 已完成 / 6 未采纳，值即分组）
     'statusGroup.pending': '待审核',
     'statusGroup.inProgress': '处理中',
     'statusGroup.done': '已完成',
     'statusGroup.declined': '未采纳',
-    'status.1': '待审',
-    'status.2': '评估中',
-    'status.3': '已规划',
-    'status.4': '进行中',
-    'status.5': '已完成',
-    'status.6': '已拒绝',
-    'status.7': '重复',
     // Categories
     'cat.wrapper': 'Wrapper 预览',
     'cat.xml': 'XML 预览',
@@ -259,18 +252,11 @@ const messages = {
     'type.bug': 'Bug',
     'type.improvement': 'Improvement',
     'type.question': 'Question',
-    // Status
+    // Status（four DB values: 1 Pending / 2 In Progress / 5 Done / 6 Declined）
     'statusGroup.pending': 'Pending',
     'statusGroup.inProgress': 'In Progress',
     'statusGroup.done': 'Done',
     'statusGroup.declined': 'Declined',
-    'status.1': 'Submitted',
-    'status.2': 'Under Review',
-    'status.3': 'Planned',
-    'status.4': 'In Progress',
-    'status.5': 'Completed',
-    'status.6': 'Declined',
-    'status.7': 'Duplicate',
     // Categories
     'cat.wrapper': 'Wrapper Preview',
     'cat.xml': 'XML Preview',

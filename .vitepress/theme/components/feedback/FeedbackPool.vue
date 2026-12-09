@@ -239,7 +239,7 @@ const view = ref<'list' | 'board'>(
 )
 const showForm = ref(false)
 const formRef = ref<InstanceType<typeof FeedbackForm> | null>(null)
-// 状态筛选用归并组（值=组序号），库内 1~7 状态对用户隐藏
+// 状态筛选用四态组序号（下标对应 STATUS_GROUPS：0 待审核 / 1 处理中 / 2 已完成 / 3 未采纳）
 const filterStatus = ref('')
 const filterType = ref('')
 const sortBy = ref('votes')
@@ -284,7 +284,8 @@ function typeLabel(type: number): string {
   return typeKeys[type] ? t(typeKeys[type], props.locale) : ''
 }
 
-// 统计条里的归并组计数：statusStats 是后端给的全量状态计数
+// 统计条里的分组计数：statusStats 是后端给的全量状态计数；
+// 四态下每组只对应一个值（1/2/5/6），仍用 includes 兼容后端返回的历史值
 function groupCount(groupIndex: number): number {
   const group = STATUS_GROUPS[groupIndex]
   if (!group) return 0
@@ -365,8 +366,16 @@ const filteredPosts = computed(() => {
 
 onMounted(loadData)
 onMounted(() => window.addEventListener('keydown', onKeydown))
+// 聚焦自动同步：从后台管理页改完状态切回本页（或切回标签页）时静默重拉，
+// 不用用户手点刷新；30s 节流避免频繁切换打爆接口，不做定时轮询
+onMounted(() => {
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('focus', onWindowFocus)
+})
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('focus', onWindowFocus)
   if (toastTimer) clearTimeout(toastTimer)
 })
 // 筛选/排序交给服务端：本地过滤只兜底，翻页到 100 条以后的数据也能被筛到
@@ -382,6 +391,26 @@ watch(view, (v) => {
     filterType.value = ''
   }
 })
+
+// 自动同步节流：上次成功拉取时间戳（Date.now()）
+const AUTO_SYNC_INTERVAL = 30_000
+let lastLoadedAt = 0
+
+/** 在允许间隔内才重拉；正在加载或弹窗/模态层打开时不抢请求 */
+function syncIfStale() {
+  if (loading.value) return
+  if (showForm.value) return
+  if (Date.now() - lastLoadedAt < AUTO_SYNC_INTERVAL) return
+  loadData()
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible') syncIfStale()
+}
+
+function onWindowFocus() {
+  syncIfStale()
+}
 
 function closeForm() {
   showForm.value = false
@@ -457,7 +486,7 @@ async function loadData() {
     const params = new URLSearchParams({ size: '100' })
     if (searchKeyword.value) params.set('keyword', searchKeyword.value)
     if (filterType.value) params.set('type', filterType.value)
-    // 状态筛选用归并组：服务端按原始 status 逗号列表过滤
+    // 状态筛选用四态组：服务端按 status 逗号列表过滤（[1]/[2]/[5]/[6]）
     const group = filterStatus.value === '' ? null : STATUS_GROUPS[Number(filterStatus.value)]
     if (group) params.set('status', group.statuses.join(','))
     if (sortBy.value) params.set('sort', sortBy.value)
@@ -480,6 +509,7 @@ async function loadData() {
       stats.value = { totalPosts: statsData.data.totalPosts, totalVotes: statsData.data.totalVotes }
       statusStats.value = statsData.data.statusStats || []
     }
+    lastLoadedAt = Date.now()
   } catch (err) {
     console.error('Failed to load feedback data:', err)
   } finally {

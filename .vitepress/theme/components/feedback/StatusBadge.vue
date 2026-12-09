@@ -15,7 +15,7 @@ const props = defineProps<{
 }>()
 
 const locale = props.locale || 'zh'
-// 公开侧统一展示归并后的 4 组状态（库内 1~7 不变，状态历史仍用原始状态）
+// 库内已收敛为四态（1/2/5/6，值即分组），此处按值取四组标签与配色
 const group = computed(() => statusGroup(props.status))
 const label = computed(() => t(group.value.key, locale))
 const color = computed(() => group.value.color)

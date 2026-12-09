@@ -43,7 +43,8 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { t, type Locale, type MessageKey } from './i18n'
+import { t, type Locale } from './i18n'
+import { statusGroup } from './status'
 import { parseUtcDate } from './dateTime'
 
 const props = defineProps<{
@@ -72,17 +73,14 @@ interface ActivityItem {
 const loading = ref(true)
 const items = ref<ActivityItem[]>([])
 
-const statusKeys: Record<number, MessageKey> = {
-  1: 'status.1', 2: 'status.2', 3: 'status.3', 4: 'status.4', 5: 'status.5', 6: 'status.6', 7: 'status.7',
-}
-
-// 优先用后端返回的状态标签（中文），缺失时按数字状态走 i18n
+// 状态文案以本站四态口径为准：优先按 statusFrom/statusTo 数字经 statusGroup 取四组标签，
+// 后端下发的 statusFromLabel/statusToLabel 只在数字缺失时才用来兜底
+// （后端已收敛四态，标签以本站 i18n 为准，避免两边文案漂移）
 function statusLabel(backendLabel: string | undefined, status: number | undefined): string {
-  if (backendLabel) return backendLabel
-  if (status !== undefined && status !== null && statusKeys[status]) {
-    return t(statusKeys[status], props.locale)
+  if (status !== undefined && status !== null) {
+    return t(statusGroup(status).key, props.locale)
   }
-  return ''
+  return backendLabel || ''
 }
 
 function relativeTime(dateStr: string): string {
