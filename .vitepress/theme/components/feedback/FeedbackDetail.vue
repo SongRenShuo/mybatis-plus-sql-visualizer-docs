@@ -132,6 +132,7 @@ import StatusBadge from './StatusBadge.vue'
 import FbIcon from './FbIcon.vue'
 import VoteButton from './VoteButton.vue'
 import { t, type Locale, type MessageKey } from './i18n'
+import { statusGroup } from './status'
 import { formatDateTime } from './dateTime'
 
 const props = defineProps<{
@@ -148,12 +149,9 @@ const emit = defineEmits<{
 
 const locale = props.locale || 'zh'
 
-const statusColors: Record<number, string> = {
-  1: '#6b7280', 2: '#f59e0b', 3: '#3b82f6', 4: '#8b5cf6', 5: '#10b981', 6: '#ef4444', 7: '#6b7280',
-}
-
+// 状态颜色直接取四组配色（与看板列头/StatusBadge 同一份）
 function statusColor(s: number): string {
-  return statusColors[s] || '#6b7280'
+  return statusGroup(s).color
 }
 
 // 类型 -> FbIcon 图标名
@@ -165,17 +163,9 @@ function typeIcon(type: number): string {
   return typeIcons[type] || ''
 }
 
+// 状态历史也走四组标签（库内已收敛为 1/2/5/6，不再有中途态文案）
 function statusLabel(s: number): string {
-  const keys: Record<number, MessageKey> = {
-    1: 'status.1',
-    2: 'status.2',
-    3: 'status.3',
-    4: 'status.4',
-    5: 'status.5',
-    6: 'status.6',
-    7: 'status.7',
-  }
-  return keys[s] ? t(keys[s], locale) : String(s)
+  return t(statusGroup(s).key, locale)
 }
 
 function categoryLabel(category: string): string {
