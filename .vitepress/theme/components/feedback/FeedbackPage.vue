@@ -46,6 +46,7 @@
       @close="selectedPost = null"
       @vote="onDrawerVote"
       @commented="onDrawerCommented"
+      @open-post="selectedPost = $event"
     />
 
     <!-- 深链 ?category=xxx 直开提交表单（与反馈池内「提交反馈」弹窗同款外壳） -->

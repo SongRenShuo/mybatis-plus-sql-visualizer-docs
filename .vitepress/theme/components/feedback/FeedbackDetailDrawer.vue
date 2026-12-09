@@ -20,6 +20,7 @@
           @back="$emit('close')"
           @vote="(count, hasVoted) => $emit('vote', postNo, count, hasVoted)"
           @commented="$emit('commented')"
+          @open-post="(no) => $emit('open-post', no)"
         />
       </section>
     </div>
@@ -40,6 +41,8 @@ defineEmits<{
   (e: 'close'): void
   (e: 'vote', postNo: string, count: number, hasVoted: boolean): void
   (e: 'commented'): void
+  /** 详情里点了「已并入 FR-xxxx」：由页面把抽屉切到目标需求 */
+  (e: 'open-post', postNo: string): void
 }>()
 </script>
 

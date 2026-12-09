@@ -84,6 +84,12 @@ const ICONS: Record<string, string[]> = {
   ],
   // 选中/成功
   check: ['M20 6 9 17l-5-5'],
+  // 合并关系（源帖 → 目标需求）：两路汇入一条箭头
+  merge: [
+    'M8 4v6a4 4 0 0 0 4 4h8',
+    'M8 20V14a4 4 0 0 1 4-4h8',
+    'M17 7l3 3-3 3',
+  ],
 }
 
 const paths = computed(() => ICONS[props.name] || [])
