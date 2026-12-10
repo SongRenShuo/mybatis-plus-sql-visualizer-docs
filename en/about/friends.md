@@ -1,6 +1,6 @@
 ---
 title: Friend Recommendations
-description: "Tools by fellow independent developers worth a look: Cool Request, an HTTP client inside IDEA, Json Assistant for JSON, 7Shell terminal, and other utilities for backend work."
+description: "Tools by fellow independent developers worth a look: Cool Request, an HTTP client inside IDEA, Json Assistant for JSON, DebugTools for Java debugging, 7Shell terminal, and other utilities for backend work."
 ---
 
 # Friend Recommendations
@@ -23,6 +23,16 @@ A few good things built by fellow independent developers — IDEA plugins and de
     <div class="friend-card__info">
       <h3 class="friend-card__title">Json Assistant</h3>
       <p class="friend-card__desc">A JSON toolkit for IntelliJ-based IDEs with full JSON5 support: JSONPath / JMESPath queries, format and minify, tree and table views, JSON ↔ JavaBean conversion, and translation between XML, YAML, TOML and more. Handy for config files and API payloads.</p>
+    </div>
+  </a>
+</div>
+
+<div class="friend-card">
+  <a href="https://debug-tools.cc/" target="_blank" rel="noopener noreferrer" class="friend-card__link">
+    <img src="/debug-tools-icon.svg" width="40" height="40" alt="DebugTools Logo" class="friend-card__icon"/>
+    <div class="friend-card__info">
+      <h3 class="friend-card__title">DebugTools</h3>
+      <p class="friend-card__desc">A Java debugging plugin for IntelliJ IDEA. Hot swap and hot deploy let code changes take effect without a rebuild or restart; invoke methods in a local or remote app directly (Spring Beans, Dubbo, MyBatis Mappers and more), print executed SQL with timings without touching application code, or run Groovy scripts against a running process. Works with JDK 8 / 11 / 17 / 21.</p>
     </div>
   </a>
 </div>
