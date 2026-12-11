@@ -1,6 +1,6 @@
 ---
 title: 友情推荐
-description: "独立开发者作品推荐：IDEA 内置 HTTP 客户端 Cool Request、JSON 工具插件 Json Assistant、Java 调试插件 DebugTools、终端工具 7Shell，以及其他后端开发日常会用到的工具。每个都写了定位与适用场景，都是本人日常在用的东西。"
+description: "独立开发者作品推荐：IDEA 内置 HTTP 客户端 Cool Request、Java 调试插件 DebugTools、JSON 工具插件 Json Assistant、终端工具 7Shell，以及其他后端开发日常会用到的工具。每个都写了定位与适用场景，都是本人日常在用的东西。"
 ---
 
 # 友情推荐
@@ -18,21 +18,21 @@ description: "独立开发者作品推荐：IDEA 内置 HTTP 客户端 Cool Requ
 </div>
 
 <div class="friend-card">
-  <a href="https://json.memoryzy.cn/overview.html" target="_blank" rel="noopener noreferrer" class="friend-card__link">
-    <img src="/json-assistant-icon.svg" width="40" height="40" alt="Json Assistant Logo" class="friend-card__icon friend-card__icon--json-assistant"/>
-    <div class="friend-card__info">
-      <h3 class="friend-card__title">Json Assistant</h3>
-      <p class="friend-card__desc">IntelliJ 系 IDE 的 JSON 工具插件，完整支持 JSON5，内置 JSONPath / JMESPath 查询、美化压缩、树视图与表格视图、JSON 与 JavaBean 互转，还能在 XML、YAML、TOML 等格式间转换，处理配置文件和接口数据很顺手。</p>
-    </div>
-  </a>
-</div>
-
-<div class="friend-card">
   <a href="https://debug-tools.cc/" target="_blank" rel="noopener noreferrer" class="friend-card__link">
     <img src="/debug-tools-icon.svg" width="40" height="40" alt="DebugTools Logo" class="friend-card__icon"/>
     <div class="friend-card__info">
       <h3 class="friend-card__title">DebugTools</h3>
       <p class="friend-card__desc">集成在 IntelliJ IDEA 里的 Java 调试插件。支持热部署与热重载，改完代码不用打包重启就能生效；还能直接调用本地或远程应用里的 Java 方法（Spring Bean、Dubbo、MyBatis Mapper 等），不改一行业务代码就能打印 SQL 语句与执行耗时，也能跑 Groovy 脚本附着调试，适配 JDK 8 / 11 / 17 / 21。</p>
+    </div>
+  </a>
+</div>
+
+<div class="friend-card">
+  <a href="https://json.memoryzy.cn/overview.html" target="_blank" rel="noopener noreferrer" class="friend-card__link">
+    <img src="/json-assistant-icon.svg" width="40" height="40" alt="Json Assistant Logo" class="friend-card__icon friend-card__icon--json-assistant"/>
+    <div class="friend-card__info">
+      <h3 class="friend-card__title">Json Assistant</h3>
+      <p class="friend-card__desc">IntelliJ 系 IDE 的 JSON 工具插件，完整支持 JSON5，内置 JSONPath / JMESPath 查询、美化压缩、树视图与表格视图、JSON 与 JavaBean 互转，还能在 XML、YAML、TOML 等格式间转换，处理配置文件和接口数据很顺手。</p>
     </div>
   </a>
 </div>
