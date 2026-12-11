@@ -2,6 +2,12 @@
   "_comment": "构建期由 scripts/generate-changelog.mjs 从 JetBrains Marketplace API 自动重写，手工改动会被覆盖。summaryZh 取对应版本 notes 首条纯文本（≤80 字）；summaryEn 沿用此前的手工翻译（中文摘要变了就不再沿用），新版本在翻译前与 summaryZh 同文。首页「最近更新」打开时会用 /api/changelog 实时刷新，本文件是构建期兜底。数据来源 https://plugins.jetbrains.com/api/plugins/33633/updates",
   "updates": [
     {
+      "version": "2026.12.11",
+      "date": "2026-12-11",
+      "summaryZh": "「全不选」不再动固定条件, 新增「含固定」作用域复选框, 窄面板自动换到第二行",
+      "summaryEn": "「全不选」不再动固定条件, 新增「含固定」作用域复选框, 窄面板自动换到第二行"
+    },
+    {
       "version": "2026.12.10",
       "date": "2026-12-10",
       "summaryZh": "自研「检查更新」改为双源探测, 内测清单之外再问一次 Marketplace 正式版, 取较高者提示并可装市场包",
@@ -12,12 +18,6 @@
       "date": "2026-12-09",
       "summaryZh": "Kotlin 工程的自定义 DAO HQL 调用行也能直接预览了, 走与 Java 侧同一套渲染管道",
       "summaryEn": "Kotlin 工程的自定义 DAO HQL 调用行也能直接预览了, 走与 Java 侧同一套渲染管道"
-    },
-    {
-      "version": "2026.12.3",
-      "date": "2026-12-03",
-      "summaryZh": "结果区新增「查看计划树」入口, 一次以结构化视图看执行计划, 现已收进「更多」菜单常驻, 文本树与 XML 档方言不显示, 不改你的任何设置",
-      "summaryEn": "结果区新增「查看计划树」入口, 一次以结构化视图看执行计划, 现已收进「更多」菜单常驻, 文本树与 XML 档方言不显示, 不改你的任何设置"
     }
   ]
 }
