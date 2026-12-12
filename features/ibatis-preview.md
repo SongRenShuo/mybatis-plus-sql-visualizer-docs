@@ -19,6 +19,8 @@ iBatis 2.x 的 `<sqlMap>` 文件与 MyBatis mapper 同待遇：语句预览、SQ
 
 Java 侧同样能起预览：`SqlMapExecutor` 调用行（`client.queryForList("User.selectAll", id)` 这类）在跳转箭头旁有一枚预览图标，点开直接渲染对应语句，不用先跳进 XML；`Alt+Shift+Q` 在调用行与方法定义行同样可用，MCP 的 `sqlv_render_sql` 也支持从调用行取 SQL（见 [MCP Server](./mcp)）。
 
+调用方的上一层也能出图标：DAO 调用往往包在业务方法里（`entity.qryOpGuideModelByName(uInQModel)`），以前得先跳进方法体才能预览。开启设置页「界面与操作」的「在调用处也显示预览图标（上一层）」后，这类调用行也会挂一枚预览图标——插件解析被调方法的方法体，找到其中按语句 id 的 DAO 调用再预览，产物与在定义处点击完全一致。这项默认关闭，因为反查要多做一次方法解析；一个方法里含多条语句时图标含义不唯一，点击会让你选。
+
 ## 占位符与动态标签
 
 ### 占位符四态
@@ -90,6 +92,7 @@ iBatis 的跳转箭头**不受**「与同类 MyBatis 导航插件共存时让位
 ::: details 识别口径与边界（何时看：跳转没反应或跳错时）
 - 跳转是**语法级识别**：方法名 + 首参是字符串字面量，不做接收者类型解析。工程里若另有非 iBatis 的同名方法、且项目内恰有同名 sqlMap 语句，可能出现一次跳转；无目标时不产生任何效果。
 - 跨文件 id 清单（解析 `sqlMapConfig` 的 `<sqlMap resource>`）与 XML → Java 反查不在本期；跨文件 `<include>` 仅支持同文件与 namespace 回退。
+- 调用处图标只反查一层（调用方 → 被调方法体）：`a() → b() → baseDao` 时，`a` 里调 `b` 的那一行不出图标；索引构建期整趟不产出，工程刚打开的几秒没有图标属正常。
 - Kotlin DAO 调用形态与 `<selectKey>` 隐式 id（`<insertId>-SelectKey`）暂不支持。
 - 自研框架里语句名写成 `组名@命名空间.语句id`（如 `cQAccountTypeByAccountType@custmg.qAccountTypeByAccountType`）时，`@` 是语句标识符的一部分。这类形态走快捷键预览同样能认：标识符判据接受 `@`，JDBC 通道认领后若渲染不出内容会自动再按 iBatis 语句解析一次——查到才接管，查不到仍给原来那句提示，不会静默换成别的结果。
 :::

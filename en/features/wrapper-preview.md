@@ -43,6 +43,15 @@ Also triggered by inline gutter icons, with the same preview experience:
 
 This is the first batch (MVP): common chain queries are covered; rarer method shapes follow what the plugin actually recognizes.
 
+::: details What happens when something cannot be parsed (When to read: red text shows in the preview, or the SQL is missing a section you wrote)
+A construct the parser does not recognise is never dropped silently — if you wrote it and it is absent from the SQL, the panel names it in red, arguments included (`eq(badCol, 2)` rather than a bare `eq`); entries with different arguments are reported separately, identical ones are merged.
+
+- When every condition of a query chain is lost and no known condition remains, no preview is produced and the panel states it: the output would otherwise be a full-table SELECT with no WHERE. A chain with nothing unparsed (an empty chain such as `new LambdaQueryWrapper<>()`) or with other known conditions still previews as usual, though the latter also gets a red note that a method was not parsed
+- UPDATE / DELETE whose conditions are all lost still render, with a red banner saying the whole table will be updated or deleted
+- `last(...)` written several times keeps only the last one, matching MyBatis-Plus' single-slot override; a `last("AND …")` tail on the delete family and `last(...)` on entity-update statements render as usual
+- In MPJ's `selectAll(Address.class, "a")` the columns of the passed entity are expanded and the second string is their table alias; with a single argument the main-table alias is used
+:::
+
 ## Features
 
 ### Statement Type & Preview Target
@@ -64,6 +73,8 @@ For `update(entity, wrapper)` previews the SET section gets a parameter source p
 ### Dynamic Condition Toggles
 
 <GifPlayer src="/demo/wrapper-params.gif" alt="Unticking the username condition in the preview panel drops a WHERE clause in real time, ticking it back restores it; typing values (tom / 1, unquoted) replaces the placeholders with 'tom' / 1 instantly — quoting is decided by the plugin from the column type" />
+
+A condition written without a boolean flag, such as `eq("status", 1)`, is a **fixed condition**: it always takes part at runtime. Whenever the panel holds both fixed and dynamic conditions, the section header gains a "Fixed too" checkbox, unchecked by default: while unchecked, "Select all / select none" only touches dynamic conditions and leaves the fixed ones alone; tick it to include them in the bulk action. The tick is remembered across previews for the lifetime of the IDE session and resets on restart.
 
 Boolean-overloaded conditions like `.eq(true, ...)` can be toggled in the left panel, re-rendering SQL in real time.
 
@@ -133,6 +144,8 @@ COUNT only follows real pagination consumption — calls such as `service.page(P
 
 <GifPlayer src="/demo/pagination-sim.gif" alt="Pagination interceptor simulation: for an XML statement taking an IPage argument, the preview appends LIMIT to the original SQL and emits an annotated COUNT wrapper alongside it — SELECT COUNT(*) FROM (…) TOTAL" />
 
+The `LIMIT` tail of write statements follows dialect capability the same way: a `last("LIMIT 5")` now shows up at the end of an `UPDATE` / `DELETE` on openGauss / GaussDB, where it used to be dropped as unsupported. KingBase and HighGo still do not support it — the `DELETE ... LIMIT n` tail is dropped and the pre-execution self-check says the row cap was silently removed; a joined UPDATE does not render `LIMIT` and leaves a comment in the SQL saying so.
+
 ### JOIN Diagram
 
 JOIN query previews ship with a relationship diagram rendered by IDEA's native Diagrams engine (the built-in renderer can be restored in settings).
@@ -170,7 +183,11 @@ Both kinds share the one dialog with the unbounded-write traits and add no extra
 
 As soon as the preview renders SQL, the panel lists static performance advice line by line below the meta row (`ORDER BY` without `LIMIT`, `LIKE` with a leading wildcard, a missing `WHERE`, overly deep subqueries and so on). A red `⚠` prefix marks warnings and a blue `ℹ` prefix marks hints, sitting side by side with the real EXPLAIN plan. The visible text is truncated to a width budget (an ellipsis at the end); **hover to read the full text of every suggestion**.
 
-Each piece of information stays in its own place: warning text appears once, in the yellow banner at the top (hover for the full text, plus "Copy error message"), and the meta row no longer repeats it — so the table name and the type-inference basis are not squeezed out by a warning. Performance advice moved out of the meta row onto a full line below the toolbar, no longer cut to half a sentence by the toolbar; when it does not fit the line end is ellipsized and hover reveals the full text.
+Each piece of information stays in its own place: warning text appears once, in the yellow banner at the top (hover for the full text), and the meta row no longer repeats it — so the table name and the type-inference basis are not squeezed out by a warning. Performance advice moved out of the meta row onto a full line below the toolbar, no longer cut to half a sentence by the toolbar; when it does not fit the line end is ellipsized and hover reveals the full text.
+
+This advice line is not exclusive to Wrapper chains — annotation SQL, mapper XML, iBatis statements, `<pages>` data sources and JPA / HQL all run the same static rules. The toolbar copy button follows what is on screen: with an error or warning present it reads "Copy error"; with performance advice and no error it reads "Copy diagnostics", and the copied text matches the screen.
+
+One rule watches the size of IN lists: it warns when a single `IN (...)` exceeds the target dialect's hard limit — 1000 items for the Oracle family (Oracle / Dameng / KingBase), 2100 for SQL Server and 65535 for the PostgreSQL family (PostgreSQL / openGauss / GaussDB). Exceeding the limit fails at runtime rather than merely running slow; the Dameng and KingBase limits have not been verified on a real instance, and the message says so. The rule only reports and never rewrites — whether to split the query is your call.
 
 ### How entity fields are recognised
 
@@ -275,9 +292,11 @@ Like "Execute SQL", EXPLAIN requires a configured data source (Ultimate's Databa
 
 Hovering the preview panel's meta row also reveals the **dialect capability matrix** — for the dialect this SQL was actually rendered with, it lists whether `EXPLAIN` / `DELETE ... LIMIT` / `UPSERT` / `IDENTITY wrapper` are supported, with the reason when they are not. It is the explanation surface behind the pre-execution self-check and each action's availability: to see why an action is unavailable for a statement, look here first.
 
+To look at a structured plan once without touching any setting, click "View Plan Tree", the last item of the result area's "More" menu: this one Explain runs in the structured view — the plan tree, index advice and the comparison with the previous plan show up inside the panel, and **no setting is changed**. The menu item is always present, but text / XML-tier dialects such as Oracle and SQL Server are not hard-parsed, so clicking explains why and falls back to the native console; the same happens with no bound data source, without the Database plugin on Community editions, or while the SQL still holds unfilled `?` placeholders.
+
 #### Cross-Run Comparison and Plan History (experimental)
 
-> Everything in this section requires the experimental switch below; with the default form, Explain goes through the embedded native console and there is no baseline dropdown or history comparison.
+> The baseline comparison and history in this section exist only in the structured view; with the default form, Explain goes through the embedded native console and there is no baseline dropdown or history comparison.
 
 After you add an index or change a condition, did the plan actually change? As soon as this session holds a previous plan for the same SQL, the view shows a "Choose a history baseline to compare (does not re-execute the SQL)" row with a baseline dropdown, defaulting to "Previous execution (current session)"; it aligns the two results into a tree diff and marks cost / rows changes. Nodes are identified stably by "structural path + occurrence index among same-type siblings", so adding or removing a sibling never shifts later nodes. MySQL / MariaDB / Dameng table families and PG / KingBase / openGauss JSON families are comparable; Oracle / SQL Server text plans degrade honestly to "not comparable" rather than forcing a diff.
 
@@ -315,13 +334,16 @@ The preview panel's button row only carries high-frequency actions; the rest liv
 | Action | What it does |
 |---|---|
 | Rollback SQL | Derive the inverse SQL for the current statement; the dialog first says how trustworthy the derivation is (see [XML Preview · Rollback SQL](/en/features/xml-preview#rollback-sql)) |
+| Switch Data Source | Opens the IDE's native data source list to switch in place; the entry is always there for a dialect clash or after a failed execution |
 | Import Parameters | Import values from the clipboard as JSON / CSV / `key=value` and fill them in by column name |
 | Diff | Line-by-line comparison against the previous preview |
 | Share | Copy as Markdown / Markdown table / executable SQL, or export an HTML report |
 | Export Portable SQL | Emit the current CRUD statement plus its rollback statement, each annotated with dialect / kind / upsert form |
 | Export Replay Script | See below |
 | Copy as AI Context | See below |
+| Copy as AI Context (include table/column names) | The same, but keeps table and column names |
 | Estimate Affected Rows | See "DML Impact Estimate" above |
+| View Plan Tree | Runs this one Explain in the structured view (plan tree with index advice) without changing settings; see "Real EXPLAIN Plan" above |
 
 #### Export Replay Script
 

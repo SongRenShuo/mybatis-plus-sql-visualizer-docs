@@ -48,12 +48,13 @@ Besides the navigation arrow, a Mapper interface method line also carries an SQL
 
 - Click the icon, or put the caret on the method name / parameters / return type and press `Alt+Shift+Q` (the context menu is the same entry), to preview the XML statement that method is bound to — the parameter table, `<include>` and `${}` injection behave exactly as when clicking an XML statement line
 - When a `databaseId` variant exists, a chooser lets you pick the variant
+- Clicking an XML statement line also locates it by `id + databaseId`: whichever variant you select is the one rendered, and the meta row echoes the variant name
 - Methods with no XML statement (including MyBatis-Plus built-in CRUD) still fall back to the previous chain, without misleading "not found" prompts
 - The annotation-SQL shortcut is method-scoped: with the caret on a declaration like `int createDemoTable();` (annotation on the previous line) it previews that method's own `@Select` / `@Update` instead of listing every annotation SQL in the file; the file-level list remains the fallback when the caret sits in blank class-body space
 - A method line therefore carries two icons, fixed in the order **preview on the left, navigation on the right**, mirroring the XML side. When yielding to a peer plugin only navigation yields and preview stays (all three competitors only draw jump arrows on the Java side), so with only MyBatisCodeHelperPro installed the line is no longer empty
 
 ::: details Which parameters get a preview icon (When to read: icons look duplicated, or one is missing)
-In a signature like `List<Order> selectByXxx(@Param("ew") Wrapper<Order> ew)`, a Wrapper parameter on an interface or abstract method with no body is only the `${ew.customSqlSegment}` placeholder, not a previewable chain start — so the parameter name no longer carries an icon (previously it appeared beside the method-line preview icon, looking like a duplicate). Parameters of implementation classes and of interface `default` methods (which have a body) keep their icons.
+In a signature like `List<Order> selectByXxx(@Param("ew") Wrapper<Order> ew)`, a Wrapper parameter on an interface or abstract method with no body is only the `${ew.customSqlSegment}` placeholder, not a previewable chain start — so the parameter name no longer carries an icon (previously it appeared beside the method-line preview icon, looking like a duplicate). Parameters of implementation classes and of interface `default` methods (which have a body) keep their icons. A parameter name written as a constant reference (`@Param(Constants.WRAPPER)`) is treated exactly like the literal form.
 :::
 
 ::: details Coexisting with peer navigation plugins (When to read: you have MyBatisCodeHelperPro / MyBatisX / MyBatisPlus or similar installed)
@@ -76,6 +77,7 @@ The capability boundary is stated plainly: on the XML side all three peers draw 
 | `<bind>` | Variable binding |
 | `<sql>` + `<include>` | SQL fragment reuse, fully-qualified cross-namespace refid supported |
 | `<trim>` | Custom trimming |
+| `<selectKey>` | Primary-key retrieval sub-statement: as a direct child of `<insert>` / `<update>` the preview renders only the main statement and states when the sub-statement runs (before / after); in a position the DTD forbids, such as inside `<sql>`, it warns that the real engine fails to load the whole mapper and tells you to move it back |
 
 ### Cross-Namespace Includes
 
@@ -264,6 +266,9 @@ The selected text is used **verbatim as the table name** (no identifier validati
 - For multi-column dynamic INSERT, the preview labels each VALUES expression / SELECT projection with inlay hints showing the target column name — column-value misalignment is visible at a glance (suppressed when the projection already carries a same-name alias, or when it can't be judged statically); when IDEA Ultimate's own built-in column-name hint is active the plugin yields and keeps only the native one — without Database Tools (Community edition) or when detection fails, the plugin keeps its own hint, and if you turn that hint off in IDEA settings the plugin doesn't add it back
 - When the output turns into a full-table DELETE / UPDATE without WHERE, a "full-table write risk" warning banner appears directly at the top of the preview, taking priority over ordinary render warnings; the check reads only the unfilled output — literals and comments are blanked out first, so a `where` inside a parameter value never trips it
 - The preview panel and the Log → SQL panel embed non-modal degradation banners saying which part wasn't restored, why, and what you can do about it — no more silent truncation
+- With several warnings the banner puts the count first and keeps only the first message as a summary (cut past 60 characters); hover to read every message in full — however long the first one is, it never hides the count
+- XML entities in the statement (`&gt;` / `&lt;` / `&apos;` / `&amp;`) are restored to the characters themselves in the preview instead of leaking entity text into the output
+- Static performance advice and the "Copy diagnostics" button behave the same on every preview chain — see [Wrapper → SQL Preview · Static Performance Advice](/en/features/wrapper-preview#static-performance-advice)
 
 ## HQL / JPQL Preview
 

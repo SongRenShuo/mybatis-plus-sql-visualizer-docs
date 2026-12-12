@@ -19,6 +19,8 @@ File recognition requires two of three signals: root element `<sqlMap>`, a DOCTY
 
 The Java side starts previews too: a `SqlMapExecutor` call line (such as `client.queryForList("User.selectAll", id)`) carries a preview icon next to the navigation arrow — click it to render the corresponding statement without jumping into the XML first; `Alt+Shift+Q` works on call lines and method declarations alike, and the MCP `sqlv_render_sql` tool accepts call lines as well (see [MCP Server](./mcp)).
 
+The caller one level up can get an icon too: DAO calls are usually wrapped in business methods (`entity.qryOpGuideModelByName(uInQModel)`), and you used to have to jump into the method body first. Turn on "Also show preview icons at call sites (one level up)" under UI and Actions in Settings and such call lines gain a preview icon — the plugin parses the callee's method body, finds the DAO call by statement id inside it and previews that; the output is identical to clicking at the definition site. It is off by default because the lookup costs one extra method resolution, and when a method contains several statements the icon is ambiguous, so clicking lets you choose.
+
 ## Placeholders and dynamic tags
 
 ### Placeholder forms
@@ -90,6 +92,7 @@ iBatis jump arrows are **not** affected by the "yield Mapper jump icons when a s
 ::: details Recognition scope and limits (when: a jump does nothing or lands oddly)
 - Navigation is **syntax-level**: method name + a string-literal first argument, without receiver type resolution. If the project happens to contain a non-iBatis method of the same name and a sqlMap statement with the same id, one mis-jump is possible; with no target, nothing happens.
 - Cross-file id registries (parsing `<sqlMap resource>` from `sqlMapConfig`) and XML → Java reverse lookup are not in this release; cross-file `<include>` supports the same file and namespace fallback only.
+- The call-site icon follows exactly one level (caller → callee body): with `a() → b() → baseDao`, the line in `a` that calls `b` gets no icon; nothing is produced while the index is building, so a few seconds without icons right after opening a project is normal.
 - Kotlin DAO call forms and implicit `<selectKey>` ids (`<insertId>-SelectKey`) are not supported yet.
 - In self-developed frameworks a statement name may be written as `group@namespace.statementId` (for example `cQAccountTypeByAccountType@custmg.qAccountTypeByAccountType`), where `@` belongs to the identifier. Shortcut preview recognises that form too: the identifier test accepts `@`, and if the JDBC channel claims the call but renders nothing it retries as an iBatis statement — taking over only when the lookup succeeds, and otherwise showing the original prompt instead of quietly returning something else.
 :::

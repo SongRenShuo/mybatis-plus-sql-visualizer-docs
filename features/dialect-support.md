@@ -39,6 +39,7 @@ description: "15 种数据库方言支持矩阵：MySQL、PostgreSQL、Oracle、
 - GoldenDB 的渲染形态来自厂商文档与驱动级对照（vendor 驱动连 MySQL 8.0 协议实例，384 个保留字逐词全量扫描 PASS），尚未在 GoldenDB 引擎上验证；执行计划模板未登记，能力矩阵如实显示不支持
 - 磐维 PanWeiDB：`jdbc:panwei:` / `jdbc:panweidb:` 连接可识别、增强捕获已登记，日志条目角标显示「Panwei（磐维）」；渲染恒按 Oracle 方言——磐维的 SQL 兼容模式由建库参数决定（出厂默认 A＝Oracle），PG / MySQL 模式的库请在面板手动改选
 - 增强捕获（SQL 日志的增强通道）在金仓 / 瀚高 / 海量三族尚无 attach 端到端读数，SQL 渲染与预览不受影响
+- openGauss / GaussDB 的 `DELETE ... LIMIT n` 与 `UPDATE ... LIMIT n` 会照常渲染（临时表探针验证过语义）；金仓 / 瀚高仍判不支持，`DELETE ... LIMIT` 的尾段会被丢弃，执行前自检会提示行数上限被静默丢弃。逐方言支不支持，以预览面板的方言能力矩阵为准
 
 ::: details 依据与验证记录（面向维护者）
 

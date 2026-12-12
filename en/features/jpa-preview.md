@@ -24,11 +24,13 @@ Static SQL preview for [Spring Data JPA](https://spring.io/projects/spring-data-
 | JPA CriteriaQuery chains (`cq.from` / `cb.equal` ...) | chain line |
 | `session.createQuery(hql)` and other Hibernate HQL calls | HQL string line |
 | Custom DAO HQL query methods (e.g. `commonDao.findByQuery`) | call line |
+| Map-parameter condition queries on in-house DAOs (such as `findAllByParams(params)`, keys carrying a suffix operator) | call line |
+| HQL assembled inside a method and handed to a helper to run | definition-site method-name line; the helper call line (needs "Also show preview icons at call sites (one level up)") |
 | `.hbm.xml` mapped entities | resolved automatically |
 | `.hbm.xml` named queries (`<query>` / `<sql-query>`) | query-name line |
 | Empty JPA delete / update calls (`repository.delete(entity)` / `ht.update(entity)` etc., previously unanchored because the method names collide with Wrapper factories) | call line |
 
-The preview shortcut `Alt+Shift+Q` works on all of the above (cursor on the target line, same effect as clicking the icon).
+The preview shortcut `Alt+Shift+Q` works on all of the above (cursor on the target line, same effect as clicking the icon). In Kotlin projects the call line of a custom DAO HQL query gets the icon as well — `.kt` files go through the same rendering pipeline as the Java side.
 
 ## Repository CRUD Write Paths
 
@@ -58,7 +60,41 @@ Matching MyBatis-Plus `save` support, JPA Repository CRUD methods parse straight
 
 ## Pagination & Sorting
 
-`Pageable` / `Sort` arguments take part in rendering: `PageRequest.of(0, 20, Sort.by(...))` becomes `LIMIT 20 OFFSET 0` plus `ORDER BY`, emitted in the current dialect's pagination syntax.
+`Pageable` / `Sort` arguments take part in rendering: `PageRequest.of(0, 20, Sort.by(...))` becomes `LIMIT 20 OFFSET 0` plus `ORDER BY`, emitted in the current dialect's pagination syntax. Custom DAO methods that take a start row and a page size as plain arguments get their pagination in the preview too; Oracle's pagination shape depends on the Hibernate major version (`ROWNUM` wrapping or `OFFSET … FETCH`) — see [Wrapper → SQL Preview · Dialect Pagination](/en/features/wrapper-preview#dialect-pagination).
+
+## Map-Parameter Condition Queries (Suffix Operators)
+
+Many in-house DAOs pass query conditions in a `Map<String, Object>`, with the key's suffix deciding the operator. Such call lines preview directly as well:
+
+```java
+Map<String, Object> params = Map.of("name_like", "张", "age_ge", 18, "status_in", List.of(0, 1));
+List<UserEntity> list = userRepository.findAllByParams(params);
+```
+
+This renders `WHERE name LIKE ? AND age >= ? AND status IN (?, ?)`, with one parameter row for every placeholder. Method names are claimed from a fixed list (case-sensitive): queries `findAllByParams` / `findByParams` / `findListByParams` / `listByParams` / `queryByParams` / `selectByParams`, counts `countByParams` / `countAllByParams`, paging `pageByParams` / `pageQueryByParams`, deletes `deleteByParams` / `deleteAllByParams` / `removeByParams`, updates `updateByParams` / `updateAllByParams`. The generic `findAll` takes this path only when an argument is a Map literal written inline; `findAll(spec)` / `findAll(Sort)` are untouched.
+
+The statement kind follows the method name, and the entity comes from the receiver's generic type or the return type — when neither is available there is no preview and no guess. Keys split at the **last** `_`, so the property in `case_id_eq` is `case_id`; suffixes are case-insensitive.
+
+| Suffix | Condition |
+|------|------|
+| `_eq` / `_equal` / `_is` (or no suffix) | `=` |
+| `_ne` / `_neq` / `_noteq` | `<>` |
+| `_gt` / `_greaterthan`, `_ge` / `_gte`, `_lt` / `_lessthan`, `_le` / `_lte` | `>`, `>=`, `<`, `<=` |
+| `_like` / `_contains` / `_contain` | `LIKE` with `%` on both sides of the value |
+| `_likeLeft` / `_endsWith` / `_endWith` | `LIKE` with `%` on the left of the value |
+| `_likeRight` / `_startsWith` / `_startWith` | `LIKE` with `%` on the right of the value |
+| `_likeExact` / `_streq` | `LIKE` with no `%` |
+| `_notLike` / `_notContains` | `NOT LIKE` |
+| `_in` / `_notIn` | `IN (...)` / `NOT IN (...)` |
+| `_isNull` / `_null`, `_isNotNull` / `_notNull` | `IS NULL` / `IS NOT NULL` |
+| `_between` / `_notBetween` | `BETWEEN ? AND ?` |
+| `_orderBy` / `_sort`, `_asc`, `_desc`, `_groupBy` | go to ORDER BY / GROUP BY, not WHERE; `_orderBy` sorts descending only when its value is `"desc"`, otherwise ascending |
+
+::: details Three cases where it refuses to guess (When to read: a Map-parameter preview lacks a condition or produces no SQL)
+- An unknown suffix only produces a notice naming it and skips that key — no SQL is invented for it
+- An empty collection for `_in` becomes the always-false condition `1 = 0`, and for `_notIn` the always-true `1 = 1`, each with a note; a condition whose value is the `null` literal is skipped, with a hint to use `_isNull`
+- For now only call sites in Java source are recognised; a collection variable passed to `_in` / `_between` yields a single placeholder, while literals such as `List.of(1, 2)` expand item by item
+:::
 
 ## Specification & QueryByExample
 
@@ -73,6 +109,16 @@ Matching MyBatis-Plus `save` support, JPA Repository CRUD methods parse straight
 - Subqueries, aggregates, `UPDATE` / `DELETE` JPQL (incl. `@Modifying`) fully supported
 - Bare entity alias in `SELECT u` auto-expands to the column list (see [XML / HQL Dynamic SQL Preview](/en/features/xml-preview))
 - Alias-free HQL maps as well: bare properties like `WHERE stationCode = ?` convert to column names (`STATION_CODE = ?`), and embedded segments (e.g. `updateInfo.BE_DELETE`) occupying the qualifier position produce bare column names per the embedded mapping — matching real Hibernate semantics
+- A property path in HQL that cannot be resolved is no longer deleted as a whole — the condition stays as written and the panel names the segment, so a filter never quietly goes missing
+
+### HQL Forwarded Through a Helper
+
+When HQL is assembled in a business method, stored in a local variable and handed to a helper to run, neither line used to have a preview entry: the DAO call sits inside the helper while the HQL literal sits in the caller, and static evaluation stops at the method boundary. Both ends now have an icon:
+
+- **Definition site**: when a method stores HQL in a local variable, passes it out to a helper and has no direct DAO call of its own, the method-name line gets a preview icon that opens this HQL. If the method body already contains a previewable DAO call, it yields — the same HQL never gets two icons
+- **Call line**: the line that passes the HQL to a helper, such as `getUniqueResult(label, hql, names, values)`, gets an icon too, provided the helper has source and its HQL parameter goes straight to a DAO call inside it. This icon is controlled by the setting "Also show preview icons at call sites (one level up)", off by default
+
+Only one level is followed: multi-level forwarding where the argument is itself a parameter of a caller produces no icon, and neither does a helper that lives in a jar without source.
 
 ## JPA Parameter Chains (setParameter)
 
@@ -100,6 +146,8 @@ Camel-case embedded paths in derived method names (`findByUpdateInfoCreatedTimeA
 - When `prefix` and `@AttributeOverride` meet, **the override name is the final column name** — `prefix` is only prepended to columns with no override declaration, so doubles like `biz_biz_street` cannot occur
 - Mixed-annotation entities with MyBatis-Plus and jakarta embed annotations coexisting (`@TableName` + `@Embedded`) flatten into owner-table columns in Wrapper preview, batch templates and CRUD generation as well — value-object pseudo columns are gone there too
 - When the entity lives in a dependency JAR / lib module that has no naming configuration of its own, the embedded-column naming probe cascades from "the entity's module" to "the querying host module", so column names no longer lose their embedded prefix
+- A failed flatten is named: the message gives the owner class, field name, field type and the degraded column name
+- When the naming setting cannot be decided, the real columns of the bound data source settle it: if both candidate columns exist in the database, nothing is guessed, and a naming setting you chose explicitly is never overridden
 :::
 
 ## Inheritance-Chain Entity Column Resolution
@@ -120,7 +168,7 @@ Java-side `session.createNamedQuery("Entity.method")` calls that don't match a `
 
 - `JpaSort.unsafe` function-injection shapes are not converted (safety boundary, annotated)
 - Async returns (`CompletableFuture`) and Repository SPI implementations (e.g. Envers auditing) are out of preview scope
-- Duplicate entity names: when two modules both declare a `User`, resolution prefers the module that hosts the HQL; if several candidates are equally visible it reports "unresolved" instead of silently picking the first one
+- Duplicate entity names: when two modules both declare a `User`, resolution prefers the module that hosts the HQL; if several candidates are equally visible nothing is picked for you — the notification lists every candidate, each with a "Use fully qualified name X" action that rewrites the entity name in the HQL on the spot, and a fully qualified name is no longer subject to the module-dependency admission check. Candidates with no dependency relation to the current module are not adopted and stay in the notification for you to choose
 
 Related pages: [Wrapper → SQL Preview](/en/features/wrapper-preview), [SQL Log Tool Window](/en/features/sql-log) (Hibernate / JdbcTemplate log capture).
 

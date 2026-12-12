@@ -38,7 +38,7 @@ Beyond that:
 - **The plugin reports no usage data and has no analytics**
 - **No account or license validation** — no sign-in needed on first run
 - **Your code and SQL are never uploaded** — only what you review and confirm in the feedback dialog leaves your machine
-- **No embedded network service** — the plugin listens on no port
+- **No outward-facing network service** — with enhanced capture on, the IDE opens one temporary port on the loopback address only, to accept the callback from the collector inside the application JVM; nothing listens externally
 - **No DTD fetch** when parsing mapper XML (external entity resolution is disabled), so XML parsing will not hang on an unreachable DNS
 
 ## Execute SQL and JDBC drivers
@@ -105,6 +105,20 @@ The override only changes where the manifest and the package are fetched from �
 The "Update & Diagnostics" area also offers a more direct local channel: point **Local install-package directory** at a folder holding plugin zip packages (an intranet share works), and the plugin automatically detects the highest usable version in it and can install it — restart-free when the platform supports it, falling back to a restart on older IDEs. The install check only accepts this plugin's own packages: the plugin id inside the package must match, bundled unrelated plugins are rejected, and an IDE build-number mismatch refuses the install. When the directory doesn't exist / isn't readable / the path is invalid, the status line lists the reasons one by one. "Check local packages" scans and compares using the field's current value (no need to apply first), and "Open" opens the folder in the system file manager; leaving it empty turns the channel off. The directory is **saved immediately** once picked or typed — the pick → detect → install flow never passes through "OK", so persisting on the spot is what keeps you from re-entering it after every restart; clearing the field is remembered too (which turns the channel off), and an invalid path isn't saved while the status line explains why.
 
 It is independent of the manifest override: the override governs "where new versions are discovered", the local directory governs "the packages are right here" — use either one or both.
+
+## Beta channel
+
+Besides the plugin setting "Early access: enable Gitee update channel", there is a beta channel that goes through the IDE's own Plugins page. In `Settings → Plugins → ⚙ → Manage Plugin Repositories`, add a custom repository whose address is the manifest file itself:
+
+```text
+https://gitee.com/songrenshuo/mybatis-plus-sql-visualizer/raw/master/update/plugins.xml
+```
+
+Two notes: the platform requests the registered address verbatim (it does not append `/plugins.xml` for you), so the entry must be the file URL; after adding the repository, restart the IDE for it to take effect. The channel only carries beta builds — stable releases still come from JetBrains Marketplace.
+
+Once a beta build is installed, the "Update source" row in the settings "Update & Diagnostics" area shows the source the platform has registered for the plugin. The platform keeps one source per plugin, and the plugin writes it back to JetBrains Marketplace after its own updates so the Plugins page can deliver stable releases; beta builds keep arriving through "Check for Updates" on the settings page, which also asks Marketplace on top of the beta manifest and offers whichever is newer. With IDE auto-update on, the platform may replace a beta build with a newer stable release — to stay on the beta channel, update from "Check for Updates" on the settings page. When the source is pinned to a custom repository, this row offers "Use Marketplace updates" to hand it back to the platform in one click.
+
+To keep the source on this beta repository in an intranet, add `-Dmpvs.update.source=custom` to the IDE's `vmoptions`: once the plugin's own update has installed, the source is written as this beta repository (falling back to JetBrains Marketplace when the repository is unreachable), and Marketplace stable updates for the plugin are excluded from then on.
 
 ## Building and releasing is a separate matter
 

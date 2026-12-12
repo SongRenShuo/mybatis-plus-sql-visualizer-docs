@@ -23,11 +23,13 @@ description: "JPA / Hibernate 生成的 SQL 预览（show_sql 只有问号时的
 | JPA CriteriaQuery 调用链（`cq.from` / `cb.equal` 等） | 调用链所在行 |
 | `session.createQuery(hql)` 等 Hibernate HQL 调用 | HQL 字符串所在行 |
 | 自定义 DAO 的 HQL 查询方法（如 `commonDao.findByQuery`） | 调用行 |
+| 自研 DAO 的 Map 参数条件查询（`findAllByParams(params)` 这类，key 带后缀算子） | 调用行 |
+| HQL 在方法内拼好、再交给 helper 去执行 | 定义处方法名行；helper 调用行（需开启「在调用处也显示预览图标（上一层）」） |
 | `.hbm.xml` 映射实体 | 映射解析自动参与 |
 | `.hbm.xml` 命名查询（`<query>` / `<sql-query>`） | 查询名所在行 |
 | 空 JPA 删除 / 更新调用（`repository.delete(entity)` / `ht.update(entity)` 等，此前因方法名与 Wrapper 工厂撞名漏锚） | 调用行 |
 
-预览快捷键 `Alt+Shift+Q` 对上述入口全部生效（光标置于目标行按快捷键，效果同点击图标）。
+预览快捷键 `Alt+Shift+Q` 对上述入口全部生效（光标置于目标行按快捷键，效果同点击图标）。Kotlin 工程的自定义 DAO HQL 调用行同样出图标，`.kt` 文件走与 Java 侧同一条渲染管道。
 
 ## Repository CRUD 写路径
 
@@ -57,7 +59,41 @@ description: "JPA / Hibernate 生成的 SQL 预览（show_sql 只有问号时的
 
 ## 分页与排序参数
 
-`Pageable` / `Sort` 实参参与渲染：`PageRequest.of(0, 20, Sort.by(...))` 解析为 `LIMIT 20 OFFSET 0` 与 `ORDER BY` 子句，按当前方言输出分页语法。
+`Pageable` / `Sort` 实参参与渲染：`PageRequest.of(0, 20, Sort.by(...))` 解析为 `LIMIT 20 OFFSET 0` 与 `ORDER BY` 子句，按当前方言输出分页语法。自定义 DAO 方法把起始行与条数当实参传入的写法，分页参数同样进预览；Oracle 的分页形态按 Hibernate 大版本分档（`ROWNUM` 包装或 `OFFSET … FETCH`），见 [Wrapper → SQL 预览 · 方言分页](./wrapper-preview#方言分页渲染)。
+
+## Map 参数条件查询（后缀算子）
+
+不少自研 DAO 用 `Map<String, Object>` 传查询条件，靠 key 的后缀决定算子。这类调用行同样能直接预览：
+
+```java
+Map<String, Object> params = Map.of("name_like", "张", "age_ge", 18, "status_in", List.of(0, 1));
+List<UserEntity> list = userRepository.findAllByParams(params);
+```
+
+渲染出 `WHERE name LIKE ? AND age >= ? AND status IN (?, ?)`，每个占位符在参数区都有对应的一行。方法名按固定清单认领（大小写敏感）：查询 `findAllByParams` / `findByParams` / `findListByParams` / `listByParams` / `queryByParams` / `selectByParams`，计数 `countByParams` / `countAllByParams`，分页 `pageByParams` / `pageQueryByParams`，删除 `deleteByParams` / `deleteAllByParams` / `removeByParams`，更新 `updateByParams` / `updateAllByParams`。通用的 `findAll` 只在实参里直接写了 Map 字面量时才按这条链预览，`findAll(spec)` / `findAll(Sort)` 不受影响。
+
+语句种类由方法名派生，实体从接收者的泛型或返回类型里取，取不到就不预览、不猜。key 按**最后一个** `_` 切分，所以 `case_id_eq` 的属性名是 `case_id`；后缀大小写不敏感。
+
+| 后缀 | 条件 |
+|------|------|
+| `_eq` / `_equal` / `_is`（或不带后缀） | `=` |
+| `_ne` / `_neq` / `_noteq` | `<>` |
+| `_gt` / `_greaterthan`、`_ge` / `_gte`、`_lt` / `_lessthan`、`_le` / `_lte` | `>`、`>=`、`<`、`<=` |
+| `_like` / `_contains` / `_contain` | `LIKE`，值两侧加 `%` |
+| `_likeLeft` / `_endsWith` / `_endWith` | `LIKE`，值左侧加 `%` |
+| `_likeRight` / `_startsWith` / `_startWith` | `LIKE`，值右侧加 `%` |
+| `_likeExact` / `_streq` | `LIKE`，不加 `%` |
+| `_notLike` / `_notContains` | `NOT LIKE` |
+| `_in` / `_notIn` | `IN (...)` / `NOT IN (...)` |
+| `_isNull` / `_null`、`_isNotNull` / `_notNull` | `IS NULL` / `IS NOT NULL` |
+| `_between` / `_notBetween` | `BETWEEN ? AND ?` |
+| `_orderBy` / `_sort`、`_asc`、`_desc`、`_groupBy` | 进 ORDER BY / GROUP BY，不进 WHERE；`_orderBy` 的值写 `"desc"` 才降序，其余升序 |
+
+::: details 不猜的三种情况（何时看：Map 参数预览缺条件或不出 SQL 时）
+- 未知后缀只给一条「不支持的后缀: xxx」的提示并跳过这个 key，不出一条猜出来的 SQL
+- `_in` 的值为空集合时按恒假条件 `1 = 0` 处理、`_notIn` 为空时按 `1 = 1`，都留一条说明；值为 `null` 字面量的条件直接跳过，并提示改用 `_isNull`
+- 目前只认 Java 源码里的调用点；`_in` / `_between` 传入集合变量时只出一个占位符，`List.of(1, 2)` 这类字面量才逐项展开
+:::
 
 ## Specification 与 QueryByExample
 
@@ -72,6 +108,16 @@ description: "JPA / Hibernate 生成的 SQL 预览（show_sql 只有问号时的
 - 子查询、聚合、`UPDATE` / `DELETE` JPQL（含 `@Modifying`）完整支持
 - `SELECT u` 裸实体别名自动展开为列清单（详见 [XML / HQL 动态 SQL 预览](./xml-preview)）
 - 无别名形态的 HQL 同样映射：`WHERE stationCode = ?` 这类裸属性转列名（`STATION_CODE = ?`），嵌入段（如 `updateInfo.BE_DELETE`）占限定符位时按嵌入映射产出裸列名，与 Hibernate 真实语义一致
+- HQL 里解析不出的属性路径不再被整条删掉——条件照原样保留，面板点名是哪一段，不会悄悄少一个过滤条件
+
+### HQL 经 helper 透传
+
+HQL 在业务方法里拼好、存进局部变量，再交给一个 helper 去执行时，过去这两行都没有预览入口：DAO 调用在 helper 里，HQL 字面量在调用方，静态求值链到方法边界就断了。现在两头都有图标：
+
+- **定义处**：方法把 HQL 存入局部变量并外传给 helper、方法体内又没有直接的 DAO 调用时，方法名行出一枚预览图标，点开就是这段 HQL。方法体内已有能预览的 DAO 调用时让位，同一条 HQL 不会出两枚图标
+- **调用行**：`getUniqueResult(label, hql, names, values)` 这类把 HQL 传给 helper 的那一行也出图标，前提是 helper 有源码、HQL 形参直通它体内的 DAO 调用。这枚图标受设置项「在调用处也显示预览图标（上一层）」控制，默认关闭
+
+只跟一层：实参本身又是上层形参的多层透传不出图标，helper 在 jar 里没有源码时同样不出。
 
 ## JPA 参数链（setParameter）
 
@@ -99,6 +145,8 @@ description: "JPA / Hibernate 生成的 SQL 预览（show_sql 只有问号时的
 - `prefix` 与 `@AttributeOverride` 同时出现时，**覆写名即最终列名**——`prefix` 只拼在没有覆写声明的列上，不会出现 `biz_biz_street` 这类双拼
 - MyBatis-Plus 与 jakarta 嵌入注解共存的混合注解实体（`@TableName` + `@Embedded`）在 Wrapper 预览、批量模板与 CRUD 生成里同样展平为宿主表列，不再出现值对象伪列
 - 实体打包在依赖 JAR / lib 模块、该模块又没有自己的命名配置时，嵌入列命名探测按「实体所在模块 → 查询宿主模块」级联判定，列名不再丢嵌入前缀
+- 展平失败会被点名：提示直接给出宿主类、字段名、字段类型与降级后的列名
+- 命名档判不出时改按已绑定数据源的真实列名核对：两个候选列都在库里就不猜；你显式设置过的命名档不会被改判
 :::
 
 ## 继承链实体列解析
@@ -119,7 +167,7 @@ Java 侧 `session.createNamedQuery("实体.方法名")` 在 `@NamedQuery` 注解
 
 - `JpaSort.unsafe` 函数注入形态不做转换（安全边界，标注提示）
 - 异步返回（`CompletableFuture`）与 Repository 实现类 SPI（如 Envers 审计）不在预览范围
-- 同名实体歧义：两个模块里都有 `User` 这类同名实体时，按「HQL 所在模块的可见性」优先解析；同层多个可见候选就报未解析，不会静默挑第一个
+- 同名实体歧义：两个模块里都有 `User` 这类同名实体时，按「HQL 所在模块的可见性」优先解析；同层多个可见候选时不替你挑——通知里列出全部候选，每个候选带一个「改用完整类名 X」的动作，点了直接把 HQL 里的实体名换掉，写全名后不再受模块依赖准入的限制。候选与当前模块没有任何依赖关系时不被采用，同样挂在通知里让你选
 
 相关页面：[Wrapper → SQL 预览](./wrapper-preview)、[SQL 日志工具窗口](./sql-log)（Hibernate / JdbcTemplate 日志捕获）。
 

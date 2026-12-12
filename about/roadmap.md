@@ -28,7 +28,10 @@ description: "MyBatis SQL Visualizer 的开发路线：规划中的 MPJ fill 关
 - 运行期拼接 SQL 填值，自研框架 `<pages>` 数据源 HQL 识别
 - HQL / JPQL / JPA Criteria 预览、`.hbm.xml` 命名查询、JPA Repository 派生查询与 CRUD 写路径
 - gutter 锚点左键预览、右键最近执行记录（弹框内可编辑 / 多选）
-- 真实 EXPLAIN 执行计划、跨会话计划历史与跨次对比
+- 真实 EXPLAIN 执行计划、跨会话计划历史与跨次对比；「查看计划树」不改设置单次看结构化计划
+- IN 列表超出方言硬限（Oracle 系 1000 / SQL Server 2100 / PostgreSQL 系 65535）提前告警
+- 注解 SQL 当模版预览（`${ew.customSqlSegment}` 按调用处的 Wrapper 填充）、JPA Map 参数后缀算子预览
+- 调用处预览图标（上一层）：iBatis DAO 调用行、经 helper 透传的 HQL
 - JOIN 关系可视化图、SQL 性能分析建议、Wrapper 链复杂度评分
 - 15 种数据库方言的分页 / upsert 渲染，方言智能推断
 - 逻辑删除 / 多租户 / 动态表名 / 数据权限模拟
@@ -51,7 +54,7 @@ description: "MyBatis SQL Visualizer 的开发路线：规划中的 MPJ fill 关
 
 - 多框架日志捕获（Log → SQL 还原），含 ShardingSphere 双段日志与 iBatis 2.x 三行组日志
 - 来源位置可选显示类名#方法名、跨通道去重折叠、风暴期追赶与丢弃计数
-- 耗时显示与慢查询检测、N+1 同模板计数徽章与「疑似 N+1」行动徽章（可点开聚合视图）
+- 耗时显示与慢查询检测、同结构计数徽章与「疑似 N+1」行动徽章（可点开聚合视图）
 - 精确跳转源码、调用栈弹层点击帧跳转、定时任务线程调用栈
 - SQL 历史常驻页签：两级导航、收藏与钉住、正则检索、历史对比
 - 三种显示模式、多选批量复制、展示与导出脱敏
@@ -65,6 +68,8 @@ description: "MyBatis SQL Visualizer 的开发路线：规划中的 MPJ fill 关
 - SQL 分享（Markdown / HTML / 可执行 SQL）
 - 设置导入导出与按项目覆盖
 - Gitee 抢先体验更新通道、自更新免重启、本地安装包目录（内网 zip 目录识别安装）
+- 更新来源三态（市场 / 自定义仓库 / 未登记）、「检查更新」比对市场正式版、同 id 多副本隔离后重试
+- 内测通道：在 IDE 自带插件页登记自定义插件仓库即可收到内测版
 - 错误与反馈一键上报需求池
 
 详见[MCP 工具](/features/mcp)

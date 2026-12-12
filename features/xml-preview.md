@@ -48,12 +48,13 @@ Mapper 接口方法行除了跳转箭头，还有一枚 SQL 预览图标（与 X
 
 - 点图标，或把光标停在方法名 / 参数 / 返回类型上按 `Alt+Shift+Q`（右键菜单同一入口），直接预览这个方法绑定的 XML 语句——参数表、`<include>`、`${}` 注入与 XML 语句行点击完全一致
 - 同名多方言（`databaseId`）变体弹选择器让你挑
+- 点 XML 语句行时同样按 `id + databaseId` 定位：选中哪条变体就渲染哪条，meta 行回显变体名
 - 没有 XML 语句的方法（含 MyBatis-Plus 内置 CRUD）仍回落到原来的链，不出「未找到」这类错源提示
 - 注解 SQL 的快捷键按方法定位：光标停在 `int createDemoTable();` 这类声明行（注解在上一行）时直接预览该方法自己的 `@Select` / `@Update`，不再列出整个文件的注解 SQL；光标在类体空白处才回落到文件级列表
 - 方法行因此有两枚图标，顺序固定为**预览在左、跳转在右**，与 XML 语句行同构——开关同类插件让位时只让跳转、预览保留（三家竞品在 Java 侧都只有跳转箭头），只装 MyBatisCodeHelperPro 时开让位该行不再为空
 
 ::: details 哪些参数上会出预览图标（何时看：图标看起来重复或某处没有图标）
-`List<Order> selectByXxx(@Param("ew") Wrapper<Order> ew)` 这种签名里，无方法体的接口 / 抽象方法上的 Wrapper 参数只是 `${ew.customSqlSegment}` 占位符、不是可预览的链起点，所以参数名上不再出图标（此前会在方法行预览图标旁边再出一枚，看着像重复）。实现类与接口 `default` 方法（有 body）的参数照旧出图标。
+`List<Order> selectByXxx(@Param("ew") Wrapper<Order> ew)` 这种签名里，无方法体的接口 / 抽象方法上的 Wrapper 参数只是 `${ew.customSqlSegment}` 占位符、不是可预览的链起点，所以参数名上不再出图标（此前会在方法行预览图标旁边再出一枚，看着像重复）。实现类与接口 `default` 方法（有 body）的参数照旧出图标。形参名写成常量引用（`@Param(Constants.WRAPPER)`）与写字面量等价，判定同样认。
 :::
 
 ::: details 与同类导航插件共存（何时看：装了 MyBatisCodeHelperPro / MyBatisX / MyBatisPlus 等同类插件时）
@@ -76,6 +77,7 @@ Mapper 接口方法行除了跳转箭头，还有一枚 SQL 预览图标（与 X
 | `<bind>` | 变量绑定 |
 | `<sql>` + `<include>` | SQL 片段复用，跨命名空间全限定 refid 同样支持 |
 | `<trim>` | 自定义修剪 |
+| `<selectKey>` | 主键回填子语句：放在 `<insert>` / `<update>` 的直接子级时，预览只渲染主语句并说明这条子语句的执行时机（before / after）；放在 `<sql>` 等 DTD 不允许的位置时给警示——真机会在加载 mapper 时整份失败，并提示挪回合法位置 |
 
 ### 跨命名空间 include
 
@@ -264,6 +266,9 @@ mapper XML 与预览编辑器里选中文本后，右键菜单「SQL 快捷模�
 - 多列动态 INSERT 的预览在每个 VALUES 表达式 / SELECT 投影旁以 inlay 提示标出目标列名，列-值错位一眼可见（投影已带同名列别名、或静态不可判时不重复提示）；IDEA Ultimate 自带同款列名提示时本插件让位，只留原生那枚——未装 DatabaseTools（Community 版）或检测不到时照常提示，你在 IDEA 设置里关掉该提示本插件也不补回
 - 产物变成没有 WHERE 的全表 DELETE / UPDATE 时，预览顶部直接给「全表写风险」警示横幅，优先级高于普通渲染警示；判据只看未回填产物——字面量与注释先挖空再判，参数值里出现 `where` 字样不会误触发
 - 预览面板与日志转 SQL 面板内嵌非模态降级提示，说明哪段没还原、为什么、能做什么，不再静默截断
+- 警示有多条时，横幅把「共 N 条」放在最前面，正文只留首条摘要（超过 60 字截断），悬停逐条看全文——首条再长也挡不住条数
+- 语句里的 XML 实体（`&gt;` / `&lt;` / `&apos;` / `&amp;`）在预览里还原成字符本身，不再把实体原文带进产物
+- 静态性能建议与「复制诊断信息」按钮在各条预览链上口径一致，见 [Wrapper → SQL 预览 · 静态性能建议](./wrapper-preview#静态性能建议)
 
 ## HQL / JPQL 预览
 

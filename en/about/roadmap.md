@@ -28,7 +28,10 @@ What's shipped and what's next. Per-feature details live in [Features](/en/featu
 - Fill-in values for runtime-concatenated SQL; HQL recognition for in-house `<pages>` datasources
 - HQL / JPQL / JPA Criteria preview, `.hbm.xml` named queries, JPA Repository derived queries and CRUD write paths
 - Gutter anchor: left-click preview, right-click recent executions (editable / multi-select in a dialog)
-- Real EXPLAIN plans, cross-session plan history and side-by-side comparison
+- Real EXPLAIN plans, cross-session plan history and side-by-side comparison; "View Plan Tree" for a one-off structured plan without changing settings
+- Early warning when an IN list exceeds the dialect's hard limit (Oracle family 1000 / SQL Server 2100 / PostgreSQL family 65535)
+- Annotation SQL as a template (`${ew.customSqlSegment}` filled from the Wrapper at the call site), JPA Map-parameter suffix operators
+- Preview icons at call sites (one level up): iBatis DAO call lines and HQL forwarded through a helper
 - JOIN relationship diagram, SQL performance advice, Wrapper chain complexity score
 - Paging / upsert rendering for 15 database dialects, with dialect inference
 - Logical delete / multi-tenancy / dynamic table name / data-permission simulation
@@ -51,7 +54,7 @@ See [SQL → Java](/en/features/sql-to-java) · [Code completion](/en/features/c
 
 - Multi-framework log capture (Log → SQL restoration), including ShardingSphere two-segment logs and iBatis 2.x three-line groups
 - Optional class#method in the source position, cross-channel dedup folding, storm catch-up and dropped counters
-- Duration display with slow-query detection, N+1 same-template counter badge and a "suspected N+1" action badge that opens a filtered aggregate view
+- Duration display with slow-query detection, same-shape counter badge and a "suspected N+1" action badge that opens a filtered aggregate view
 - Precise source jump, call-stack popup with click-to-frame navigation, scheduled-task thread stacks
 - Persistent SQL history tab: two-level navigation, favorites and pins, regex search, history diff
 - Three display modes, multi-select bulk copy, masking on display and export
@@ -65,6 +68,8 @@ See [SQL log](/en/features/sql-log)
 - SQL sharing (Markdown / HTML / executable SQL)
 - Settings import / export with per-project overrides
 - Gitee early-access channel, restart-free self-update, local install-package directory (install from an intranet folder of zips)
+- Three-state update source (Marketplace / custom repository / not registered), "Check for Updates" comparing against Marketplace stable releases, quarantine-and-retry for duplicate copies with the same id
+- Beta channel: register the custom plugin repository in the IDE's own Plugins page to receive beta builds
 - One-click error and feedback reporting to the feedback pool
 
 See [MCP tools](/en/features/mcp)

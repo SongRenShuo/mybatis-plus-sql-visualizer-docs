@@ -39,6 +39,7 @@ One row per dialect with the four things you look up most often. "First supporte
 - GoldenDB rendering shapes come from vendor documentation and driver-level comparison (the vendor driver against a MySQL 8.0-protocol instance, with a full 384-word reserved-word sweep PASS); it has not been verified on a GoldenDB engine; no execution-plan template is registered, so the capability matrix honestly reports it as unsupported
 - PanWeiDB: `jdbc:panwei:` / `jdbc:panweidb:` connections are recognized and enhanced capture is registered, with log badges showing "Panwei"; rendering always follows the Oracle dialect — PanWeiDB's SQL compatibility mode is decided by the database creation parameter (factory default A = Oracle), so libraries in PG / MySQL modes need a manual switch in the panel
 - Enhanced capture (the SQL log's enhanced channel) has no attach end-to-end readings yet for KingBase, HighGo or Vastbase; SQL rendering and preview are unaffected
+- openGauss / GaussDB render `DELETE ... LIMIT n` and `UPDATE ... LIMIT n` as written (semantics verified with a temporary-table probe); KingBase / HighGo are still judged unsupported — the `DELETE ... LIMIT` tail is dropped and the pre-execution self-check says the row cap was silently removed. For any other dialect, the preview panel's dialect capability matrix is the source of truth
 
 ::: details Evidence and verification records (for maintainers)
 

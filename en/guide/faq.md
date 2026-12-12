@@ -67,6 +67,11 @@ head:
           },
           {
             "@type": "Question",
+            "name": "How do I track down an N+1 in MyBatis?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No need to count log lines by hand. Statements that read the same once ? and parameter values are stripped count as the same shape: when same-shape entries reach 3, the log panel first shows an amber \"same shape (N)\" count; once one thread accumulates 5 within a 60-second sliding window, it escalates to a red \"suspected N+1 (N)\" badge — a loop that queries row by row trips it, while one template spread across several threads does not raise a false alarm. Click the badge to open the aggregated view: the group is filtered down to that template, the summary at the top gives the entry count, first/last timestamps and the threads involved, and each entry carries its real parameters, duration and the source location that issued the call. Rerun the same scenario after the fix to confirm." }
+          },
+          {
+            "@type": "Question",
             "name": "The gutter right-click Recent Executions item is empty?",
             "acceptedAnswer": { "@type": "Answer", "text": "Recent Executions looks up executions near that spot from logs captured this session — it requires log capture to be on and to have captured executions at that spot before. An empty state right after a fresh session start, before any SQL has run, is normal; if logs are not being captured at all, go through the steps in the previous section." }
           },
@@ -138,12 +143,12 @@ head:
           {
             "@type": "Question",
             "name": "Why isn't the execution plan rendered as a table inside the panel?",
-            "acceptedAnswer": { "@type": "Answer", "text": "By default it goes to the native database console — structured EXPLAIN rendering inside the preview panel is an experimental feature, off by default. To render inside the panel, turn it on in settings: MySQL-family plans render as tabular rows, PostgreSQL-family as a FORMAT JSON tree with index suggestions, while other dialects and every failure path fall back to the native console — both channels coexist." }
+            "acceptedAnswer": { "@type": "Answer", "text": "By default it goes to the native database console — structured EXPLAIN rendering inside the preview panel is an experimental feature, off by default. To render inside the panel, turn it on in settings: MySQL-family plans render as tabular rows, PostgreSQL-family as a FORMAT JSON tree with index suggestions, while other dialects and every failure path fall back to the native console — both channels coexist. To see it once without touching the setting, click \"View Plan Tree\" at the end of the preview panel's \"More\" menu: that one Explain opens in the structured view and no setting is changed." }
           },
           {
             "@type": "Question",
             "name": "Do I have to retype parameter values every time?",
-            "acceptedAnswer": { "@type": "Answer", "text": "No. The parameter area has presets: the default preset remembers the values you typed and recalls them the next time you preview the same declaring method (presets are scoped per method), Manage Presets lets you save several named parameter sets and switch between them, and the conditions area offers deselect all / clear to wipe the current conditions quickly." }
+            "acceptedAnswer": { "@type": "Answer", "text": "No. The parameter area has presets: the default preset remembers the values you typed and recalls them the next time you preview the same declaring method (presets are scoped per method), Manage Presets lets you save several named parameter sets and switch between them, and the conditions area offers deselect all / clear to wipe the current conditions quickly. \"Select none\" only touches dynamic conditions that carry a boolean flag; fixed conditions such as eq(\"status\", 1) are left alone." }
           },
           {
             "@type": "Question",
@@ -252,6 +257,12 @@ Start with the diagnostics the panel's empty state gives you — it shows the en
 
 For the root cause of "logs only show `?` placeholders" and how the options compare, see [Turning the ? marks in MyBatis logs into real parameters](./mybatis-log-params.md); if you would rather not add the p6spy proxy driver to your project, see [Seeing complete SQL with real parameters without p6spy](./without-p6spy.md).
 
+## How do I track down an N+1 in MyBatis?
+
+No need to count log lines by hand. Statements that read the same once `?` and the parameter values are stripped count as the same shape: when same-shape entries reach 3, the log panel first shows an amber "same shape (N)" count; once one thread accumulates 5 within a 60-second sliding window, it escalates to a red "suspected N+1 (N)" badge — a loop that queries row by row trips it, while one template spread across several threads (concurrent requests each running one query) does not raise a false alarm.
+
+Click the badge to open the aggregated view: the list filters down to that parameterised template, a summary line above reports the entry count, first/last timestamps and the threads involved, and each entry carries its real parameters, duration and the source location that issued the call. Rerun the same scenario after the fix to confirm. For how the decision is made, see [SQL Log Tool Window · The suspected N+1 badge](../features/sql-log#the-suspected-n-1-badge).
+
 ## The gutter right-click "Recent Executions" item is empty?
 
 "Recent Executions" looks up executions near that spot from logs captured this session — it requires log capture to be on and to have captured executions at that spot before.
@@ -324,9 +335,11 @@ Yes. "Enable [JdbcTemplate](https://docs.spring.io/spring-framework/reference/da
 
 By default it goes to the native database console — "structured EXPLAIN rendering inside the preview panel" is an **experimental feature, off by default** (the tabular interaction was reviewed and judged worse than the native console). To render inside the panel, turn it on in settings: MySQL-family plans render as tabular rows, PostgreSQL-family as a FORMAT JSON tree with index suggestions, while other dialects (TEXT / XML, not hard-parsed) and every failure path fall back to the native console — both channels coexist.
 
+To look at a structured plan once without touching any setting, click "View Plan Tree", the last item of the preview panel's "More" menu: that one Explain opens in the structured view and changes no setting.
+
 ## Do I have to retype parameter values every time?
 
-No. The parameter area of the preview panel has **presets**: the **default preset** remembers the values you typed and recalls them the next time you preview the same declaring method (presets are scoped per method, so two methods never share values; even after you edit the SQL text it still falls back to that method's most recent save), and **Manage Presets** lets you save several named parameter sets (e.g. "staging sample", "boundary values") and switch between them; the conditions area also offers "deselect all / clear" to wipe the current conditions quickly.
+No. The parameter area of the preview panel has **presets**: the **default preset** remembers the values you typed and recalls them the next time you preview the same declaring method (presets are scoped per method, so two methods never share values; even after you edit the SQL text it still falls back to that method's most recent save), and **Manage Presets** lets you save several named parameter sets (e.g. "staging sample", "boundary values") and switch between them; the conditions area also offers "deselect all / clear" to wipe the current conditions quickly. "Select none" only touches dynamic conditions that carry a boolean flag; fixed conditions such as `eq("status", 1)` are left alone — tick "Fixed too" on the section header to include them.
 
 ## Why is the affected-row estimate unavailable?
 

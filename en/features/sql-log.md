@@ -22,6 +22,8 @@ Auto-captures SQL as it runs, restores everything into a unified list of executa
 
 First-time onboarding: opening a code file that uses MyBatis-Plus pops a one-time pointer notification (once per machine, can be turned off in settings). The first successful capture also pops a notification linking straight to the log panel — this one appears **at most once per machine** and is skipped when the log window is already open, when the capture just auto-expanded it, or when the toggle is off (governed by "Show One-Time Hint on First SQL Capture" under "UI & Actions" in settings).
 
+The first time a fresh install actually captures SQL there is also a light "SQL capture is working" tip saying the panel can now show and preview statements, with a "Having trouble?" action that opens the feedback entry. It appears once per install; long-time users who have already clicked capture themselves never see it, and it is not stacked on top of the pointer notification when that one fired in the same callback.
+
 A few details about auto-listen: enabling the setting does not start listening immediately — it triggers when the project runs. Clicking "Stop capture" suppresses auto-start for the rest of the session — it will not pop back on its own. As long as the switch stays on, the next project run starts capture again.
 
 ## Two Capture Channels
@@ -152,21 +154,21 @@ The criterion is twofold: either the column-name hint matches (`password` / `pwd
 
 Hunting a slow SQL has two steps: **find it** in the list, then **understand it** in the preview.
 
-**Find it in the list** (details in the previous section): entries whose duration reaches the slow-query threshold (default 1000ms, configurable in settings) have their duration marked red, not the entire row, and are counted as slow queries. Use the "All" dropdown to show only slow queries, or switch to "duration descending" using the left-side icon group to bring the slowest ones to the top. Repeated statements are also clustered — **once three entries share the same structure**, a "N same-structure entries" badge appears on the meta line, and right-clicking it opens a focus tab showing only that structure. Different literals still count as the same structure (`IN ('a')` and `IN ('b')` group together), so an N+1 loop becomes obvious at a glance. The log page and the History page share these markers.
+**Find it in the list** (details in the previous section): entries whose duration reaches the slow-query threshold (default 1000ms, configurable in settings) have their duration marked red, not the entire row, and are counted as slow queries. Use the "All" dropdown to show only slow queries, or switch to "duration descending" using the left-side icon group to bring the slowest ones to the top. Repeated statements are also clustered — **once three entries share the same structure**, a "same shape (N)" badge appears on the meta line, and right-clicking it opens a focus tab showing only that shape. Different literals still count as the same structure (`IN ('a')` and `IN ('b')` group together), so an N+1 loop becomes obvious at a glance. The log page and the History page share these markers.
 
 <GifPlayer src="/demo/slow-query-highlight.gif" alt="Slow-query durations appear in red, the panel shows a slow-query count, and the All dropdown is used to show only slow queries" />
 
-<GifPlayer src="/demo/n1-badge.gif" alt="Looping a single-row lookup on the same table five times: the list fills with structurally identical SELECTs differing only in the WHERE id value, the meta line reports the same-structure count, and the context menu offers 'Show only this structure'" />
+<GifPlayer src="/demo/n1-badge.gif" alt="Looping a single-row lookup on the same table five times: the list fills with structurally identical SELECTs differing only in the WHERE id value, the meta line reports the same-shape count, and the context menu offers 'Show Only Same Shape'" />
 
 #### The suspected N+1 badge
 
-The amber same-structure count tells you *how many* entries look alike. When the count itself becomes a signal, a second badge says so in red: once one parameterised template accumulates **five or more** entries, its meta line carries a red "Suspected N+1 (N entries)" badge. Amber is a count, red is an action recommendation — the two are deliberately layered rather than merged.
+The amber same-structure count tells you *how many* entries look alike. When the count itself becomes a signal, a second badge says so in red: once one parameterised template accumulates **five or more** entries, its meta line carries a red "suspected N+1 (N)" badge. Amber is a count, red is an action recommendation — the two are deliberately layered rather than merged.
 
 The decision is bucketed by **thread plus a 60-second sliding window**, which is what separates a loop from ordinary traffic: a query fired once per iteration inside a loop repeats within a short window on one thread and is flagged, while the same template spread across concurrent requests on different threads is not. Entries with no thread name (console lines without a thread prefix) fall back to a session-level window.
 
-Click the badge to see the whole picture: the list filters down to that template, and a summary line above reports the entry count, the first and last timestamps, and the threads involved — spelling out "spread across N threads" when they differ. "Show all" or Esc leaves the view. The older right-click "Show only this structure" entry still works as before.
+Click the badge to see the whole picture: the list filters down to that template, and a summary line above reports the entry count, the first and last timestamps, and the threads involved — spelling out "spread across N threads: …" when they differ. "Back to all" or Esc leaves the view. The older right-click "Show Only Same Shape" entry still works as before.
 
-<GifPlayer src="/demo/nplus1.gif" alt="A demo app queries row by row in a loop, triggering N+1: the list shows the red 'N same-structure entries — Suspected N+1' badge; clicking it enters the aggregated filtered view, where a summary line reports the entry count, first/last timestamps and the threads involved; 'Show all' exits" />
+<GifPlayer src="/demo/nplus1.gif" alt="A demo app queries row by row in a loop, triggering N+1: the list shows the red 'same shape (N) suspected N+1 (N)' badge; clicking it enters the aggregated filtered view, where a summary line reports the entry count, first/last timestamps and the threads involved; 'Back to all' exits" />
 
 Detection is independent of SQL deduplication: turning dedup off only stops duplicate rows from collapsing for display, and N+1 detection keeps working. Both the threshold and the switch can be adjusted for those who need to tune them.
 
