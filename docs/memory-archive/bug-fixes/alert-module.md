@@ -1,7 +1,7 @@
 ---
 name: alert-module
-description: 安全预警+告警管理措施(IP封禁/一键处理) 20260905 已上线；两个 Pages 项目生产分支都是 main 部署须
-  --branch=main；x-client-ip 信任边界与告警引擎设计
+description: 安全预警+告警管理措施(IP封禁/一键处理) 20260905 已上线；Pages 生产分支 2026-12-14 起统一为 master
+  （部署须 --branch=master）；x-client-ip 信任边界与告警引擎设计
 metadata:
   node_type: memory
   type: project
@@ -16,7 +16,9 @@ metadata:
 
 **通知日志=全系统台账**（commit df9eb56）：fb_notifications 加 alert_event_id；预警推送落 type=alert 日志（alert.ts 动态 import logNotification 破循环，失败自动计入 push_fail 无递归）；`POST /admin/notifications/:id/retry` 按原渠道/内容重发并落新日志（保留原类型与事件id），审计 notification_retry。重试不做 5 分钟去重（显式管理操作）。
 
-**部署陷阱（关键，两个项目都中招过）**：docs 与 admin 两个 Pages 项目的生产分支**都是 `main`**，本地 git 分支是 master——`wrangler pages deploy` 必须显式 `--branch=main`，否则发成 preview、生产不动。20260905 曾因误记 docs=master 导致 docs 生产跑了半天旧代理（无 x-client-ip），验收 403 不生效才暴露。判别技巧：对比新部署 URL 与生产别名的行为差异。
+**部署陷阱（关键，两个项目都中招过）**：docs 与 admin 两个 Pages 项目的生产分支曾长期是 `main`，而本地 git 分支是 master——`wrangler pages deploy` 必须显式 `--branch=main`，否则发成 preview、生产不动。20260905 曾因误记 docs=master 导致 docs 生产跑了半天旧代理（无 x-client-ip），验收 403 不生效才暴露。判别技巧：对比新部署 URL 与生产别名的行为差异。
+
+**2026-12-14 起统一为 `master`**：三个 Pages 项目（`jvtools-home` / `sql-visualizer-admin` / `sql-visualizer-docs`）的 production 分支都改成 `master`，与三个仓库的 git 主分支一致，`--branch` 不再需要反向记忆。部署命令一律 `--branch=master`；`docs` 的 `npm run deploy` 与 admin 的 `npm run deploy` 已内置该值。**改动 production 分支后，旧 `--branch=main` 的部署会变成 preview、生产不动**——这类"部署成功但线上没变"优先怀疑分支标签。
 
 **x-client-ip 信任边界**：Pages 代理 set() 覆盖写入访客真实 IP，Worker getClientIp 按 x-client-ip → cf-connecting-ip → x-forwarded-for；直连 workers.dev 可伪造该头，滥用时升级 HMAC 签名。代理 query 转发见 [[feedback-pool-frontend]]，安全审计线见 [[admin-security-audit]]。
 
@@ -24,4 +26,4 @@ metadata:
 
 **Why:** 部署分支陷阱两个项目都会踩且后果隐蔽（preview 成功≠上线）；信任边界决定告警误报排查方向。
 
-**How to apply:** 部署任一 Pages 项目一律 `--branch=main` 并用生产别名与部署 URL 行为差异核对；排查告警误报先看 detail.source_ip 是否真实访客 IP；阈值/自动封禁调优走预警页配置卡（sys_settings `alert.*`/`ban.*`），勿直接改库。
+**How to apply:** 部署任一 Pages 项目一律 `--branch=master` 并用生产别名与部署 URL 行为差异核对；排查告警误报先看 detail.source_ip 是否真实访客 IP；阈值/自动封禁调优走预警页配置卡（sys_settings `alert.*`/`ban.*`），勿直接改库。

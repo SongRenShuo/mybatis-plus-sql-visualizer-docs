@@ -16,7 +16,7 @@
 | [mobile-adaptation.md](bug-fixes/mobile-adaptation.md) | 两项目移动端适配 20260905 已上线（断点 768px 不引入 rem/vw 库；docs 汉堡导航/表格滚动/横滚看板；admin 抽屉侧边栏）+20260912 四轮修复（GIF 比例/全屏菜单/VP reset 行高/素材窗框 clip-path/hydration 竞态）与 IAB 三大测量陷阱（活坑部分由 browser-use-screenshot-fallback 承接） |
 | [feedback-pool-cloudflare.md](bug-fixes/feedback-pool-cloudflare.md) | 反馈池后端+管理后台已上线（线上=源码）；推送分类中文化（CategoryLabels，库内存 slug）；验证走文档站主域 /api/v1 代理；推送验收查远程 D1 fb_notifications |
 | [feedback-pool-frontend.md](bug-fixes/feedback-pool-frontend.md) | 反馈池前端（20260904-1430 计划布局重构+动态日志+管理后台全部实施上线）；docs 靠自带 /api/v1 Pages 代理连后端；含 Vue/Hono 踩坑 |
-| [alert-module.md](bug-fixes/alert-module.md) | 安全预警+IP封禁/一键处理已上线；两个 Pages 项目生产分支都是 main（部署须 --branch=main）；x-client-ip 信任边界与告警误报排查（先看 detail.source_ip）；阈值调优走 sys_settings 勿直接改库 |
+| [alert-module.md](bug-fixes/alert-module.md) | 安全预警+IP封禁/一键处理已上线；三个 Pages 项目生产分支 2026-12-14 起统一为 master（部署须 --branch=master）；x-client-ip 信任边界与告警误报排查（先看 detail.source_ip）；阈值调优走 sys_settings 勿直接改库 |
 | [friend-plugins-tab.md](bug-fixes/friend-plugins-tab.md) | 关于页「友情推荐」tab（20260915 起标题/导航去掉「插件」限定，推荐对象含插件与工具），卡片列表结构 |
 | [jb-official-demo-video-research.md](bug-fixes/jb-official-demo-video-research.md) | JB 官方 whatsnew 演示视频参数与手法（1920@30fps、2.6 倍超采样、动静反差节奏）；视频 URL 藏在 entry.js bundle，大文件下载后必须 ffprobe 验证 |
 | [admin-security-audit.md](bug-fixes/admin-security-audit.md) | 20260905 管理后台安全审计（公开 JWT 密钥/无 KV/hashPassword/弱口令）——当天全部修复部署验收闭环；修复中沉淀 waitUntil 与代理查询串两坑 |
