@@ -63,7 +63,9 @@ defineEmits<{
   right: 0;
   bottom: 0;
   z-index: 1001;
-  width: min(640px, 92vw);
+  /* 640 太窄：长描述/SQL 与附件网格都要横向滚动。880 给正文留出行长（内层
+     .feedback-detail 仍锁 800px 上限，避免超宽屏一行读不完），窄屏仍 92vw/100vw */
+  width: min(880px, 92vw);
   overflow-y: auto;
   padding: 0.75rem 1.25rem 2rem;
   background: var(--vp-c-bg);

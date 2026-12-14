@@ -1,6 +1,14 @@
 <template>
   <Teleport to="body">
-    <div class="ui-lb-mask" role="dialog" aria-modal="true" :aria-label="closeLabel" @mousedown.self="close">
+    <div
+      class="ui-lb-mask"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="closeLabel"
+      @mousedown.self="close"
+      @touchstart.passive="onTouchStart"
+      @touchend.passive="onTouchEnd"
+    >
       <button ref="closeBtn" type="button" class="ui-lb-close" :aria-label="closeLabel" :title="closeLabel" @click="close">
         ×
       </button>
@@ -90,6 +98,29 @@ function onKeydown(event: KeyboardEvent) {
     event.preventDefault()
     step(1)
   }
+}
+
+/* ---- 触屏左右滑动切换 ----
+   阈值 40px，且横向位移要明显大于纵向（1.5 倍），否则把纵向滑动让给页面滚动；
+   只认单指，双指（缩放意图）直接忽略。 */
+const SWIPE_MIN_X = 40
+let touchStartX = 0
+let touchStartY = 0
+
+function onTouchStart(event: TouchEvent) {
+  if (props.items.length < 2 || event.touches.length !== 1) return
+  touchStartX = event.touches[0].clientX
+  touchStartY = event.touches[0].clientY
+}
+
+function onTouchEnd(event: TouchEvent) {
+  if (props.items.length < 2) return
+  const touch = event.changedTouches[0]
+  if (!touch) return
+  const dx = touch.clientX - touchStartX
+  const dy = touch.clientY - touchStartY
+  if (Math.abs(dx) < SWIPE_MIN_X || Math.abs(dx) < Math.abs(dy) * 1.5) return
+  step(dx < 0 ? 1 : -1)
 }
 
 /** 关闭时还原打开前的 overflow（抽屉/弹窗可能已锁过，别一律清成 ''） */
