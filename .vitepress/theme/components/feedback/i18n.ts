@@ -90,6 +90,7 @@ const messages = {
     removeFile: '移除',
     retry: '重试',
     attachments: '附件',
+    viewImage: '点击查看大图',
     // Stats
     totalPosts: '共 {n} 条反馈',
     totalVotes: '共 {n} 票',
@@ -224,6 +225,7 @@ const messages = {
     removeFile: 'Remove',
     retry: 'Retry',
     attachments: 'Attachments',
+    viewImage: 'Click to view larger image',
     // Stats
     totalPosts: '{n} feedback items',
     totalVotes: '{n} votes',

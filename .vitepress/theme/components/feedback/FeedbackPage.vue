@@ -181,6 +181,8 @@ function onDeepLinkSubmitted(postNo?: string, opts?: { bountyIntent?: boolean; t
 // Esc 分层关闭：深链提交弹窗优先，否则关详情抽屉（两者互斥，这里是兜底）
 function onKeydown(e: KeyboardEvent) {
   if (e.key !== 'Escape') return
+  // 图片灯箱开着时 Esc 只归灯箱（两层 window 监听同刻触发，不挡会连抽屉一起关）
+  if (document.documentElement.classList.contains('ilb-open')) return
   if (deepLinkCategory.value) closeForm()
   else if (selectedPost.value) selectedPost.value = null
 }

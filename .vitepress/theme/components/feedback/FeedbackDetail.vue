@@ -57,22 +57,37 @@
     <div v-if="post.attachments && post.attachments.length" class="fd-card">
       <h3 class="fd-section-title">{{ t('attachments', locale) }}</h3>
       <div class="fd-att-list">
-        <a
-          v-for="att in post.attachments"
-          :key="att.key"
-          :href="fileUrl(att.key)"
-          class="fd-att"
-          :class="{ 'is-image': isImage(att) }"
-          target="_blank"
-          rel="noopener"
-        >
-          <img v-if="isImage(att)" :src="fileUrl(att.key)" :alt="att.fileName" class="fd-att-thumb" loading="lazy" />
-          <span v-else class="fd-att-icon"><FbIcon name="paperclip" :size="15" /></span>
-          <span class="fd-att-name">{{ att.fileName }}</span>
-          <span class="fd-att-size">{{ formatSize(att.fileSize) }}</span>
-        </a>
+        <template v-for="att in post.attachments" :key="att.key">
+          <!-- 图片走站内灯箱（与管理后台「查看大图」同口径）：<img> 不看 MIME，
+               不会再出现「类型不对 → 顶层导航把图片显示成乱码」 -->
+          <button
+            v-if="isImage(att)"
+            type="button"
+            class="fd-att is-image fd-att-btn"
+            :title="t('viewImage', locale)"
+            @click="openLightbox(att.key)"
+          >
+            <img :src="fileUrl(att.key)" :alt="att.fileName" class="fd-att-thumb" loading="lazy" />
+            <span class="fd-att-name">{{ att.fileName }}</span>
+            <span class="fd-att-size">{{ formatSize(att.fileSize) }}</span>
+          </button>
+          <!-- 非图片保持原样：新标签页打开/下载，浏览器按 Content-Disposition 自行处理 -->
+          <a v-else :href="fileUrl(att.key)" class="fd-att" target="_blank" rel="noopener">
+            <span class="fd-att-icon"><FbIcon name="paperclip" :size="15" /></span>
+            <span class="fd-att-name">{{ att.fileName }}</span>
+            <span class="fd-att-size">{{ formatSize(att.fileSize) }}</span>
+          </a>
+        </template>
       </div>
     </div>
+
+    <UiLightbox
+      v-if="lightboxIndex !== null"
+      :items="lightboxItems"
+      :start-index="lightboxIndex"
+      :close-label="t('close', locale)"
+      @close="lightboxIndex = null"
+    />
 
     <!-- 状态时间线卡片 -->
     <div v-if="post.statusLogs && post.statusLogs.length" class="fd-card">
@@ -141,6 +156,7 @@ import { ref, computed, onMounted, useAttrs } from 'vue'
 import StatusBadge from './StatusBadge.vue'
 import FbIcon from './FbIcon.vue'
 import VoteButton from './VoteButton.vue'
+import UiLightbox from '../ui/UiLightbox.vue'
 import { t, type Locale, type MessageKey } from './i18n'
 import { statusGroup } from './status'
 import { formatDateTime } from './dateTime'
@@ -368,6 +384,20 @@ function fileUrl(key: string): string {
   return `${props.apiBase}/feedback/files/${key}`
 }
 
+/* ---- 图片灯箱：只把已加载的图片排进查看器，左右可切换同帖其它图 ---- */
+const lightboxIndex = ref<number | null>(null)
+
+const lightboxItems = computed(() => {
+  const list = post.value?.attachments || []
+  return list.filter((att) => isImage(att)).map((att) => ({ src: fileUrl(att.key), alt: att.fileName }))
+})
+
+function openLightbox(key: string) {
+  const list = (post.value?.attachments || []).filter((att) => isImage(att))
+  const idx = list.findIndex((att) => att.key === key)
+  lightboxIndex.value = idx >= 0 ? idx : 0
+}
+
 function isImage(att: { fileName: string; mimeType: string }): boolean {
   if (att.mimeType && att.mimeType.startsWith('image/')) return true
   const ext = (att.fileName.split('.').pop() || '').toLowerCase()
@@ -542,6 +572,19 @@ function formatSize(bytes: number): string {
 
 .fd-att:hover {
   border-color: var(--vp-c-brand-1);
+}
+
+/* 图片附件改成 <button> 后抹掉浏览器默认外观，保留行式排版与 hover 反馈 */
+.fd-att-btn {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: zoom-in;
+}
+
+.fd-att-btn:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
 }
 
 .fd-att-thumb {
