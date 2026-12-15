@@ -116,6 +116,23 @@
             <span class="fd-comment-date">{{ formatDate(c.created_at) }}</span>
           </div>
           <div class="fd-comment-content">{{ c.content }}</div>
+          <!-- 评论图片（2026-12-15 新增）：缩略图点开站内灯箱，点哪张开哪张；
+               历史评论无 attachments 字段，commentAtts 已按空数组兜底 -->
+          <div v-if="commentAtts(c).length" class="fd-comment-atts">
+            <template v-for="att in commentAtts(c)" :key="att.key">
+              <button
+                v-if="isImage(att)"
+                type="button"
+                class="fd-comment-att"
+                :title="t('viewImage', locale)"
+                @click="openCommentLightbox(`c${c.id}`, att.key)"
+              >
+                <img :src="fileUrl(att.key)" :alt="att.fileName" class="fd-comment-thumb" loading="lazy" />
+              </button>
+              <!-- 契约只收图片；万一下发非图片，退化成新标签页链接，别静默丢附件 -->
+              <a v-else :href="fileUrl(att.key)" class="fd-comment-file" target="_blank" rel="noopener">{{ att.fileName }}</a>
+            </template>
+          </div>
           <!-- 楼中楼回复（官方回复常挂在这层）：两层结构，回复统一挂在顶层评论下 -->
           <div v-if="c.replies && c.replies.length" class="fd-reply-list">
             <div v-for="r in c.replies" :key="r.id" class="fd-reply">
@@ -125,11 +142,34 @@
                 <span class="fd-comment-date">{{ formatDate(r.created_at) }}</span>
               </div>
               <div class="fd-comment-content">{{ r.content }}</div>
+              <div v-if="commentAtts(r).length" class="fd-comment-atts">
+                <template v-for="att in commentAtts(r)" :key="att.key">
+                  <button
+                    v-if="isImage(att)"
+                    type="button"
+                    class="fd-comment-att"
+                    :title="t('viewImage', locale)"
+                    @click="openCommentLightbox(`r${r.id}`, att.key)"
+                  >
+                    <img :src="fileUrl(att.key)" :alt="att.fileName" class="fd-comment-thumb" loading="lazy" />
+                  </button>
+                  <a v-else :href="fileUrl(att.key)" class="fd-comment-file" target="_blank" rel="noopener">{{ att.fileName }}</a>
+                </template>
+              </div>
             </div>
           </div>
         </div>
       </div>
       <div v-else class="fd-empty">暂无评论</div>
+
+      <!-- 评论图片灯箱：与帖子附件灯箱分开实例，所有评论图片合成一列（左右可连翻） -->
+      <UiLightbox
+        v-if="commentLightboxIndex !== null"
+        :items="commentLightboxItems"
+        :start-index="commentLightboxIndex"
+        :close-label="t('close', locale)"
+        @close="commentLightboxIndex = null"
+      />
 
       <div class="fd-comment-form">
         <div class="fd-form-row">
@@ -137,8 +177,54 @@
           <input v-model="commentEmail" type="email" :placeholder="t('commentEmailPlaceholder', locale)" class="fd-input fd-input-email" />
         </div>
         <textarea v-model="commentContent" placeholder="写下您的评论..." rows="3" class="fd-input fd-textarea"></textarea>
+
+        <!-- 评论图片上传（2026-12-15）：只收图片，选完即传 /feedback/upload，本地 object URL 预览 -->
+        <div class="fd-comment-images">
+          <input
+            ref="commentImageInput"
+            type="file"
+            multiple
+            accept=".png,.jpg,.jpeg,.gif,.webp"
+            :aria-label="t('commentImages', locale)"
+            class="fd-file-hidden"
+            @change="handleCommentImageSelect"
+          />
+          <button type="button" class="fd-image-picker" @click="commentImageInput?.click()">
+            <span class="fd-image-plus">＋</span>{{ t('addImage', locale) }}
+          </button>
+          <span class="fd-image-hint">{{ t('commentImageHint', locale) }}</span>
+          <span v-if="hasUploadingImage" class="fd-image-hint fd-image-wait">{{ t('uploadingImage', locale) }}</span>
+          <span v-if="commentImageError" class="fd-form-error">{{ commentImageError }}</span>
+          <div v-if="commentImages.length" class="fd-image-list">
+            <div v-for="item in commentImages" :key="item.id" class="fd-image-item">
+              <img v-if="item.previewUrl" :src="item.previewUrl" :alt="item.fileName" class="fd-image-thumb" loading="lazy" />
+              <span v-else class="fd-image-thumb fd-image-thumb-empty"><FbIcon name="paperclip" :size="15" /></span>
+              <span class="fd-image-name" :title="item.fileName">{{ item.fileName }}</span>
+              <span v-if="item.status === 'uploading'" class="fd-image-status upload">{{ t('uploading', locale) }}</span>
+              <span v-else-if="item.status === 'success'" class="fd-image-status ok">{{ formatSize(item.fileSize) }}</span>
+              <span v-else class="fd-image-status err">
+                {{ item.error || t('uploadFailed', locale) }}
+                <button type="button" class="fd-image-retry" @click="uploadCommentImage(item)">{{ t('retry', locale) }}</button>
+              </span>
+              <button
+                type="button"
+                class="fd-image-remove"
+                :title="t('removeFile', locale)"
+                :aria-label="t('removeFile', locale)"
+                @click="removeCommentImage(item)"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        </div>
+
         <span v-if="commentError" class="fd-form-error">{{ commentError }}</span>
-        <button class="fd-submit" :disabled="!commentContent.trim() || commenting" @click="submitComment">
+        <button
+          class="fd-submit"
+          :disabled="!commentContent.trim() || commenting || hasUploadingImage"
+          @click="submitComment"
+        >
           {{ commenting ? (locale === 'zh' ? '提交中...' : 'Posting...') : (locale === 'zh' ? '发表评论' : 'Post Comment') }}
         </button>
       </div>
@@ -152,7 +238,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, useAttrs } from 'vue'
+import { ref, computed, reactive, markRaw, onMounted, onBeforeUnmount, useAttrs } from 'vue'
 import StatusBadge from './StatusBadge.vue'
 import FbIcon from './FbIcon.vue'
 import VoteButton from './VoteButton.vue'
@@ -216,6 +302,8 @@ interface Comment {
   author_name: string
   is_official: number
   created_at: string
+  /** 评论图片（2026-12-15 新增）；历史评论没有该字段，读时按空数组兜底 */
+  attachments?: AttachmentFile[]
   /** 楼中楼回复（公开详情返回嵌套在顶层评论下，两层结构） */
   replies?: Comment[]
 }
@@ -263,7 +351,135 @@ const commentError = ref('')
 // 评论提交中：按钮禁用 + 函数入口守卫，防双击产生两条相同评论
 const commenting = ref(false)
 
+/* ---- 评论图片上传（2026-12-15）：只收图片，选完即传 /feedback/upload ---- */
+const MAX_COMMENT_IMAGES = 3
+const MAX_COMMENT_IMAGE_SIZE = 5 * 1024 * 1024 // 5MB
+
+interface CommentImageItem {
+  id: string
+  _file: File
+  key: string
+  fileName: string
+  mimeType: string
+  fileSize: number
+  status: 'uploading' | 'success' | 'error'
+  error: string
+  /** 本地 object URL：评论未落库时 /feedback/files/:key 反查不到关联行会 404，只能先看本地预览 */
+  previewUrl: string
+}
+
+const commentImages = ref<CommentImageItem[]>([])
+const commentImageError = ref('')
+const commentImageInput = ref<HTMLInputElement | null>(null)
+// 有图片仍在上传：禁用提交按钮并给出提示（否则 attachments 只收成功项，图片会被静默丢弃）
+const hasUploadingImage = computed(() => commentImages.value.some((it) => it.status === 'uploading'))
+let commentImageUid = 0
+
 onMounted(loadDetail)
+
+function handleCommentImageSelect(e: Event) {
+  const input = e.target as HTMLInputElement
+  if (!input.files || !input.files.length) return
+  commentImageError.value = ''
+  const newFiles = Array.from(input.files)
+
+  for (const file of newFiles) {
+    if (commentImages.value.length >= MAX_COMMENT_IMAGES) {
+      commentImageError.value = t('maxCommentImages', locale)
+      break
+    }
+    if (file.size > MAX_COMMENT_IMAGE_SIZE) {
+      commentImageError.value = `${file.name}: ${t('imageTooLarge', locale)}`
+      continue
+    }
+    if (!isAllowedImage(file)) {
+      commentImageError.value = `${file.name}: ${t('imageTypeError', locale)}`
+      continue
+    }
+    const item = reactive<CommentImageItem>({
+      id: `cmt-img-${Date.now()}-${commentImageUid++}`,
+      _file: markRaw(file),
+      key: '',
+      fileName: file.name,
+      mimeType: file.type || 'application/octet-stream',
+      fileSize: file.size,
+      status: 'uploading',
+      error: '',
+      previewUrl: '',
+    })
+    if (typeof URL !== 'undefined' && URL.createObjectURL) {
+      item.previewUrl = URL.createObjectURL(file)
+    }
+    commentImages.value.push(item)
+    uploadCommentImage(item)
+  }
+  // 清空 input：同一张图移除后能再选一次（否则 change 不触发）
+  input.value = ''
+}
+
+async function uploadCommentImage(item: CommentImageItem) {
+  item.status = 'uploading'
+  item.error = ''
+  try {
+    const formData = new FormData()
+    formData.append('file', item._file)
+    const res = await fetch(`${props.apiBase}/feedback/upload`, { method: 'POST', body: formData })
+    const data = await res.json()
+    if (data.code === 0) {
+      item.key = data.data.key
+      item.fileName = data.data.fileName || item.fileName
+      item.mimeType = data.data.mimeType || item.mimeType
+      item.fileSize = data.data.fileSize ?? item.fileSize
+      item.status = 'success'
+    } else {
+      item.status = 'error'
+      // 优先展示后端原因（429 上传过频 / 413 超限 / 415 类型不支持），拿不到再兜底文案
+      item.error = data.message || t('uploadFailed', locale)
+    }
+  } catch (err) {
+    item.status = 'error'
+    item.error = t('uploadFailed', locale)
+    console.error('Comment image upload failed:', err)
+  }
+}
+
+function removeCommentImage(item: CommentImageItem) {
+  const idx = commentImages.value.indexOf(item)
+  if (idx > -1) commentImages.value.splice(idx, 1)
+  revokeCommentPreview(item)
+  if (!commentImages.value.length) commentImageError.value = ''
+}
+
+/** 回收单张评论图片占用的 object URL（移除、提交成功清空与组件卸载都要调） */
+function revokeCommentPreview(item: CommentImageItem) {
+  if (item.previewUrl) {
+    URL.revokeObjectURL(item.previewUrl)
+    item.previewUrl = ''
+  }
+}
+
+function clearCommentImages() {
+  commentImages.value.forEach(revokeCommentPreview)
+  commentImages.value = []
+  commentImageError.value = ''
+}
+
+onBeforeUnmount(() => {
+  commentImages.value.forEach(revokeCommentPreview)
+})
+
+/** 只带上传成功的图片（失败/上传中的不发，避免后端拿到空 key） */
+function successfulCommentImages() {
+  return commentImages.value
+    .filter((it) => it.status === 'success' && it.key)
+    .map((it) => ({ key: it.key, fileName: it.fileName, mimeType: it.mimeType, fileSize: it.fileSize }))
+}
+
+function isAllowedImage(file: File): boolean {
+  // 后端白名单只有 png/jpg/jpeg/gif/webp：MIME 像图片但扩展名不在白名单（如 svg）同样拦掉
+  const ext = (file.name.split('.').pop() || '').toLowerCase()
+  return IMAGE_EXTENSIONS.includes(ext)
+}
 
 async function loadDetail() {
   loading.value = true
@@ -321,6 +537,12 @@ async function submitComment() {
   if (!content) return
   commentError.value = ''
 
+  // 图片还在上传：拦在入口（按钮也已禁用），否则图片会被静默丢弃
+  if (hasUploadingImage.value) {
+    commentError.value = t('uploadingImage', locale)
+    return
+  }
+
   // 后端要求评论内容至少 2 个字符，前端先拦，避免一次无谓请求
   if (content.length < 2) {
     commentError.value = locale === 'zh' ? '评论内容至少 2 个字符' : 'Comment must be at least 2 characters'
@@ -343,12 +565,15 @@ async function submitComment() {
         content,
         authorName: commentName.value.trim() || undefined,
         authorEmail: email || undefined,
+        // 评论图片：只发上传成功的（空数组也算合法，后端按无图处理）
+        attachments: successfulCommentImages(),
       }),
     })
     const data = await res.json()
     if (data.code === 0) {
       commentContent.value = ''
       commentError.value = ''
+      clearCommentImages() // 提交成功清空已选图片并回收 object URL
       emit('commented') // 上层刷新背景列表的评论数；自己随后 loadDetail 展示新评论
       loadDetail() // Reload to show new comment
     } else {
@@ -396,6 +621,38 @@ function openLightbox(key: string) {
   const list = (post.value?.attachments || []).filter((att) => isImage(att))
   const idx = list.findIndex((att) => att.key === key)
   lightboxIndex.value = idx >= 0 ? idx : 0
+}
+
+/* ---- 评论图片灯箱：所有评论/回复的图片合成一列（左右可连翻），按「归属 id + key」定位，
+       保证点哪张开哪张；历史评论没有 attachments 字段时按空数组兜底 ---- */
+const commentLightboxIndex = ref<number | null>(null)
+
+/** 评论/回复上的附件（容错：字段缺失或非数组都按空数组处理） */
+function commentAtts(c: Comment): AttachmentFile[] {
+  return Array.isArray(c.attachments) ? c.attachments : []
+}
+
+const commentImageItems = computed(() => {
+  const list: Array<{ uid: string; src: string; alt: string }> = []
+  const collect = (ownerId: string, atts: AttachmentFile[]) => {
+    for (const att of atts) {
+      if (isImage(att)) list.push({ uid: `${ownerId}-${att.key}`, src: fileUrl(att.key), alt: att.fileName })
+    }
+  }
+  for (const c of post.value?.comments || []) {
+    collect(`c${c.id}`, commentAtts(c))
+    for (const r of c.replies || []) collect(`r${r.id}`, commentAtts(r))
+  }
+  return list
+})
+
+const commentLightboxItems = computed(() =>
+  commentImageItems.value.map(({ src, alt }) => ({ src, alt }))
+)
+
+function openCommentLightbox(ownerId: string, key: string) {
+  const idx = commentImageItems.value.findIndex((it) => it.uid === `${ownerId}-${key}`)
+  commentLightboxIndex.value = idx >= 0 ? idx : 0
 }
 
 function isImage(att: { fileName: string; mimeType: string }): boolean {
@@ -788,6 +1045,196 @@ function formatSize(bytes: number): string {
 
 .fd-reply {
   padding: 0.25rem 0;
+}
+
+/* 评论图片：缩略图横排，点开站内灯箱 */
+.fd-comment-atts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.fd-comment-att {
+  padding: 0;
+  border: 1px solid var(--vp-c-border);
+  border-radius: 8px;
+  background: var(--vp-c-bg-soft);
+  overflow: hidden;
+  cursor: zoom-in;
+  line-height: 0;
+  transition: border-color 0.2s;
+}
+
+.fd-comment-att:hover {
+  border-color: var(--vp-c-brand-1);
+}
+
+.fd-comment-att:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+
+.fd-comment-thumb {
+  width: 4.5rem;
+  height: 4.5rem;
+  object-fit: cover;
+  display: block;
+}
+
+/* 契约只收图片；非图片降级成文本链接 */
+.fd-comment-file {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--vp-c-border);
+  border-radius: 8px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+
+.fd-comment-file:hover {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
+}
+
+/* 评论表单里的图片上传 */
+.fd-comment-images {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fd-file-hidden {
+  display: none;
+}
+
+.fd-image-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.875rem;
+  border: 1px dashed var(--vp-c-brand-1);
+  border-radius: 8px;
+  background: var(--vp-c-bg);
+  color: var(--vp-c-brand-1);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.fd-image-picker:hover {
+  background: var(--vp-c-brand-soft);
+}
+
+.fd-image-plus {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.fd-image-hint {
+  font-size: 0.75rem;
+  color: var(--vp-c-text-3);
+}
+
+/* 上传中提示：与提交按钮禁用同刻出现，说明为什么点不了 */
+.fd-image-wait {
+  color: var(--vp-c-brand-1);
+}
+
+.fd-image-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  width: 100%;
+}
+
+.fd-image-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--vp-c-border);
+  border-radius: 6px;
+  background: var(--vp-c-bg);
+  font-size: 0.8rem;
+}
+
+.fd-image-thumb {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--vp-c-border);
+  background: var(--vp-c-bg-soft);
+  flex-shrink: 0;
+}
+
+.fd-image-thumb-empty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--vp-c-text-3);
+}
+
+.fd-image-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vp-c-text-1);
+}
+
+.fd-image-status {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.fd-image-status.upload {
+  color: var(--vp-c-text-3);
+}
+
+.fd-image-status.ok {
+  color: #10b981;
+}
+
+.fd-image-status.err {
+  color: #ef4444;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  white-space: normal;
+}
+
+.fd-image-retry {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--vp-c-brand-1);
+  font-size: 0.75rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.fd-image-remove {
+  border: none;
+  background: none;
+  padding: 0.5rem;
+  margin: -0.5rem;
+  color: var(--vp-c-text-3);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fd-image-remove:hover {
+  color: #ef4444;
 }
 
 @media (max-width: 640px) {

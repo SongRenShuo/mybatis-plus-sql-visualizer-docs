@@ -91,6 +91,14 @@ const messages = {
     retry: '重试',
     attachments: '附件',
     viewImage: '点击查看大图',
+    // 评论图片（需求池评论/回复支持图片，2026-12-15）：只收图片，每评论最多 3 张、单张 ≤5MB
+    commentImages: '评论图片',
+    addImage: '添加图片',
+    commentImageHint: '最多 3 张图片，单张不超过 5MB',
+    maxCommentImages: '最多上传 3 张图片',
+    imageTooLarge: '图片不能超过 5MB',
+    imageTypeError: '仅支持 png/jpg/jpeg/gif/webp 图片',
+    uploadingImage: '图片上传中，请稍候再提交',
     // Stats
     totalPosts: '共 {n} 条反馈',
     totalVotes: '共 {n} 票',
@@ -226,6 +234,14 @@ const messages = {
     retry: 'Retry',
     attachments: 'Attachments',
     viewImage: 'Click to view larger image',
+    // Comment images (comments/replies support images since 2026-12-15): images only, up to 3, 5MB each
+    commentImages: 'Comment images',
+    addImage: 'Add image',
+    commentImageHint: 'Up to 3 images, 5MB each',
+    maxCommentImages: 'Maximum 3 images',
+    imageTooLarge: 'Image must not exceed 5MB',
+    imageTypeError: 'Only png/jpg/jpeg/gif/webp images are supported',
+    uploadingImage: 'Images are still uploading, please wait',
     // Stats
     totalPosts: '{n} feedback items',
     totalVotes: '{n} votes',
