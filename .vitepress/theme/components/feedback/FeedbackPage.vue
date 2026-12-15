@@ -196,7 +196,9 @@ onBeforeUnmount(() => {
 /* 页面走 VitePress layout: page：主题自渲染顶栏（VPNavBar，含中英文切换），
    无 VPDoc 右侧大纲 .aside、无文档顶部留白，容器宽度与留白全部在这里自控 */
 .feedback-page {
-  max-width: 1440px;
+  /* 1600：1440 时看板只分到 1056px（4 列各 255），宽屏两侧却空着；
+     放到 1600 后看板 ~1250px，列宽可到 ~300px */
+  max-width: 1600px;
   margin: 0 auto;
   padding: 28px 24px 64px;
 }
@@ -209,19 +211,30 @@ onBeforeUnmount(() => {
   }
 }
 
-/* 两栏布局：左侧反馈池 + 右侧需求池动态 */
+/* 两栏布局：左侧反馈池 + 右侧需求池动态（动态栏 280，把宽度让给看板） */
 .feedback-page-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 20px;
   align-items: start;
 }
 
 /* 窄屏折到下方（动态面板排在反馈池之后）。
-   minmax(0,1fr) 而不是 1fr：1fr 的最小值是 min-content，筛选行/看板会把整列撑出视口 */
-@media (max-width: 1024px) {
+   minmax(0,1fr) 而不是 1fr：1fr 的最小值是 min-content，筛选行/看板会把整列撑出视口。
+   断点取 1480：两栏时池子宽 = vw − 10(滚动条) − 48(页边距) − 280(动态) − 20(gap)，
+   既要 ≥ 4×240 + 3×16 = 1008 不横向溢出，又要列宽够放下 meta 行（类型+分类+时间，需 ~223px）；
+   1440/1366/1280 单栏后看板拿满宽度（列宽 300+）反而比硬塞两栏更宽 */
+@media (max-width: 1480px) {
   .feedback-page-body {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 宽屏两栏时动态栏吸附在视口，滚看板不丢动态 */
+@media (min-width: 1481px) {
+  .feedback-activity {
+    position: sticky;
+    top: calc(var(--vp-nav-height) + 12px);
   }
 }
 

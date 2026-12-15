@@ -27,15 +27,12 @@
       <UiStat :value="groupCount(2)" :label="t('statusGroup.done', locale)" dot="#10b981" />
     </div>
 
-    <!-- 视图切换 -->
-    <div class="pool-toolbar">
-      <UiTabs v-model="view" :items="viewTabs" :aria-label="t('viewLabel', locale)" />
-      <span class="pool-summary ui-num">{{ t('poolSummary', locale, { n: stats.totalPosts, m: STATUS_GROUPS.length }) }}</span>
-    </div>
-
     <!-- 列表视图 -->
     <div v-if="view === 'list'" class="list-view">
       <div class="list-filters">
+        <!-- 视图切换并进筛选行：少占一行工具栏，首屏把高度让给内容 -->
+        <UiTabs v-model="view" :items="viewTabs" :aria-label="t('viewLabel', locale)" />
+        <span class="list-filter-sep" aria-hidden="true" />
         <span class="filter-item">
           <span class="filter-label">{{ t('filterStatus', locale) }}</span>
           <FilterSelect v-model="filterStatus" :options="statusOptions" />
@@ -106,7 +103,13 @@
               <span v-if="post.category" class="post-category">{{ categoryLabel(post.category) }}</span>
               <span class="post-date ui-num">{{ formatDateTime(post.createdAt) }}</span>
               <span class="post-comments"><FbIcon name="message" :size="12" />{{ post.commentCount }}</span>
-              <span class="post-no">{{ post.postNo }}</span>
+              <!-- 编号即复制按钮：点击复制 FR-xxxx（不打开详情） -->
+              <button
+                type="button"
+                class="post-no"
+                :title="t('copyPostNo', locale)"
+                @click.stop="copyPostNo(post.postNo)"
+              >{{ post.postNo }}</button>
             </div>
           </div>
         </article>
@@ -130,6 +133,10 @@
         :instructions="t('boardHint', locale)"
         :status-text="boardStatusText"
       >
+        <!-- 视图切换（看板/列表）与类型筛选、搜索同一行 -->
+        <template #toolbar>
+          <UiTabs v-model="view" :items="viewTabs" :aria-label="t('viewLabel', locale)" />
+        </template>
         <template #default="{ column }">
           <KanbanCard
             v-for="post in column.items"
@@ -143,6 +150,18 @@
               <span class="kb-card-title">
                 <span v-if="post.isPinned" class="post-pin" :title="t('pinned', locale)"><FbIcon name="pin" :size="13" /></span>{{ post.title }}
               </span>
+              <!-- 合并关系：卡片本身点击开抽屉，这里用停止冒泡的按钮单独打开目标帖；
+                   放标题下方而不是底栏，避免把底栏挤换行 -->
+              <UiChip
+                v-if="post.mergedInto"
+                as="button"
+                tone="brand"
+                class="kb-merge-tag"
+                :title="t('mergedIntoLabel', locale, { n: post.mergedInto })"
+                @click.stop="selectPost(post.mergedInto!)"
+              >
+                <FbIcon name="merge" :size="12" />{{ t('mergedInto', locale, { n: post.mergedInto }) }}
+              </UiChip>
             </template>
             <template #meta>
               <span class="kb-inline"><FbIcon :name="post.typeIcon" :size="13" />{{ post.typeLabel }}</span>
@@ -159,18 +178,13 @@
                 @update="(c, v) => onVoteUpdate(post.postNo, c, v)"
               />
               <UiChip><FbIcon name="message" :size="12" />{{ post.commentCount }}</UiChip>
-              <!-- 合并关系：卡片本身点击开抽屉，这里用停止冒泡的按钮单独打开目标帖 -->
-              <UiChip
-                v-if="post.mergedInto"
-                as="button"
-                tone="brand"
-                class="kb-merge-tag"
-                :title="t('mergedIntoLabel', locale, { n: post.mergedInto })"
-                @click.stop="selectPost(post.mergedInto!)"
-              >
-                <FbIcon name="merge" :size="12" />{{ t('mergedInto', locale, { n: post.mergedInto }) }}
-              </UiChip>
-              <UiChip mono class="kb-post-no">{{ post.postNo }}</UiChip>
+              <!-- 编号弱化成底栏行尾的等宽小字，点击复制 -->
+              <button
+                type="button"
+                class="kb-post-no"
+                :title="t('copyPostNo', locale)"
+                @click.stop="copyPostNo(post.postNo)"
+              >{{ post.postNo }}</button>
             </template>
           </KanbanCard>
         </template>
@@ -225,6 +239,7 @@ import UiStat from '../ui/UiStat.vue'
 import UiTabs from '../ui/UiTabs.vue'
 import { t, type Locale, type MessageKey } from './i18n'
 import { formatDateTime } from './dateTime'
+import { copyText } from './clipboard'
 import { STATUS_GROUPS } from './status'
 
 const props = defineProps<{
@@ -564,6 +579,12 @@ function onVoteUpdate(postNo: string, count: number, hasVoted: boolean) {
       : stats.value.totalVotes - 1
   }
 }
+
+/** 点击编号复制：成功后复用底部 toast，失败静默（title 已提示可复制） */
+async function copyPostNo(postNo: string) {
+  const ok = await copyText(postNo)
+  if (ok) showToast(t('copiedPostNo', props.locale, { no: postNo }))
+}
 </script>
 
 <style scoped>
@@ -578,11 +599,11 @@ function onVoteUpdate(postNo: string, count: number, hasVoted: boolean) {
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  padding-bottom: 18px;
+  padding-bottom: 14px;
 }
 
 .pool-title {
-  margin: 10px 0 6px;
+  margin: 6px 0 4px;
   border: none;
   padding: 0;
   font-size: clamp(1.6rem, 3vw, 2.1rem);
@@ -625,27 +646,32 @@ function onVoteUpdate(postNo: string, count: number, hasVoted: boolean) {
   }
 }
 
-/* 统计条 */
+/* 统计条：压成一条紧凑横条（数字 + 标签同行、发丝线分隔），
+   原来 4 张独立小卡要 94px，这里 ~44px，把首屏高度让给看板 */
 .pool-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  padding-bottom: 16px;
+  gap: 1px;
+  margin-bottom: 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-border);
+  overflow: hidden;
 }
 
-/* 工具栏 */
-.pool-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 14px;
+.pool-stats :deep(.ui-stat) {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px;
+  padding: 9px 14px;
+  border: none;
+  border-radius: 0;
+  background: var(--ui-surface);
 }
 
-.pool-summary {
-  font-size: 12px;
-  color: var(--ui-fg-muted);
+.pool-stats :deep(.ui-stat-value) {
+  font-size: 18px;
+  line-height: 1.3;
 }
 
 /* 列表视图 */
@@ -659,6 +685,14 @@ function onVoteUpdate(postNo: string, count: number, hasVoted: boolean) {
   align-items: center;
   gap: 8px;
   padding-bottom: 12px;
+}
+
+/* 视图切换与筛选之间加一条竖分隔，避免两排胶囊连成一片 */
+.list-filter-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: var(--ui-border);
 }
 
 .filter-item {
@@ -812,9 +846,31 @@ function onVoteUpdate(postNo: string, count: number, hasVoted: boolean) {
   color: var(--ui-accent);
 }
 
-.post-no {
+/* 编号即复制按钮：视觉上保持小字，悬停/聚焦才显强调色 */
+.post-no,
+.kb-post-no {
+  border: none;
+  padding: 0;
+  background: transparent;
   font-family: var(--vp-font-family-mono, monospace);
   font-size: 11px;
+  line-height: 1.4;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 0.15s ease;
+}
+
+.post-no:hover,
+.kb-post-no:hover {
+  color: var(--ui-accent);
+}
+
+.post-no:focus-visible,
+.kb-post-no:focus-visible {
+  outline: none;
+  color: var(--ui-accent);
+  box-shadow: 0 0 0 2px var(--ui-ring);
 }
 
 /* 看板视图 */
@@ -836,12 +892,16 @@ function onVoteUpdate(postNo: string, count: number, hasVoted: boolean) {
   font-variant-numeric: tabular-nums;
 }
 
+/* 编号钉在底栏行尾，弱化成等宽小字（原来占一个胶囊） */
 .kb-post-no {
   margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
 
-/* 合并标签排在编号之前，编号仍钉在行尾 */
+/* 合并标签排在标题下方，不参与底栏排布 */
 .kb-merge-tag {
+  display: inline-flex;
+  margin-top: 6px;
   margin-left: 0;
 }
 

@@ -10,14 +10,17 @@
       </div>
     </header>
 
-    <div v-if="filters.length || searchPlaceholder" class="kb-toolbar">
-      <UiTabs
-        v-if="filters.length"
-        :model-value="filter"
-        :items="filters"
-        :aria-label="filterLabel"
-        @update:model-value="$emit('update:filter', $event)"
-      />
+    <div v-if="filters.length || searchPlaceholder || $slots.toolbar" class="kb-toolbar">
+      <div class="kb-toolbar-main">
+        <slot name="toolbar" />
+        <UiTabs
+          v-if="filters.length"
+          :model-value="filter"
+          :items="filters"
+          :aria-label="filterLabel"
+          @update:model-value="$emit('update:filter', $event)"
+        />
+      </div>
       <UiInput
         v-if="searchPlaceholder"
         :model-value="query"
@@ -107,7 +110,7 @@ const props = withDefaults(
     instructions: '',
     statusText: '',
     scrollBody: true,
-    bodyMaxHeight: 'min(62vh, 560px)',
+    bodyMaxHeight: 'min(70vh, 720px)',
   }
 )
 
@@ -176,6 +179,14 @@ function onBoardKeydown(event: KeyboardEvent) {
   padding: 0 2px 14px;
 }
 
+.kb-toolbar-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
 .kb-search {
   width: 100%;
   max-width: 240px;
@@ -213,7 +224,7 @@ function onBoardKeydown(event: KeyboardEvent) {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(15rem, 1fr);
-  gap: 12px;
+  gap: 16px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   padding-bottom: 4px;
@@ -234,6 +245,13 @@ function onBoardKeydown(event: KeyboardEvent) {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* 中等宽度（折叠成单栏后到 1100）：列最小宽降一档，4 列能塞进 ~1024 的池子不横滚 */
+@media (max-width: 1100px) {
+  .kb-columns {
+    grid-auto-columns: minmax(13.5rem, 1fr);
+  }
 }
 
 @media (max-width: 767px) {

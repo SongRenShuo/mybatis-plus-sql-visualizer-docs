@@ -31,7 +31,7 @@ const props = withDefaults(
     scrollBody?: boolean
     bodyMaxHeight?: string
   }>(),
-  { emptyText: '', scrollBody: true, bodyMaxHeight: 'min(62vh, 560px)' }
+  { emptyText: '', scrollBody: true, bodyMaxHeight: 'min(70vh, 720px)' }
 )
 
 const body = ref<HTMLElement | null>(null)
@@ -147,7 +147,7 @@ watch(
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 1px 4px;

@@ -6,7 +6,7 @@
     <div v-else-if="!items.length" class="activity-empty">{{ t('activityEmpty', locale) }}</div>
     <ul v-else class="activity-list">
       <li
-        v-for="item in items"
+        v-for="item in visibleItems"
         :key="item.id"
         class="activity-item"
         tabindex="0"
@@ -38,11 +38,21 @@
         </div>
       </li>
     </ul>
+    <!-- 默认只露前 6 条，避免右栏被拉成一整屏长条；需要再展开全部 -->
+    <button
+      v-if="items.length > COLLAPSED_COUNT"
+      type="button"
+      class="activity-more"
+      :aria-expanded="expanded"
+      @click="expanded = !expanded"
+    >
+      {{ expanded ? t('activityShowLess', locale) : t('activityShowAll', locale, { n: items.length }) }}
+    </button>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { t, type Locale } from './i18n'
 import { statusGroup } from './status'
 import { parseUtcDate } from './dateTime'
@@ -72,6 +82,13 @@ interface ActivityItem {
 
 const loading = ref(true)
 const items = ref<ActivityItem[]>([])
+
+// 折叠口径：默认 6 条（约 300px 高，和看板一屏协调），点「查看全部」再展开
+const COLLAPSED_COUNT = 6
+const expanded = ref(false)
+const visibleItems = computed(() =>
+  expanded.value ? items.value : items.value.slice(0, COLLAPSED_COUNT)
+)
 
 // 状态文案以本站四态口径为准：优先按 statusFrom/statusTo 数字经 statusGroup 取四组标签，
 // 后端下发的 statusFromLabel/statusToLabel 只在数字缺失时才用来兜底
@@ -140,6 +157,32 @@ defineExpose({ reload: loadActivity })
   text-align: center;
   font-size: 12px;
   color: var(--ui-fg-muted);
+}
+
+.activity-more {
+  display: block;
+  width: 100%;
+  margin: 2px 0 6px;
+  padding: 8px 0 4px;
+  border: none;
+  border-top: 1px solid var(--ui-border);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ui-accent);
+  text-align: center;
+  cursor: pointer;
+}
+
+.activity-more:hover {
+  text-decoration: underline;
+}
+
+.activity-more:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: -2px;
+  border-radius: 6px;
 }
 
 /* 时间线：左侧一条竖线 + 彩色节点，替掉原来「浅色圆圈图标 + 同色标签胶囊」

@@ -89,7 +89,7 @@ function onKeydown(event: KeyboardEvent) {
 
 .kb-card-main {
   display: block;
-  padding: 14px 14px 10px;
+  padding: 14px 16px 10px;
 }
 
 .kb-card-main :deep(.kb-card-title) {
@@ -121,7 +121,7 @@ function onKeydown(event: KeyboardEvent) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 4px 6px;
   margin-top: 8px;
   font-size: 12px;
   color: var(--ui-fg-muted);
@@ -136,7 +136,7 @@ function onKeydown(event: KeyboardEvent) {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 8px 12px;
+  padding: 8px 16px;
   border-top: 1px solid var(--vp-c-border);
   font-size: 12px;
   color: var(--ui-fg-muted);

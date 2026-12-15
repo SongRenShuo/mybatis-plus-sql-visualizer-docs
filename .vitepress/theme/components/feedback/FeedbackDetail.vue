@@ -7,7 +7,8 @@
     <!-- 详情卡片 -->
     <div class="fd-card fd-header">
       <div class="fd-header-top">
-        <span class="fd-post-no">{{ post.postNo }}</span>
+        <button type="button" class="fd-post-no" :title="t('copyPostNo', locale)" @click="copyPostNo">{{ post.postNo }}</button>
+        <span v-if="copiedNo" class="fd-copied-tip" role="status">{{ t('copied', locale) }}</span>
         <StatusBadge :status="post.status" :locale="locale" />
         <!-- 合并关系：点标签切到目标需求（抽屉形态就地切，独立页走 ?postNo= 深链） -->
         <button
@@ -246,6 +247,7 @@ import UiLightbox from '../ui/UiLightbox.vue'
 import { t, type Locale, type MessageKey } from './i18n'
 import { statusGroup } from './status'
 import { formatDateTime } from './dateTime'
+import { copyText } from './clipboard'
 
 const props = defineProps<{
   postNo: string
@@ -344,6 +346,18 @@ interface Post {
 const loading = ref(true)
 const error = ref('')
 const post = ref<Post | null>(null)
+
+// 编号复制：就地亮 1.5s「已复制」，不依赖上层 toast
+const copiedNo = ref(false)
+let copiedTimer: ReturnType<typeof setTimeout> | null = null
+async function copyPostNo() {
+  if (!post.value) return
+  const ok = await copyText(post.value.postNo)
+  if (!ok) return
+  copiedNo.value = true
+  if (copiedTimer) clearTimeout(copiedTimer)
+  copiedTimer = setTimeout(() => { copiedNo.value = false }, 1500)
+}
 const commentName = ref('')
 const commentEmail = ref('')
 const commentContent = ref('')
@@ -702,9 +716,30 @@ function formatSize(bytes: number): string {
 }
 
 .fd-post-no {
+  border: none;
+  padding: 0;
+  background: transparent;
   font-family: monospace;
   font-size: 0.8rem;
   color: var(--vp-c-text-3);
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 0.15s ease;
+}
+
+.fd-post-no:hover {
+  color: var(--vp-c-brand-1);
+}
+
+.fd-post-no:focus-visible {
+  outline: none;
+  color: var(--vp-c-brand-1);
+  box-shadow: 0 0 0 2px var(--vp-c-brand-1);
+}
+
+.fd-copied-tip {
+  font-size: 0.72rem;
+  color: var(--vp-c-brand-1);
 }
 
 .fd-type-chip {
