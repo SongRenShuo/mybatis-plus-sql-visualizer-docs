@@ -117,6 +117,49 @@
           </li>
         </ul>
       </div>
+
+      <!-- 沟通记录（2026-12-16）：官方 ↔ 提交人按时间正序线性对话，纯文本插值不渲染 HTML -->
+      <div class="bounty-comments">
+        <h4>{{ t('lookup.comments', locale) }}</h4>
+        <div v-if="result.comments.length" class="comment-list">
+          <div
+            v-for="(c, i) in result.comments"
+            :key="`c-${c.id}-${i}`"
+            class="comment-item"
+            :class="{ official: c.authorType === 2 }"
+          >
+            <div class="comment-head">
+              <span class="comment-author">{{ commentAuthorLabel(c) }}</span>
+              <span class="comment-time">{{ formatDateTime(c.createdAt) }}</span>
+            </div>
+            <p class="comment-content">{{ c.content }}</p>
+          </div>
+        </div>
+        <p v-else class="comment-empty">{{ t('lookup.commentsEmpty', locale) }}</p>
+
+        <!-- 补充评论：鉴权用 lookup 成功时记下的编号+邮箱，不读可能已被改动的输入框 -->
+        <form v-if="queried" class="comment-form" novalidate @submit.prevent="submitComment">
+          <label class="comment-label" for="bounty-comment-content">
+            <span>{{ t('lookup.commentForm', locale) }}</span>
+            <span class="comment-count">{{ commentContent.length }}/{{ COMMENT_MAX }}</span>
+          </label>
+          <textarea
+            id="bounty-comment-content"
+            v-model="commentContent"
+            class="comment-textarea"
+            rows="3"
+            :maxlength="COMMENT_MAX"
+            :placeholder="t('lookup.commentPlaceholder', locale)"
+            :disabled="commentSubmitting"
+          ></textarea>
+          <p class="comment-target">{{ t('lookup.commentTarget', locale, { no: queried.submissionNo }) }}</p>
+          <p v-if="commentError" class="comment-error" role="alert">{{ commentError }}</p>
+          <p v-else-if="commentSuccess" class="comment-success" role="status">{{ commentSuccess }}</p>
+          <button type="submit" class="comment-submit" :disabled="commentSubmitting">
+            {{ commentSubmitting ? t('lookup.commentSubmitting', locale) : t('lookup.commentSubmit', locale) }}
+          </button>
+        </form>
+      </div>
     </div>
   </section>
 </template>
@@ -173,13 +216,43 @@ interface LookupResult {
   postNo?: string | null
   timeline?: TimelineEntry[]
   attachments?: LookupAttachment[]
+  /** 沟通记录：接口缺字段（旧后端）按空数组兜底 */
+  comments: LookupComment[]
 }
+
+interface LookupComment {
+  id: number
+  /** 1=提交人，2=官方 */
+  authorType: number
+  authorName: string
+  content: string
+  createdAt: string
+}
+
+/** 评论内容上限，与后端 `POST /api/v1/bounty/comments` 的 1..2000 一致 */
+const COMMENT_MAX = 2000
 
 const submissionNo = ref('')
 const email = ref('')
 const loading = ref(false)
 const error = ref('')
 const result = ref<LookupResult | null>(null)
+
+/**
+ * 上一次查询成功时的「编号 + 邮箱」对。
+ * 补充评论与提交后刷新都用它：用户查完再改输入框，不该把评论挂到另一条记录上。
+ */
+const queried = ref<{ submissionNo: string; email: string } | null>(null)
+
+const commentContent = ref('')
+const commentSubmitting = ref(false)
+const commentError = ref('')
+const commentSuccess = ref('')
+
+// 一开始编辑就清掉上一次的错误提示，避免旧红字挂着
+watch(commentContent, () => {
+  if (commentError.value) commentError.value = ''
+})
 
 // 提交成功弹窗带过来的编号直接预填，省一次手抄
 watch(
@@ -205,23 +278,139 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+/** 评论作者展示名：官方固定走 i18n（英文页不混中文），提交人优先用后端派生的名字 */
+function commentAuthorLabel(c: LookupComment): string {
+  if (c.authorType === 2) return t('lookup.commentAuthorOfficial', props.locale)
+  if (props.locale === 'zh' && c.authorName) return c.authorName
+  return t('lookup.commentAuthorSubmitter', props.locale)
+}
+
+/** 沟通记录归一化：旧后端不返回 comments 字段时按空数组处理，不因缺字段崩页面 */
+function normalizeComments(raw: unknown): LookupComment[] {
+  if (!Array.isArray(raw)) return []
+  return raw.map((item, index) => {
+    const row = (item || {}) as Record<string, unknown>
+    return {
+      id: Number(row.id) || index,
+      authorType: Number(row.authorType) === 2 ? 2 : 1,
+      authorName: typeof row.authorName === 'string' ? row.authorName : '',
+      content: typeof row.content === 'string' ? row.content : '',
+      createdAt: typeof row.createdAt === 'string' ? row.createdAt : '',
+    }
+  })
+}
+
+function normalizeResult(raw: unknown): LookupResult {
+  const src = (raw || {}) as LookupResult
+  return { ...src, comments: normalizeComments(src.comments) }
+}
+
+interface LookupResponse {
+  ok: boolean
+  status: number
+  data: any
+  /** 网络层失败（没拿到响应），与业务错误区分 */
+  network: boolean
+}
+
+async function requestLookup(no: string, mail: string): Promise<LookupResponse> {
+  try {
+    const res = await fetch(`${props.apiBase}/bounty/lookup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ submissionNo: no, email: mail }),
+    })
+    let data: any = null
+    try {
+      data = await res.json()
+    } catch {
+      data = null
+    }
+    return { ok: res.ok, status: res.status, data, network: false }
+  } catch (err) {
+    console.error(err)
+    return { ok: false, status: 0, data: null, network: true }
+  }
+}
+
+function applyLookupError(res: LookupResponse) {
+  if (res.network) {
+    error.value = t('lookup.networkError', props.locale)
+  } else if (res.status === 429) {
+    error.value = t('lookup.rateLimited', props.locale)
+  } else if (res.status === 400 && res.data && typeof res.data.message === 'string' && res.data.message) {
+    error.value = res.data.message
+  } else {
+    // 编号不存在与邮箱不匹配统一提示，避免被用来枚举编号
+    error.value = t('lookup.notFound', props.locale)
+  }
+}
+
 async function lookup() {
   error.value = ''
   result.value = null
+  queried.value = null
+  commentError.value = ''
+  commentSuccess.value = ''
 
   if (!canQuery.value) {
     error.value = t('lookup.required', props.locale)
     return
   }
 
+  const no = submissionNo.value.trim()
+  const mail = email.value.trim()
+
   loading.value = true
   try {
-    const res = await fetch(`${props.apiBase}/bounty/lookup`, {
+    const res = await requestLookup(no, mail)
+    if (res.data && res.data.code === 0 && res.data.data) {
+      result.value = normalizeResult(res.data.data)
+      queried.value = { submissionNo: no, email: mail }
+    } else {
+      applyLookupError(res)
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 评论提交成功后按「已查询的编号+邮箱」重查，刷新沟通记录；刷新失败保留旧结果不报错 */
+async function refreshLookup() {
+  const pair = queried.value
+  if (!pair) return
+  const res = await requestLookup(pair.submissionNo, pair.email)
+  if (res.data && res.data.code === 0 && res.data.data) {
+    result.value = normalizeResult(res.data.data)
+  }
+}
+
+async function submitComment() {
+  const pair = queried.value
+  if (!pair || commentSubmitting.value) return
+
+  commentError.value = ''
+  commentSuccess.value = ''
+
+  const content = commentContent.value.trim()
+  if (!content) {
+    commentError.value = t('lookup.commentRequired', props.locale)
+    return
+  }
+  if (content.length > COMMENT_MAX) {
+    commentError.value = t('lookup.commentTooLong', props.locale)
+    return
+  }
+
+  commentSubmitting.value = true
+  try {
+    const res = await fetch(`${props.apiBase}/bounty/comments`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        submissionNo: submissionNo.value.trim(),
-        email: email.value.trim(),
+        submissionNo: pair.submissionNo,
+        email: pair.email,
+        content,
       }),
     })
     let data: any = null
@@ -231,21 +420,28 @@ async function lookup() {
       data = null
     }
 
-    if (data && data.code === 0 && data.data) {
-      result.value = data.data as LookupResult
-    } else if (res.status === 429) {
-      error.value = t('lookup.rateLimited', props.locale)
-    } else if (res.status === 400 && data && typeof data.message === 'string' && data.message) {
-      error.value = data.message
+    if (res.ok && data && data.code === 0) {
+      commentContent.value = ''
+      commentSuccess.value = t('lookup.commentSuccess', props.locale)
+      await refreshLookup()
     } else {
-      // 编号不存在与邮箱不匹配统一提示，避免被用来枚举编号
-      error.value = t('lookup.notFound', props.locale)
+      // 失败保留输入：404（编号/邮箱不匹配）、400（超长或联系方式已清除）、429（限流）
+      const message = data && typeof data.message === 'string' ? data.message.trim() : ''
+      if (message) {
+        commentError.value = message
+      } else if (res.status === 429) {
+        commentError.value = t('lookup.commentRateLimited', props.locale)
+      } else if (res.status === 404) {
+        commentError.value = t('lookup.notFound', props.locale)
+      } else {
+        commentError.value = t('lookup.commentFailed', props.locale)
+      }
     }
   } catch (err) {
-    error.value = t('lookup.networkError', props.locale)
+    commentError.value = t('lookup.commentNetworkError', props.locale)
     console.error(err)
   } finally {
-    loading.value = false
+    commentSubmitting.value = false
   }
 }
 </script>
@@ -718,5 +914,217 @@ async function lookup() {
 .bounty-lookup.embedded .result-card {
   margin-top: 14px;
   background: var(--ui-surface-muted);
+}
+</style>
+
+<style scoped>
+/* 沟通记录与补充评论（2026-12-16）：沿用组件库 token，深浅色自动跟随 */
+.bounty-comments {
+  margin-top: 1.25rem;
+  padding-top: 14px;
+  border-top: 1px solid var(--ui-border);
+}
+
+.bounty-comments h4 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ui-fg-muted);
+}
+
+.comment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.comment-item {
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-field);
+  background: var(--ui-surface-muted);
+}
+
+/* 官方回复：描边 + 品牌浅底，与提交人气泡一眼区分 */
+.comment-item.official {
+  border-color: color-mix(in srgb, var(--ui-accent) 40%, var(--ui-border));
+  background: var(--ui-accent-soft);
+}
+
+.comment-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.comment-author {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-fg);
+}
+
+.comment-item.official .comment-author {
+  color: var(--ui-accent);
+}
+
+.comment-time {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--ui-fg-muted);
+}
+
+.comment-content {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ui-fg-soft);
+  /* 纯文本换行保留；内容是 {{ }} 插值，不渲染 HTML */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ui-fg-muted);
+}
+
+.comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-field);
+  background: var(--ui-surface-muted);
+}
+
+.comment-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-fg-muted);
+}
+
+.comment-count {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ui-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.comment-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-field);
+  background: var(--ui-surface);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ui-fg);
+  resize: vertical;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.comment-textarea:focus {
+  outline: none;
+  border-color: var(--ui-border-strong);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-fg) 6%, transparent);
+}
+
+.comment-textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.comment-target {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ui-fg-muted);
+}
+
+.comment-error {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #ef4444;
+  border-radius: 8px;
+  background: color-mix(in srgb, #ef4444 8%, var(--ui-surface));
+  color: #ef4444;
+  font-size: 12px;
+}
+
+.comment-success {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #10b981;
+  border-radius: 8px;
+  background: color-mix(in srgb, #10b981 10%, var(--ui-surface));
+  color: #10b981;
+  font-size: 12px;
+}
+
+.comment-submit {
+  align-self: flex-end;
+  height: 36px;
+  padding: 0 18px;
+  border: none;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.comment-submit:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.comment-submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .comment-textarea {
+    /* 与查询输入框同口径：移动端 16px 起才不触发缩放 */
+    font-size: 16px;
+  }
+
+  .comment-submit {
+    align-self: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comment-textarea,
+  .comment-submit {
+    transition: none;
+  }
+}
+</style>
+
+<style scoped>
+/* 弹窗模式：结果卡已是浅底，沟通记录与表单退回同层白卡 */
+.bounty-lookup.embedded .comment-item {
+  background: var(--ui-surface);
+}
+
+.bounty-lookup.embedded .comment-form {
+  padding: 12px;
+  background: var(--ui-surface);
+}
+
+.bounty-lookup.embedded .comment-submit {
+  align-self: stretch;
 }
 </style>
