@@ -284,7 +284,7 @@ const formRef = ref<InstanceType<typeof FeedbackForm> | null>(null)
 // 状态筛选用四态组序号（下标对应 STATUS_GROUPS：0 待审核 / 1 处理中 / 2 已完成 / 3 未采纳）
 const filterStatus = ref('')
 const filterType = ref('')
-const sortBy = ref('votes')
+const sortBy = ref('newest')
 const searchKeyword = ref('')
 // 看板自带的筛选/搜索：与列表视图的状态分开，避免两个视图互相污染
 const boardType = ref('')
@@ -362,7 +362,7 @@ const boardMatched = computed(() => {
   })
 })
 
-// 列序随 STATUS_GROUPS；列内置顶在前、票数降序（与旧看板口径一致）
+// 列序随 STATUS_GROUPS；列内置顶在前、组内时间倒序（看板口径独立于列表下拉）
 const boardColumns = computed(() =>
   STATUS_GROUPS.map((group, index) => ({
     id: String(index),
@@ -372,7 +372,7 @@ const boardColumns = computed(() =>
       .filter(p => group.statuses.includes(p.status))
       .sort((a, b) => {
         if (!!a.isPinned !== !!b.isPinned) return a.isPinned ? -1 : 1
-        return b.voteCount - a.voteCount
+        return String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
       }),
   }))
 )
