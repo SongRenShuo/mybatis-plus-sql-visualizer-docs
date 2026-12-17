@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 账号矩阵：13 个平台入口，按「技术社区 / 内容平台 / 代码与分发」三组展示。
+ * 账号矩阵：15 个平台入口，按「技术社区 / 内容平台 / 代码与分发」三组展示。
  *
  * 设计依据（见 docs/开发计划/20261124-1440-T-AboutSocialMatrix，含调研结论）：
- * - 13 个入口单靠图标认不全（51CTO / 博客园 / 腾讯云 中文平台辨识度低）→ 必须带文字标签 + 分组
+ * - 15 个入口单靠图标认不全（51CTO / 博客园 / 腾讯云 中文平台辨识度低）→ 必须带文字标签 + 分组
  * - GitHub #181717 / dev.to #0A0A0A / JetBrains #000 三个纯黑在深色下会消失
  *   → 图标默认走 currentColor，品牌色只在 hover 时出现
  * - 不给卡片加持续动画或 backdrop-filter（拖 TBT 且违反 WCAG 2.2.2）
@@ -19,7 +19,7 @@ const GROUPS = [
     en: 'Tech communities',
     ids: ['zhihu', 'juejin', 'csdn', 'cto51', 'cnblogs', 'tencentcloud', 'aliyun', 'devdotto'],
   },
-  { key: 'content', zh: '内容平台', en: 'Content platforms', ids: ['toutiao', 'xiaohongshu'] },
+  { key: 'content', zh: '内容平台', en: 'Content platforms', ids: ['toutiao', 'xiaohongshu', 'douyin', 'bilibili'] },
   { key: 'code', zh: '代码与分发', en: 'Code & distribution', ids: ['github', 'gitee', 'jetbrains'] },
 ]
 

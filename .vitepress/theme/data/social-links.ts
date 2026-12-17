@@ -1,6 +1,6 @@
 // 由 .local/icons 生成，勿手改路径数据。
-// 9 个平台用 simple-icons 路径（可着色）；51CTO / 博客园 / 腾讯云 / 小红书 用官方 favicon 彩色位图
-// （simple-icons 未收录前三个，小红书是文字型 logo 在 22px 下糊成一团）。
+// 9 个平台用 simple-icons 路径（可着色）；51CTO / 博客园 / 腾讯云 / 小红书 / 抖音 / B站 用官方 favicon 彩色位图
+// （simple-icons 未收录前三个，小红书是文字型 logo 在 22px 下糊成一团，后两个 favicon 辨识度足够）。
 
 export interface SocialLink {
   id: string
@@ -104,6 +104,24 @@ export const socialLinks: SocialLink[] = [
     href: "https://www.xiaohongshu.com/user/profile/5fe8a14b0000000001008764",
     color: "#FF2442",
     iconSrc: "/icons/social/xiaohongshu.png",
+
+  },
+  {
+    id: "douyin",
+    name: "抖音",
+    nameEn: "Douyin",
+    href: "https://www.douyin.com/user/MS4wLjABAAAA5QfzsYX0eHIPfiv5TbtrhQy6JyvevvBk4guAckCIPX98iG7XO4F1eG5YEkaud5D9",
+    color: "#161823",
+    iconSrc: "/icons/social/douyin.png",
+
+  },
+  {
+    id: "bilibili",
+    name: "B站",
+    nameEn: "Bilibili",
+    href: "https://space.bilibili.com/666991794",
+    color: "#00A1D6",
+    iconSrc: "/icons/social/bilibili.png",
 
   },
   {

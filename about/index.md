@@ -26,7 +26,7 @@ SQL Visualizer 是独立开发者的社区开源项目，与 MyBatis / MyBatis-P
 
 ## 账号矩阵
 
-文章和日常记录分散在 13 个平台，按技术社区、内容平台、代码与分发分组整理，一个页面看全。
+文章和日常记录分散在 15 个平台，按技术社区、内容平台、代码与分发分组整理，一个页面看全。
 
 <a class="matrix-cta" href="/links">
   <span class="matrix-cta__bars" aria-hidden="true">
@@ -40,13 +40,15 @@ SQL Visualizer 是独立开发者的社区开源项目，与 MyBatis / MyBatis-P
     <i style="--c:#FF6A00;--h:87%"></i>
     <i style="--c:#FF373C;--h:73%"></i>
     <i style="--c:#FF2442;--h:93%"></i>
+    <i style="--c:#161823;--h:74%"></i>
+    <i style="--c:#00A1D6;--h:81%"></i>
     <i style="--c:#181717;--h:64%"></i>
     <i style="--c:#C71D23;--h:89%"></i>
     <i style="--c:#000000;--h:77%"></i>
   </span>
   <span class="matrix-cta__body">
     <span class="matrix-cta__title">查看全部账号入口</span>
-    <span class="matrix-cta__sub">知乎 · 掘金 · CSDN · dev.to · 51CTO · 博客园 · 腾讯云 · 阿里云 · 头条 · 小红书 · GitHub · Gitee · Marketplace</span>
+    <span class="matrix-cta__sub">知乎 · 掘金 · CSDN · dev.to · 51CTO · 博客园 · 腾讯云 · 阿里云 · 头条 · 小红书 · 抖音 · B站 · GitHub · Gitee · Marketplace</span>
   </span>
   <span class="matrix-cta__go" aria-hidden="true">
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
