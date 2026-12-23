@@ -89,3 +89,10 @@
   - 线上 `sitemap.xml`（838 行 / 51,533 B）、`llms.txt`（107 行 / 19,830 B）、`robots.txt`（708 B）与本地产物逐字节一致。
   - 24 映射页线上逐页复核：`fact-*` 共 **100/100**、24/24 页数量与配置一致、id 无重复、每页 `og:title` 存在、`og:url == canonical`、ld+json 4~5 块，异常 0；68 页面 URL **68×200**；43 去重图片 URL **43×200**。
   - 推送：Gitee `origin/master` 与 GitHub `github/master` 均快进至 `c8b0e81`，三端 HEAD 一致，工作区干净；本地 preview 进程已停止。
+
+## 九、顶部留白同类问题全站修正（2026-12-23 10:46 用户反馈）
+
+- **现象**：用户指出 `/guide/getting-started` 等页面「H1 → 副标题/元信息带 → 首个 H2」之间留白过大。全站扫描发现多数页面首个 H2 的 `margin-top` 为 **100px**，只有 FAQ / compatibility 两页因 `.vp-doc h1 + .geo-facts + h2` 补丁为 32px。
+- **根因**：主题 `.vp-doc h2 { margin-top: 100px !important }` 本意是区块间大呼吸，配 `.vp-doc h1 + h2 { margin-top: 32px !important }` 让页首首个 H2 紧跟标题；但只要 H1 与首个 H2 之间插入了介绍段落、`<GeoFacts />` 或 `<GifPlayer>`，相邻选择器 `h1 + h2` 就失配，首个 H2 退回 100px。
+- **修正**：`.vitepress/theme/style.css` 把 `.vp-doc h1 + h2` 与 `.vp-doc h1 + .geo-facts + h2` 两条合并为通用规则 `.vp-doc h2:first-of-type { margin-top: 32px !important; }`，一次覆盖所有「H1 与首个 H2 之间有任意元素」的情况，无需逐页打补丁。
+- **验证**（`npm run build` 退出码 0，全站 68 页 puppeteer 扫描）：58 个含 H2 的页面首个 H2 `margin-top` **全部为 32px**，异常 0，横向溢出 0；`/guide/getting-started` 的 H1→H2 视觉间距由 172px 降到 104px（含副标题 + 4 条元信息带 + 32px 上边距），截图已发用户。sitemap / llms / geo-facts 门禁全绿不变。

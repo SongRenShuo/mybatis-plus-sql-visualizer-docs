@@ -387,13 +387,10 @@
   text-align: center;
 }
 
-/* 页首第一个 h2 紧跟文档标题，不需要区块间 100px 的呼吸距离 */
-.vp-doc h1 + h2 {
-  margin-top: 32px !important;
-}
-
-/* 插入元信息带后相邻选择器失配，补上以维持首个 h2 的 32px 上边距（scoped 样式无法命中 h2） */
-.vp-doc h1 + .geo-facts + h2 {
+/* 页首第一个 h2 紧跟文档标题，不需要区块间 100px 的呼吸距离。
+   用 first-of-type 而非 h1 + h2：H1 与首个 H2 之间可能有介绍段落、元信息带或
+   GifPlayer，相邻选择器会失配并退回 100px，造成页首大留白。 */
+.vp-doc h2:first-of-type {
   margin-top: 32px !important;
 }
 
