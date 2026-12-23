@@ -2,7 +2,7 @@
 
 - **立项**：2026-12-23 09:55（UTC+8）
 - **来源**：T-SitemapOptimization §十二 之后的 SEO/GEO 增量评估中，P1-2 是唯一会实质改动页面正文的一项，按用户要求单独立项、先做设计走查与改前/改后效果对比，确认后再实施。
-- **状态**：**已按方案 A 本地实施并通过构建/视觉门禁（2026-12-23；未 commit / push / 部署）**
+- **状态**：**已实施并部署、生产复验通过、双端推送（2026-12-23；提交 `5fe8c8b` / `0297c9a` / `5a7b492` / `c8b0e81`）**
 - **范围**：核心可引用页（首批 2 页 × 中英 = 4 个文件试点，验收后扩到 5 页）：
 
 | 页面 | 试点角色 | 现状 |
@@ -72,7 +72,7 @@
 - **改动文件**：新增 `.vitepress/theme/components/GeoFacts.vue`、`scripts/check-geo-facts.mjs`；改 `.vitepress/theme/style.css`（补 `.vp-doc h1 + .geo-facts + h2 { margin-top: 32px !important; }`）、4 个试点 md、`package.json`（build / deploy 在 `format-llms-txt.mjs` 后接入 `check-geo-facts.mjs`）。既有正文 / GIF / 表格 / frontmatter / JSON-LD 零改动。
 - **构建读数**（`npm run build` 退出码 0）：sitemap 68 URL / 204 `xhtml:link` / 92 image / 0 异常（838 行 / 51,533 B）；llms.txt 67 条 / 8 分组不变；`check-geo-facts` 71 HTML / 1,341 id / 同页重复 0 / 4 试点页命中 4 / `fact-*` 18/18 / PASS；Pagefind 68 pages / 10,218 words。
 - **视觉读数**（puppeteer-core + Chrome，1440×900 / 390×844）：`/guide/faq` 首个 H2 `margin-top` 两档均 **32px**（未退回 100px）；1440 下 `#facts` 单行 5 条、高 19px、无背景无边框、12px 字 + 5px `#2e6ae0` 蓝点；390 下换 3 行、无横向滚动；`/features/wrapper-preview` 首屏 GIF y 坐标 1440=152px、390=128px，与改前**完全一致（delta 0）**；英文两页同样无溢出。
-- **未执行**：commit / push / 部署，等用户明确指示。
+- **后续**：试点 4 页的 commit / push / 部署已并入 §八 扩面批次统一交付。
 
 ## 八、受控扩面实施记录（2026-12-23，用户拍板）
 
@@ -84,4 +84,8 @@
 - **门禁改造**：`scripts/check-geo-facts.mjs` 从单一数据源导入 `GEO_FACTS` 作为期望集，逐页断言 `#facts` 与 `fact-*` 数量/id/文本一致、同页 id 无重复、非映射页无 `#facts` / `fact-*` 锚点。
 - **构建读数**（`npm run build` 退出码 **0**）：sitemap 68 URL（zh 34 / en 34）/ 204 `xhtml:link`（x-default 68）/ 92 image / 0 异常（838 行 / 51,533 B）；llms.txt 67 条 / 8 分组不变，llms-full.txt 67 文件；Pagefind 68 pages / 10,222 words；`check-geo-facts` **71 HTML / 1,443 id / 同页重复 0 / 映射页 24 个全命中 / `fact-*` 100/100 / PASS**。
 - **视觉读数**（puppeteer-core + Chrome，`vitepress preview --port 4173`，1440×900 与 390×844 两档，24 个映射页 + 5 个非映射页全扫）：错误 **0**；`#facts` 背景 `rgba(0,0,0,0)`、边框 `0px`、字号 12px、蓝点 `rgb(46,106,224)` 5×5px；映射页两档均无横向滚动；非映射页 0 个 `#facts`。`/guide/compatibility` 与 `/guide/faq`（中英）H1 紧接 H2 的首个 H2 `margin-top` 两档均 **32px**；H1 与首个 H2 之间有介绍段落的页面维持改前原值 100px（`.vp-doc h1 + h2` 本就未命中，未引入新留白）。首屏 GIF 页（wrapper-preview / sql-log / xml-preview 中英）GIF y 坐标 1440=152px、移除 `#facts` 前后 **delta 0**；抽查 `/guide/getting-started`、`/features/mcp`、`/en/features/dialect-support` 事实数分别为 4/4/4，无灰底无边框无溢出。
-- **未执行**：commit / push / 部署；preview 进程已 kill，tmp/ 临时文件已清理。
+- **部署与生产复验（2026-12-23 10:43 UTC+8，用户明确授权）**：
+  - 提交 `c8b0e81`（29 文件：单一数据源、组件、24 md、门禁、两份文档）；首跑 `npm run deploy` 因本地 `vitepress preview` 占住 `.vitepress/dist/guide` 触发 Windows `ENOTEMPTY`，停掉预览后重跑成功（Pages `42c5578f`，上传 164 文件）。
+  - 线上 `sitemap.xml`（838 行 / 51,533 B）、`llms.txt`（107 行 / 19,830 B）、`robots.txt`（708 B）与本地产物逐字节一致。
+  - 24 映射页线上逐页复核：`fact-*` 共 **100/100**、24/24 页数量与配置一致、id 无重复、每页 `og:title` 存在、`og:url == canonical`、ld+json 4~5 块，异常 0；68 页面 URL **68×200**；43 去重图片 URL **43×200**。
+  - 推送：Gitee `origin/master` 与 GitHub `github/master` 均快进至 `c8b0e81`，三端 HEAD 一致，工作区干净；本地 preview 进程已停止。
