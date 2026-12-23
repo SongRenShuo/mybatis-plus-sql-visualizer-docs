@@ -2,7 +2,7 @@
 
 - **立项**：2026-12-23 09:55（UTC+8）
 - **来源**：T-SitemapOptimization §十二 之后的 SEO/GEO 增量评估中，P1-2 是唯一会实质改动页面正文的一项，按用户要求单独立项、先做设计走查与改前/改后效果对比，确认后再实施。
-- **状态**：**已实施并部署、生产复验通过、双端推送（2026-12-23；提交 `5fe8c8b` / `0297c9a` / `5a7b492` / `c8b0e81`）**
+- **状态**：**已实施并部署、生产复验通过、双端推送（2026-12-23；提交 `5fe8c8b` / `0297c9a` / `5a7b492` / `c8b0e81` / `8afdbed` / `e0b1c34`）**
 - **范围**：核心可引用页（首批 2 页 × 中英 = 4 个文件试点，验收后扩到 5 页）：
 
 | 页面 | 试点角色 | 现状 |
@@ -96,3 +96,4 @@
 - **根因**：主题 `.vp-doc h2 { margin-top: 100px !important }` 本意是区块间大呼吸，配 `.vp-doc h1 + h2 { margin-top: 32px !important }` 让页首首个 H2 紧跟标题；但只要 H1 与首个 H2 之间插入了介绍段落、`<GeoFacts />` 或 `<GifPlayer>`，相邻选择器 `h1 + h2` 就失配，首个 H2 退回 100px。
 - **修正**：`.vitepress/theme/style.css` 把 `.vp-doc h1 + h2` 与 `.vp-doc h1 + .geo-facts + h2` 两条合并为通用规则 `.vp-doc h2:first-of-type { margin-top: 32px !important; }`，一次覆盖所有「H1 与首个 H2 之间有任意元素」的情况，无需逐页打补丁。
 - **验证**（`npm run build` 退出码 0，全站 68 页 puppeteer 扫描）：58 个含 H2 的页面首个 H2 `margin-top` **全部为 32px**，异常 0，横向溢出 0；`/guide/getting-started` 的 H1→H2 视觉间距由 172px 降到 104px（含副标题 + 4 条元信息带 + 32px 上边距），截图已发用户。sitemap / llms / geo-facts 门禁全绿不变。
+- **部署与生产复验（2026-12-23 10:50 UTC+8）**：提交 `e0b1c34`；Pages `4ae07ba8`（上传 109 文件）；线上 `sitemap.xml` / `llms.txt` / `robots.txt` 与本地产物逐字节一致；线上抽查 11 个代表页（含 getting-started / faq / compatibility / configuration / offline / wrapper-preview / mcp / sql-log / xml-preview / dialect-support / about/roadmap）首个 H2 `margin-top` 全为 **32px**、横向溢出 0；Gitee / GitHub 双端快进至 `e0b1c34`，三端 HEAD 一致。
