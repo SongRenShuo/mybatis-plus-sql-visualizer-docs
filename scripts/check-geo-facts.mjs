@@ -1,21 +1,36 @@
-// 构建期轻量断言（T-GeoCitationStructure P1-2）：
-//   1. 4 个试点页产物 HTML 中存在 #facts 与约定的全部 fact-* 锚点
-//   2. 全站每个 HTML 内 id 无重复；#facts / fact-* 仅出现在 4 个试点页（锚点名跨页复用属预期）
+// 构建期门禁（T-GeoCitationStructure 受控扩面）：
+//   1. 从 .vitepress/data/geo-facts.mjs 导入 GEO_FACTS 作为期望集
+//   2. 每个映射页的 dist HTML 均有 #facts，且 fact-* 锚点的 id、数量与文本与配置一致
+//   3. 全站 HTML 内同页 id 无重复；非映射页无 #facts / fact-* 锚点
 // 任一失败退出码 1，并打印量化摘要。
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { GEO_FACTS } from '../.vitepress/data/geo-facts.mjs'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = resolve(repoRoot, '.vitepress/dist')
 const ID_RE = /\sid="([^"]+)"/g
+const FACT_SPAN_RE = /<span id="(fact-[^"]+)" class="geo-fact"[^>]*>[\s\S]*?<\/span>\s*([^<]*)<\/span>/g
 
-const PILOTS = {
-  'guide/faq.html': ['fact-ide', 'fact-pricing', 'fact-dialects', 'fact-mcp', 'fact-marketplace'],
-  'en/guide/faq.html': ['fact-ide', 'fact-pricing', 'fact-dialects', 'fact-mcp', 'fact-marketplace'],
-  'features/wrapper-preview.html': ['fact-static', 'fact-trigger', 'fact-scope', 'fact-dialects'],
-  'en/features/wrapper-preview.html': ['fact-static', 'fact-trigger', 'fact-scope', 'fact-dialects']
+function decodeHtml(text) {
+  return text
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .trim()
 }
+
+function routeToHtml(route) {
+  const clean = route.replace(/^\//, '')
+  return clean.endsWith('/') ? `${clean}index.html` : `${clean}.html`
+}
+
+const EXPECTED = new Map(
+  Object.entries(GEO_FACTS).map(([route, facts]) => [routeToHtml(route), facts])
+)
 
 function collectHtml(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -55,29 +70,44 @@ for (const file of htmlFiles) {
   const hasFacts = seen.has('facts')
   const geoIds = [...seen].filter((id) => id.startsWith('fact-'))
   if (hasFacts || geoIds.length) {
-    if (!(rel in PILOTS)) errors.push(`非试点页出现元信息带锚点 ${rel}: ${[...(hasFacts ? ['facts'] : []), ...geoIds].join(', ')}`)
-    if (geoIds.length > 0) factsPages++
+    if (!EXPECTED.has(rel)) {
+      errors.push(`非映射页出现元信息带锚点 ${rel}: ${[...(hasFacts ? ['facts'] : []), ...geoIds].join(', ')}`)
+    }
+    else if (hasFacts || geoIds.length > 0) factsPages++
   }
 }
 
 let totalFacts = 0
-const expectedFacts = Object.values(PILOTS).reduce((n, a) => n + a.length, 0)
-for (const [rel, expected] of Object.entries(PILOTS)) {
+const expectedFacts = [...EXPECTED.values()].reduce((n, a) => n + a.length, 0)
+for (const [rel, expected] of EXPECTED) {
   const ids = idsByFile.get(rel)
   if (!ids) {
-    errors.push(`缺少试点产物 ${rel}`)
+    errors.push(`缺少映射页产物 ${rel}`)
     continue
   }
   if (!ids.includes('facts')) errors.push(`${rel}: 缺少 #facts`)
-  for (const id of expected) {
-    if (!ids.includes(id)) errors.push(`${rel}: 缺少 #${id}`)
+
+  const html = readFileSync(join(distDir, rel), 'utf8')
+  const rendered = new Map([...html.matchAll(FACT_SPAN_RE)].map((m) => [m[1], decodeHtml(m[2])]))
+  const renderedIds = [...rendered.keys()]
+  const expectedIds = expected.map((f) => f.id)
+  if (new Set(expectedIds).size !== expectedIds.length) errors.push(`${rel}: 配置内 fact-* id 重复`)
+  if (renderedIds.length !== expectedIds.length) {
+    errors.push(`${rel}: fact-* 数量 ${renderedIds.length} ≠ 配置 ${expectedIds.length}`)
+  }
+  for (const { id, text } of expected) {
+    if (!ids.includes(id)) {
+      errors.push(`${rel}: 缺少 #${id}`)
+      continue
+    }
+    if (rendered.get(id) !== text) errors.push(`${rel}: #${id} 文本 "${rendered.get(id)}" ≠ 配置 "${text}"`)
     else totalFacts++
   }
 }
 
 const totalIds = [...idsByFile.values()].reduce((n, ids) => n + ids.length, 0)
 console.log(`[geo-facts] HTML ${htmlFiles.length} 个，id 总数 ${totalIds}，同页重复 ${duplicateCount}`)
-console.log(`[geo-facts] 试点页 ${Object.keys(PILOTS).length} 个（命中元信息带 ${factsPages} 个），fact-* 锚点 ${totalFacts}/${expectedFacts}`)
+console.log(`[geo-facts] 映射页 ${EXPECTED.size} 个（命中元信息带 ${factsPages} 个），fact-* 锚点 ${totalFacts}/${expectedFacts}`)
 
 if (errors.length) {
   for (const err of errors) console.error(`[geo-facts] FAIL: ${err}`)

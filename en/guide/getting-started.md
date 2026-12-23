@@ -63,7 +63,13 @@ head:
       }
 ---
 
+<script setup>
+import GeoFacts from '../../.vitepress/theme/components/GeoFacts.vue'
+</script>
+
 # Getting Started
+
+<GeoFacts />
 
 Get up and running with SQL Visualizer in 3 minutes.
 

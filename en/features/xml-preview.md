@@ -3,9 +3,15 @@ title: "MyBatis XML Dynamic SQL Preview (foreach / if / choose)"
 description: 'MyBatis mapper XML dynamic SQL preview: if / foreach / choose rendered per MyBatis semantics, OGNL conditions toggleable, MBG Example restored from call sites.'
 ---
 
+<script setup>
+import GeoFacts from '../../.vitepress/theme/components/GeoFacts.vue'
+</script>
+
 # XML / HQL Dynamic SQL Preview
 
 <GifPlayer src="/demo/xml-preview.gif" alt="XML Dynamic SQL Preview Demo" />
+
+<GeoFacts />
 
 Complete preview of dynamic SQL in mapper XML — the stitched result of dynamic tags (foreach / if / choose) is rendered per MyBatis semantics, with OGNL expression toggles. Hibernate HQL and JPA JPQL previews are supported as well (see below).
 

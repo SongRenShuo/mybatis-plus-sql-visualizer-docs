@@ -5,19 +5,12 @@ description: "See the SQL your MyBatis-Plus Wrapper / LambdaQueryWrapper generat
 
 <script setup>
 import GeoFacts from '../../.vitepress/theme/components/GeoFacts.vue'
-
-const facts = [
-  { id: 'fact-static', text: 'Static Wrapper parsing — no app or database needed' },
-  { id: 'fact-trigger', text: 'Gutter icon / Convert to SQL / Alt+Shift+Q' },
-  { id: 'fact-scope', text: 'Lambda & string-based Wrappers' },
-  { id: 'fact-dialects', text: '15-dialect pagination' }
-]
 </script>
 
 # Wrapper → SQL Preview
 <GifPlayer src="/demo/wrapper-preview.gif" alt="Wrapper → SQL Preview Demo" />
 
-<GeoFacts :facts="facts" />
+<GeoFacts />
 
 See the SQL your MyBatis-Plus Wrapper / LambdaQueryWrapper generates — calls in Java source are **statically parsed into previewable SQL**, no need to launch the project or connect to a database.
 

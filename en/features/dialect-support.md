@@ -3,7 +3,13 @@ title: "Database Dialect Support Matrix"
 description: '15-dialect matrix for IntelliJ IDEA SQL preview: MySQL, PostgreSQL, Oracle, SQL Server, DM, KingBase, GaussDB, OceanBase, GoldenDB and more, with EXPLAIN.'
 ---
 
+<script setup>
+import GeoFacts from '../../.vitepress/theme/components/GeoFacts.vue'
+</script>
+
 # Database Dialect Support Matrix
+
+<GeoFacts />
 
 The plugin ships with 15 SQL dialects, used for rendering SQL from Wrappers, XML / annotation dynamic SQL, JPA / Hibernate and other sources (pagination, identifier quoting, UPSERT, batch inserts), as well as dialect detection for execution plans and enhanced capture.
 

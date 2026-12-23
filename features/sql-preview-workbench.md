@@ -3,7 +3,13 @@ title: "独立 SQL 预览工作台"
 description: "不打开工程文件也能调 SQL：主侧边栏「SQL 预览」粘贴 SQL 或 mapper XML 片段，自动识别参数与动态条件，格式化、填值、复制可执行 SQL 或直接执行，粘贴即出静态性能建议。"
 ---
 
+<script setup>
+import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
+</script>
+
 # 独立 SQL 预览工作台
+
+<GeoFacts />
 
 工程里没有对应的 Wrapper 调用、也不想起一个 mapper 文件——手上就是一段从别处复制来的 SQL，想知道它到底会拼成什么、参数填进去长什么样。独立预览工作台就是为这种场景准备的：贴进来，解析，看结果，必要时直接执行。
 

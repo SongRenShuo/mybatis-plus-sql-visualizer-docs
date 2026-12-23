@@ -3,7 +3,13 @@ title: "SQL Visualizer MCP Server (SQL Tools for AI Agents)"
 description: 'Eleven read-only sqlv_* MCP tools for AI agents from IntelliJ IDEA: render SQL, restore logs, table schema, EXPLAIN plans, rollback plans and perf advice.'
 ---
 
+<script setup>
+import GeoFacts from '../../.vitepress/theme/components/GeoFacts.vue'
+</script>
+
 # MCP Server: SQL Tools for AI Agents
+
+<GeoFacts />
 
 The plugin registers eleven tools with IDEA's built-in MCP Server, letting external agents such as [Claude Code](https://code.claude.com/docs/en/overview), [Cursor](https://cursor.com/), [JetBrains AI Assistant](https://www.jetbrains.com/ai-ides/), [Codex](https://github.com/openai/codex), [ZCode](https://zcode.z.ai/cn) and [DeepSeek Harness](https://www.deepseek.com/harness/) call the plugin's SQL capabilities directly: render executable SQL, inspect table structures, fetch execution plans. You keep writing code in the IDE as usual while the agent works alongside — neither side interrupts the other.
 

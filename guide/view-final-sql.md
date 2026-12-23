@@ -33,7 +33,13 @@ head:
       }
 ---
 
+<script setup>
+import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
+</script>
+
 # 怎么看 MyBatis 最终执行的 SQL？（5 种场景与对应做法）
+
+<GeoFacts />
 
 「MyBatis 到底执行了什么 SQL」这个问题，答案取决于你处在哪个阶段：代码还没跑、应用跑着、还是手里只有一段日志。下面按场景给出做法。
 

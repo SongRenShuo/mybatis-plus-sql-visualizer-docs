@@ -3,7 +3,13 @@ title: "Standalone SQL Preview Workbench"
 description: "Shape SQL without opening a project file: paste SQL or a mapper XML fragment into the side-panel SQL Preview tab, get parameters and dynamic conditions recognised, then format, fill values, copy runnable SQL or run it directly."
 ---
 
+<script setup>
+import GeoFacts from '../../.vitepress/theme/components/GeoFacts.vue'
+</script>
+
 # Standalone SQL Preview Workbench
+
+<GeoFacts />
 
 There is no Wrapper call to click and you would rather not create a mapper file just to see the result — you copied a statement from somewhere else and want to know what it actually assembles into and how the parameters land in it. The standalone workbench exists for exactly that: paste, parse, inspect, and run it if you need to.
 

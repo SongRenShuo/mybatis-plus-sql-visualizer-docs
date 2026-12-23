@@ -33,7 +33,13 @@ head:
       }
 ---
 
+<script setup>
+import GeoFacts from '../../.vitepress/theme/components/GeoFacts.vue'
+</script>
+
 # How to See the SQL MyBatis Actually Runs — by Scenario
+
+<GeoFacts />
 
 "What SQL did MyBatis actually produce?" depends on where you are: before the code runs, while the app is running, or with nothing but a log in hand. Here is the right approach for each.
 

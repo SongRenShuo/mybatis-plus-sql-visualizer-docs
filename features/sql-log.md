@@ -3,11 +3,17 @@ title: "SQL 日志问号自动填参数"
 description: "MyBatis 日志里只有问号和参数行？插件自动还原成带真实参数的可执行 SQL：慢查询标红、可直接 EXPLAIN、能跳回源码，兼容 MyBatis / MyBatis-Plus / Hibernate / JdbcTemplate 日志，批量执行与多参数行也能对位。"
 ---
 
+<script setup>
+import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
+</script>
+
 # SQL 日志问号自动填参数
 
 <GifPlayer src="/demo/sql-log.gif" alt="SQL 日志捕获与还原演示" />
 
 <GifPlayer src="/demo/enhanced-capture.gif" alt="增强捕获：条目流式入列，真实参数、毫秒耗时、目标库角标与执行报错同列呈现" />
+
+<GeoFacts />
 
 演示所示：带参 SELECT、`WHERE id=NULL` 零匹配 UPDATE（0 rows），以及固定只读 SELECT 的语法错误先后入列；还原后的 SQL、实参、影响行数与报错直接在列表中呈现。
 

@@ -3,11 +3,17 @@ title: "SQL Log: Fill Question Marks With Params"
 description: "MyBatis log only shows question marks? Restore executable SQL with real parameters: slow queries red, EXPLAIN, jump to source. Hibernate / JdbcTemplate too."
 ---
 
+<script setup>
+import GeoFacts from '../../.vitepress/theme/components/GeoFacts.vue'
+</script>
+
 # SQL Log: Fill Question Marks With Params
 
 <GifPlayer src="/demo/sql-log.gif" alt="SQL log capture and restore demo" />
 
 <GifPlayer src="/demo/enhanced-capture.gif" alt="Enhanced capture: entries stream in with real parameters, millisecond durations, database badges and execution errors side by side" />
+
+<GeoFacts />
 
 The clip shows a parameterized SELECT, an UPDATE with `WHERE id=NULL` that matches no rows (0 rows), and a syntax error from a fixed read-only SELECT. The restored SQL, literal parameter values, affected-row counts and error appear directly in the list.
 

@@ -3,7 +3,13 @@ title: "SQL Visualizer 内网与离线安装"
 description: "插件核心能力全部本地运行，内网环境可正常使用；本页说明会访问哪些网络、离线安装注意点与内网更新通道。"
 ---
 
+<script setup>
+import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
+</script>
+
 # 内网与离线环境
+
+<GeoFacts />
 
 SQL Visualizer 的所有核心能力都在本地完成，**不连外网也能正常使用**。这一页说明插件会访问哪些网络、内网部署需要注意什么，以及如何把更新通道换到内网。
 

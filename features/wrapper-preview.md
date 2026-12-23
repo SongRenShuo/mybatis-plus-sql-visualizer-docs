@@ -5,20 +5,13 @@ description: "查看 MyBatis-Plus Wrapper / LambdaQueryWrapper 生成的 SQL—�
 
 <script setup>
 import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
-
-const facts = [
-  { id: 'fact-static', text: '静态解析 Wrapper 链，无需启动项目/连库' },
-  { id: 'fact-trigger', text: 'gutter 图标 / Convert to SQL / Alt+Shift+Q' },
-  { id: 'fact-scope', text: 'Lambda 与字符串版 Wrapper' },
-  { id: 'fact-dialects', text: '15 种方言分页' }
-]
 </script>
 
 # Wrapper → SQL 预览
 
 <GifPlayer src="/demo/wrapper-preview.gif" alt="Wrapper → SQL 预览演示" />
 
-<GeoFacts :facts="facts" />
+<GeoFacts />
 
 查看 MyBatis-Plus Wrapper / LambdaQueryWrapper 生成的 SQL——把 Java 源码中的调用**静态解析为可预览 SQL**，无需启动项目、无需连接数据库。
 

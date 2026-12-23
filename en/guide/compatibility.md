@@ -3,7 +3,13 @@ title: "Compatibility & Requirements (IDEA 2024.3+)"
 description: "The plugin requires IntelliJ IDEA 2024.3 or later; Community, Ultimate and Android Studio are all supported, with no extra JDK to install."
 ---
 
+<script setup>
+import GeoFacts from '../../.vitepress/theme/components/GeoFacts.vue'
+</script>
+
 # Compatibility & Requirements
+
+<GeoFacts />
 
 ## IDE versions
 

@@ -73,3 +73,15 @@
 - **构建读数**（`npm run build` 退出码 0）：sitemap 68 URL / 204 `xhtml:link` / 92 image / 0 异常（838 行 / 51,533 B）；llms.txt 67 条 / 8 分组不变；`check-geo-facts` 71 HTML / 1,341 id / 同页重复 0 / 4 试点页命中 4 / `fact-*` 18/18 / PASS；Pagefind 68 pages / 10,218 words。
 - **视觉读数**（puppeteer-core + Chrome，1440×900 / 390×844）：`/guide/faq` 首个 H2 `margin-top` 两档均 **32px**（未退回 100px）；1440 下 `#facts` 单行 5 条、高 19px、无背景无边框、12px 字 + 5px `#2e6ae0` 蓝点；390 下换 3 行、无横向滚动；`/features/wrapper-preview` 首屏 GIF y 坐标 1440=152px、390=128px，与改前**完全一致（delta 0）**；英文两页同样无溢出。
 - **未执行**：commit / push / 部署，等用户明确指示。
+
+## 八、受控扩面实施记录（2026-12-23，用户拍板）
+
+按「单一数据源 + 受控扩面到 24 个核心可引用页」定稿实施，**不铺满 68 页**，首页 `/`、`/en/`、`/about/*`、`/links/*`、feedback/bounty 等应用页均不覆盖。
+
+- **单一数据源**：新增 `.vitepress/data/geo-facts.mjs`，顶部集中定义 `IDE` / `FREE` / `DIALECTS` / `MCP` / `MARKETPLACE` 等共享常量（含英文对应值），导出 `GEO_FACTS`（24 路由 → 每页 3~5 条 `{ id, text }`，共 **100 条 fact-***，每页 id 唯一）；12 组 × 中英 = 24 页，全部断言可在对应页正文找到依据。试点 4 页文案与锚点 id 原样保留。
+- **组件改造**：`.vitepress/theme/components/GeoFacts.vue` 改用 `useRoute()`（SSR 安全）按 `route.data.relativePath` 优先、兼容 `route.path` 尾斜杠查 `GEO_FACTS`，无映射时 `v-if` 渲染空（不产生 `#facts` 节点）；`facts` prop 兼容忽略；视觉与锚点结构及 `<style scoped>` 不变。
+- **24 个 md**：试点 4 页移除本地 `facts` 数组、改 `<GeoFacts />`；其余 20 页仅加 `<script setup>` 导入组件 + `<GeoFacts />` 一行。A 类（6 组 guide × 中英）紧跟 H1；B 类（6 组 features × 中英）有首屏 GIF 的紧跟首屏 GIF 块后、介绍段落前（sql-log 两段连排 GIF 均零下推），无首屏 GIF 的紧跟 H1。既有段落、GIF、表格、frontmatter、JSON-LD 零改动。
+- **门禁改造**：`scripts/check-geo-facts.mjs` 从单一数据源导入 `GEO_FACTS` 作为期望集，逐页断言 `#facts` 与 `fact-*` 数量/id/文本一致、同页 id 无重复、非映射页无 `#facts` / `fact-*` 锚点。
+- **构建读数**（`npm run build` 退出码 **0**）：sitemap 68 URL（zh 34 / en 34）/ 204 `xhtml:link`（x-default 68）/ 92 image / 0 异常（838 行 / 51,533 B）；llms.txt 67 条 / 8 分组不变，llms-full.txt 67 文件；Pagefind 68 pages / 10,222 words；`check-geo-facts` **71 HTML / 1,443 id / 同页重复 0 / 映射页 24 个全命中 / `fact-*` 100/100 / PASS**。
+- **视觉读数**（puppeteer-core + Chrome，`vitepress preview --port 4173`，1440×900 与 390×844 两档，24 个映射页 + 5 个非映射页全扫）：错误 **0**；`#facts` 背景 `rgba(0,0,0,0)`、边框 `0px`、字号 12px、蓝点 `rgb(46,106,224)` 5×5px；映射页两档均无横向滚动；非映射页 0 个 `#facts`。`/guide/compatibility` 与 `/guide/faq`（中英）H1 紧接 H2 的首个 H2 `margin-top` 两档均 **32px**；H1 与首个 H2 之间有介绍段落的页面维持改前原值 100px（`.vp-doc h1 + h2` 本就未命中，未引入新留白）。首屏 GIF 页（wrapper-preview / sql-log / xml-preview 中英）GIF y 坐标 1440=152px、移除 `#facts` 前后 **delta 0**；抽查 `/guide/getting-started`、`/features/mcp`、`/en/features/dialect-support` 事实数分别为 4/4/4，无灰底无边框无溢出。
+- **未执行**：commit / push / 部署；preview 进程已 kill，tmp/ 临时文件已清理。

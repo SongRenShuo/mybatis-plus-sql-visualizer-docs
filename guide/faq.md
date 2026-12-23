@@ -176,19 +176,11 @@ head:
 
 <script setup>
 import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
-
-const facts = [
-  { id: 'fact-ide', text: 'IntelliJ IDEA 2024.3+' },
-  { id: 'fact-pricing', text: '免费开源 · 无遥测' },
-  { id: 'fact-dialects', text: '15 种方言' },
-  { id: 'fact-mcp', text: '11 个只读 MCP 工具' },
-  { id: 'fact-marketplace', text: 'Marketplace ID 33633' }
-]
 </script>
 
 # 常见问题 FAQ
 
-<GeoFacts :facts="facts" />
+<GeoFacts />
 
 ## 插件支持哪些 IDE 版本？
 
