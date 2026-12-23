@@ -33,7 +33,7 @@ update-rule: 新增/归档文档时同步更新本索引，与 docs/ 目录保�
 
 | 文档 | 用途 |
 |------|------|
-| [20261223-0850-T-SitemapOptimization-sitemap格式与可检索性优化-开发计划.md](./开发计划/20261223-0850-T-SitemapOptimization-sitemap格式与可检索性优化-开发计划.md) | **已按路线 A 本地实施（2026-12-23，未 commit/push/部署）**：68 URL 集合不变、204 `xhtml:link`（含 68 `x-default`）、182 `<image:image>`（40 页含图）、lastmod 日期化、1371 行多行、仅 3 命名空间，`format-sitemap.mjs` 幂等 + `check-sitemap.mjs` 门禁全绿 |
+| [20261223-0850-T-SitemapOptimization-sitemap格式与可检索性优化-开发计划.md](./开发计划/20261223-0850-T-SitemapOptimization-sitemap格式与可检索性优化-开发计划.md) | **已实施并部署、生产复验通过、双端推送（2026-12-23；`2f83c2f` / `f0be288`）**：68 URL 集合不变、204 `xhtml:link`（含 68 `x-default`）、182 `<image:image>`（40 页含图）、lastmod 日期化、1371 行多行、仅 3 命名空间；线上 68 页面 + 88 去重图片全 200，`format-sitemap.mjs` 幂等 + `check-sitemap.mjs` 门禁全绿 |
 | [20261216-1945-Bug悬赏沟通回复与提交人补充评论-开发计划.md](./开发计划/20261216-1945-Bug悬赏沟通回复与提交人补充评论-开发计划.md) | **已实施并部署（2026-12-16，文档站 Pages `2e3454fc`）**：文档站公开端 `BountyLookup.vue` 在查询结果卡内展示沟通记录 + 补充评论表单（契约以管理后台仓同名计划 §三为准；公开端不做图片/楼中楼） |
 | [20261216-1046-需求池看板列表时间倒序-开发计划.md](./开发计划/20261216-1046-需求池看板列表时间倒序-开发计划.md) | **待实施**：需求池看板列内二次排序由「票数降序」改「时间倒序」（置顶仍优先）+ 列表默认 `newest`；根因＝前端 `boardColumns.sort()` 无视 `createdAt`/`sortBy`，后端 `newest` 本就倒序。动态栏已倒序不动 |
 | [20261214-1419-需求池附件图片灯箱-开发计划.md](./开发计划/20261214-1419-需求池附件图片灯箱-开发计划.md) | **已实施并部署（Pages `e06321af`）**：需求池详情抽屉的附件图片改站内灯箱（含触屏左右滑动；抽屉宽度 640→880px）（`UiLightbox.vue`，Teleport 到 body、Esc/箭头/遮罩关闭、计数、滚动锁），非图片附件仍直开；`html.ilb-open` 让页面级 Esc 让位灯箱。线上 FR-0053 复验：natural 443×131、1/2→2/2、Esc 只关灯箱 |

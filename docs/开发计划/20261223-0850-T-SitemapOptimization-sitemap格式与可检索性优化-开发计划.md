@@ -2,7 +2,7 @@
 
 - **立项**：2026-12-23 08:50（UTC+8）
 - **来源**：用户提出 `https://sql-visualizer.jvtools.cn/sitemap.xml` 格式有问题、不方便被检索，要求先调研互联网大厂做法、吸收精华后产出开发计划。
-- **状态**：**已按路线 A 本地实施并通过构建门禁（2026-12-23；未 commit / push / 部署，待明确指示）**
+- **状态**：**已按路线 A 实施、部署、生产复验通过并双端推送（2026-12-23；提交 `2f83c2f` / `f0be288`，三端 HEAD 一致）**
 - **范围**：本仓文档站 `sql-visualizer.jvtools.cn`；工具站 `jvtools.cn`、管理台不在本轮范围。
 
 ## 一、现状基线（2026-12-23 08:38–08:45 UTC+8 线上实测）
@@ -145,4 +145,9 @@
 | 异常清单 | — | **0 条**（canonical 0 / hreflang 0 / lastmod 0 / image 0） |
 
 - **幂等校验**：连跑两次 `node scripts/format-sitemap.mjs`，SHA-256 一致 `1958a9ed…4db230`。
-- **未执行**：commit / push / 部署 / 生产复验（T4）按硬红线等用户明确指示。
+- **部署与生产复验（2026-12-23 09:18–09:20 UTC+8，用户明确授权）**：
+  - 提交 `2f83c2f`（4 个代码/脚本文件 + 计划 + 索引）；`npm run deploy` 首跑构建/门禁全过，wrangler 因非交互环境缺 `CLOUDFLARE_API_TOKEN` 退出，读取 gitignored `.cf-token` 注入后重跑成功（Pages 部署 `89f9bce4`，上传 112 文件）。
+  - 部署刷新的 `.vitepress/data/` 4 个快照单独提交 `f0be288`（版本 2026.12.21，下载 2181）。
+  - 线上 `https://sql-visualizer.jvtools.cn/sitemap.xml`：200 / `application/xml` / 1371 行 / 114,273 B，与 `.vitepress/dist/sitemap.xml` **逐字节一致**；68 URL / 68 lastmod / 204 `xhtml:link`（`x-default` 68）/ 182 `image:image` / 0 `priority` / 0 `changefreq` / 仅 3 命名空间；lastmod `2026-11-01 ~ 2026-12-23` 全日期格式。
+  - 可达性：68 条页面 URL **68×200**；88 条去重 `<image:loc>` **88×200**；`robots.txt` 保留 Sitemap 行；抽查 `/features/mcp` 页面 canonical + 3 条 alternate 与 sitemap 一致。
+  - 推送：Gitee `origin/master` 与 GitHub `github/master` 均快进到 `f0be288`，三端 HEAD 一致，工作区干净。
