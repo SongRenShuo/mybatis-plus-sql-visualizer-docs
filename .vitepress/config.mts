@@ -57,6 +57,174 @@ const pluginVersion: string = (() => {
 const siteDescription =
   'MyBatis SQL Visualizer 是 IntelliJ IDEA 的 SQL 调试插件：不启动项目即可预览 MyBatis-Plus Wrapper、mapper XML、注解与 HQL 的 SQL；运行期捕获真实参数与耗时，慢查询标红并跳回源码；另提供 11 个只读 MCP 工具供 AI 编码助手调用。'
 
+// ---------- sitemap 构建期语义与图片内容补充（T-SitemapOptimization 路线 A） ----------
+// VitePress 1.6.4 的 sitemap.transformItems 是生成 sitemap.xml 前的唯一扩展点：
+// 补齐与 transformHead 同源的 x-default、把 lastmod 归一为 W3C 日期、补充站内图片，
+// 并按「中文全站 → 英文全站，栏目 → 路径」稳定排序。URL 集合完全沿用 VitePress 的页面集合。
+type SitemapItemLike = {
+  url: string
+  lastmod?: string | number | Date
+  links?: { lang: string; url: string }[]
+  img?: { url: string; title?: string; caption?: string }[]
+}
+
+const SITEMAP_BASE = 'https://sql-visualizer.jvtools.cn'
+const SITE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const PUBLIC_DIR = resolve(SITE_ROOT, 'public')
+
+const HTML_ENTITIES: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0'
+}
+
+function decodeHtmlEntities(input: string): string {
+  return input.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (full, name: string) => {
+    if (name[0] === '#') {
+      const code = name[1] === 'x' || name[1] === 'X'
+        ? parseInt(name.slice(2), 16)
+        : parseInt(name.slice(1), 10)
+      if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) return full
+      try { return String.fromCodePoint(code) } catch { return full }
+    }
+    return HTML_ENTITIES[name.toLowerCase()] ?? full
+  })
+}
+
+function normalizeSitemapDate(value?: string | number | Date): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return undefined
+  return date.toISOString().slice(0, 10)
+}
+
+// 动态页 /about/changelog 与 /en/about/changelog 的内容来自 /api/changelog 的 Marketplace
+// 数据，md 文件长期不动，不能拿 git 提交时间当 lastmod。依据：scripts/generate-changelog.mjs
+// 每次成功拉取都会同步重写 .vitepress/data/changelog.json、latest-updates.json 与 facts.json；
+// facts.json 的 syncedAt 由 changelog-core.mjs 的 factsFromEntries 以当天 UTC 日期写入，
+// 且 writeIfChanged 在内容无变化时不重写文件（保持 mtime 稳定）。因此 syncedAt 既是数据
+// 快照日期、又不会晚于构建日、且随数据更新而前移；降级时保留既有快照，仍反映磁盘真实版本。
+// changelog.json 的 mtime 仅作 facts.json 缺失/损坏时的兜底。
+function changelogSnapshotDate(): string | undefined {
+  try {
+    const facts = JSON.parse(readFileSync(resolve(SITE_ROOT, '.vitepress/data/facts.json'), 'utf8'))
+    const fromFacts = normalizeSitemapDate(facts?.syncedAt)
+    if (fromFacts) return fromFacts
+  } catch { /* 落到 mtime 兜底 */ }
+  try {
+    return normalizeSitemapDate(statSync(resolve(SITE_ROOT, '.vitepress/data/changelog.json')).mtime)
+  } catch {
+    return undefined
+  }
+}
+
+const ATTR_RE = /([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g
+
+function readAttrs(attrText: string): Record<string, string> {
+  const attrs: Record<string, string> = {}
+  for (const m of attrText.matchAll(ATTR_RE)) {
+    attrs[m[1].toLowerCase()] = decodeHtmlEntities(m[2] ?? m[3] ?? m[4] ?? '')
+  }
+  return attrs
+}
+
+function urlToMdPath(url: string): string {
+  let pathname: string
+  try {
+    pathname = new URL(url, SITEMAP_BASE).pathname
+  } catch {
+    return ''
+  }
+  pathname = pathname.replace(/^\/+/, '')
+  if (!pathname || pathname.endsWith('/')) pathname += 'index'
+  return pathname + '.md'
+}
+
+// 按页面源码抽取 <GifPlayer src alt>、<img src alt>、![alt](src) 的站内图片；
+// 仅收 / 开头、去 query/hash 后 public/ 实际存在的资源，按 URL 去重、每页上限 20 条。
+// alt 先解 HTML 实体（源码里存在 &quot; 等），再交给 SitemapStream 统一转义。
+function extractPageImages(url: string): { url: string; title?: string; caption?: string }[] {
+  const mdPath = urlToMdPath(url)
+  const fullPath = resolve(SITE_ROOT, mdPath)
+  if (!mdPath || !fullPath.startsWith(SITE_ROOT + sep) || !existsSync(fullPath)) return []
+  const source = readFileSync(fullPath, 'utf8')
+  const seen = new Set<string>()
+  const images: { url: string; title?: string; caption?: string }[] = []
+
+  const add = (rawSrc: string, rawAlt: string) => {
+    if (images.length >= 20) return
+    let path = decodeHtmlEntities(rawSrc.trim()).split(/[?#]/)[0]
+    if (!path.startsWith('/') || path.startsWith('//')) return
+    try { path = decodeURIComponent(path) } catch { /* 保留原样 */ }
+    const abs = resolve(PUBLIC_DIR, '.' + path)
+    if (!abs.startsWith(PUBLIC_DIR + sep) || !existsSync(abs) || !statSync(abs).isFile()) return
+    const absoluteUrl = SITEMAP_BASE + path.split('/').map(encodeURIComponent).join('/')
+    if (seen.has(absoluteUrl)) return
+    seen.add(absoluteUrl)
+    const alt = decodeHtmlEntities(rawAlt).replace(/\s+/g, ' ').trim().slice(0, 160).trim()
+    const image: { url: string; title?: string; caption?: string } = { url: absoluteUrl }
+    if (alt) {
+      image.title = alt
+      image.caption = alt
+    }
+    images.push(image)
+  }
+
+  for (const m of source.matchAll(/<(GifPlayer|img)\b([^>]*)>/gi)) {
+    const attrs = readAttrs(m[2])
+    if (attrs.src) add(attrs.src, attrs.alt || '')
+  }
+  for (const m of source.matchAll(/!\[([^\]]*)\]\(\s*([^\s)]+)(?:\s+"[^"]*")?\s*\)/g)) {
+    add(m[2], m[1])
+  }
+  return images
+}
+
+const SITEMAP_SECTIONS = ['/', '/about/', '/features/', '/guide/', '/links/']
+
+// VitePress 传入的 item.url / links[].url 是相对路径且可能不带前导 /（如 `en/about/`），
+// 统一补 / 后再与 hostname 拼接，避免拼出 `...cnen/about/`。
+function toSitemapAbsUrl(raw: string): string {
+  if (/^https?:\/\//i.test(raw)) return raw
+  return SITEMAP_BASE + (raw.startsWith('/') ? raw : '/' + raw)
+}
+
+function sitemapSortKey(url: string): [number, number, string] {
+  const isEn = url.startsWith('/en/') || url === '/en'
+  const path = isEn ? url.slice('/en'.length) || '/' : url
+  const section = path === '/' ? '/' : '/' + path.split('/')[1] + '/'
+  const secIdx = SITEMAP_SECTIONS.indexOf(section)
+  return [isEn ? 1 : 0, secIdx < 0 ? 99 : secIdx, path]
+}
+
+function optimizeSitemapItems(items: SitemapItemLike[]): SitemapItemLike[] {
+  const changelogLastmod = changelogSnapshotDate()
+  return items.map((item) => {
+    const url = '/' + item.url.replace(/^\/+/, '')
+    const isEn = url.startsWith('/en/') || url === '/en'
+    const zhPath = isEn ? url.replace(/^\/en/, '') || '/' : url
+    const enPath = isEn ? url : url === '/' ? '/en/' : `/en${url}`
+    const linkMap = new Map<string, string>()
+    for (const link of item.links ?? []) {
+      linkMap.set(link.lang, toSitemapAbsUrl(link.url))
+    }
+    linkMap.set('zh-CN', SITEMAP_BASE + zhPath)
+    linkMap.set('en-US', SITEMAP_BASE + enPath)
+    linkMap.set('x-default', SITEMAP_BASE + zhPath)
+    const links = ['zh-CN', 'en-US', 'x-default'].map((lang) => ({ lang, url: linkMap.get(lang)! }))
+
+    let lastmod = normalizeSitemapDate(item.lastmod)
+    if (changelogLastmod && (url === '/about/changelog' || url === '/en/about/changelog')) {
+      lastmod = changelogLastmod
+    }
+
+    const img = extractPageImages(url)
+    return { url, lastmod, links, ...(img.length ? { img } : {}) }
+  }).sort((a, b) => {
+    const ka = sitemapSortKey(a.url)
+    const kb = sitemapSortKey(b.url)
+    return ka[0] - kb[0] || ka[1] - kb[1] || (ka[2] < kb[2] ? -1 : ka[2] > kb[2] ? 1 : 0)
+  })
+}
+
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
   // 忽略死链接（开发计划中的 localhost 链接）
@@ -470,8 +638,11 @@ export default defineConfig({
     externalLinkIcon: true
   },
 
-  // sitemap
+  // sitemap：T-SitemapOptimization 路线 A（x-default / W3C 日期 / 图片内容 / 稳定排序）
   sitemap: {
-    hostname: 'https://sql-visualizer.jvtools.cn'
+    hostname: 'https://sql-visualizer.jvtools.cn',
+    // SitemapStream 默认会把 'YYYY-MM-DD' 重新展开为 ISO 毫秒串；date-only 让归一后的日期原样输出
+    lastmodDateOnly: true,
+    transformItems: optimizeSitemapItems
   }
 })

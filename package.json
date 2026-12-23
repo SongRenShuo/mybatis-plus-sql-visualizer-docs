@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vitepress dev",
-    "build": "node scripts/sync-plugin-version.mjs && node scripts/generate-changelog.mjs && vitepress build --ignoreDeadLinks && node scripts/prepare-pagefind.mjs && pagefind --site .vitepress/dist --exclude-selectors \"[data-nosnippet], .VPNav, .VPSidebar, .VPFooter, .VPBackToTop, .pf-trigger, .VPLocalNav, .VPSkipLink\"",
+    "build": "node scripts/sync-plugin-version.mjs && node scripts/generate-changelog.mjs && vitepress build --ignoreDeadLinks && node scripts/prepare-pagefind.mjs && pagefind --site .vitepress/dist --exclude-selectors \"[data-nosnippet], .VPNav, .VPSidebar, .VPFooter, .VPBackToTop, .pf-trigger, .VPLocalNav, .VPSkipLink\" && node scripts/format-sitemap.mjs && node scripts/check-sitemap.mjs",
     "preview": "vitepress preview",
-    "deploy": "node scripts/sync-plugin-version.mjs && node scripts/generate-changelog.mjs && vitepress build --ignoreDeadLinks && node scripts/prepare-pagefind.mjs && pagefind --site .vitepress/dist --exclude-selectors \"[data-nosnippet], .VPNav, .VPSidebar, .VPFooter, .VPBackToTop, .pf-trigger, .VPLocalNav, .VPSkipLink\" && wrangler pages deploy .vitepress/dist --project-name sql-visualizer-docs --branch master --commit-dirty=true"
+    "deploy": "node scripts/sync-plugin-version.mjs && node scripts/generate-changelog.mjs && vitepress build --ignoreDeadLinks && node scripts/prepare-pagefind.mjs && pagefind --site .vitepress/dist --exclude-selectors \"[data-nosnippet], .VPNav, .VPSidebar, .VPFooter, .VPBackToTop, .pf-trigger, .VPLocalNav, .VPSkipLink\" && node scripts/format-sitemap.mjs && node scripts/check-sitemap.mjs && wrangler pages deploy .vitepress/dist --project-name sql-visualizer-docs --branch master --commit-dirty=true"
   },
   "devDependencies": {
     "image-size": "^2.1.0",
