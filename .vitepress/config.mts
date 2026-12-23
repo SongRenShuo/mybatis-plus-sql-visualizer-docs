@@ -1,6 +1,7 @@
-import { defineConfig } from 'vitepress'
+import { defineConfig, type HeadConfig } from 'vitepress'
 import llmstxt from 'vitepress-plugin-llms'
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, extname, resolve, sep } from 'node:path'
 import { imageSize } from 'image-size'
@@ -71,6 +72,44 @@ type SitemapItemLike = {
 const SITEMAP_BASE = 'https://sql-visualizer.jvtools.cn'
 const SITE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const PUBLIC_DIR = resolve(SITE_ROOT, 'public')
+
+// 站点实体与外部身份（JSON-LD WebSite / SoftwareApplication / BreadcrumbList / TechArticle 共用）
+const ORG_NAME = 'SQL Visualizer'
+const AUTHOR_NAME = 'SongRenShuo'
+const MARKETPLACE_URL = 'https://plugins.jetbrains.com/plugin/33633-mybatis-sql-visualizer'
+const GITHUB_URL = 'https://github.com/SongRenShuo/mybatis-plus-sql-visualizer'
+const GITEE_URL = 'https://gitee.com/SongRenShuo/mybatis-plus-sql-visualizer'
+
+// JSON-LD 内联进 <script> 时把 < / > 转成 Unicode 转义，防止标题或描述里的 </script> 提前闭合标签；
+// JSON.parse 会还原成原字符，校验与搜索引擎解析都不受影响。
+function safeJsonLd(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
+}
+
+// 栏目名中英对应（与导航 / 侧栏一致），用于 BreadcrumbList 的中间层级
+const SECTION_LABELS = {
+  zh: { features: '功能详解', guide: '使用指南', about: '关于', links: '账号矩阵' },
+  en: { features: 'Features', guide: 'Guides', about: 'About', links: 'Social links' }
+} as const
+
+// 页面修改日期：优先取 VitePress 由 git log 填充的 pageData.lastUpdated，
+// 与 sitemap 的 <lastmod> 同源；缺失时回退到该页 git 提交日期或文件 mtime。
+function pageDateModified(relativePath?: string, lastUpdated?: number): string | undefined {
+  const fromLastUpdated = normalizeSitemapDate(lastUpdated)
+  if (fromLastUpdated) return fromLastUpdated
+  if (!relativePath) return undefined
+  const file = resolve(SITE_ROOT, relativePath)
+  if (!existsSync(file)) return undefined
+  try {
+    const out = execFileSync('git', ['log', '-1', '--pretty=%ai', relativePath], {
+      cwd: SITE_ROOT,
+      encoding: 'utf8'
+    })
+    return normalizeSitemapDate(out.trim())
+  } catch {
+    return normalizeSitemapDate(statSync(file).mtime)
+  }
+}
 
 const HTML_ENTITIES: Record<string, string> = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0'
@@ -229,8 +268,9 @@ function optimizeSitemapItems(items: SitemapItemLike[]): SitemapItemLike[] {
 
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
-  // 忽略死链接（开发计划中的 localhost 链接）
-  ignoreDeadLinks: true,
+  // 死链门禁：只放行开发计划中确实无法解析的 localhost 示例，其余站内 / 外链死链一律构建期报错。
+  // 严格模式（ignoreDeadLinks: false）全量构建探测过，当前公开页无死链。
+  ignoreDeadLinks: [/^https?:\/\/localhost(:\d+)?(\/|$)/i],
   // 无后缀（clean）URL：VitePress 生成的站内链接（导航 / 侧栏 / 正文 / sitemap）一律不带 .html，
   // 与生产环境一致——CF Pages 默认把 `x.html` 308 跳到无后缀，站点若发 .html 链接等于每次多一跳
   //（实测 `/features/wrapper-preview.html` → 308 → 无后缀 200）。产物仍是 .html 文件，只是链接不带后缀。
@@ -340,15 +380,20 @@ export default defineConfig({
     ['meta', { name: 'twitter:image', content: 'https://sql-visualizer.jvtools.cn/og-image.png' }],
     // RSS 自动发现（feed.xml 由 CF Pages Functions 输出）
     ['link', { rel: 'alternate', type: 'application/rss+xml', title: 'SQL Visualizer Updates', href: 'https://sql-visualizer.jvtools.cn/feed.xml' }],
-    ['script', { type: 'application/ld+json' }, JSON.stringify({
+    ['script', { type: 'application/ld+json' }, safeJsonLd({
       '@context': 'https://schema.org',
       '@type': 'WebSite',
-      'name': 'SQL Visualizer',
+      'name': ORG_NAME,
       'description': 'IntelliJ IDEA 的 SQL 调试插件：静态预览 MyBatis-Plus Wrapper、XML/注解、JPA/HQL 的最终 SQL，运行期捕获真实参数与耗时，支持 EXPLAIN 执行计划与 SQL 反向转 Java 代码。',
-      'url': 'https://sql-visualizer.jvtools.cn',
-      'inLanguage': ['zh-CN', 'en']
+      'url': SITEMAP_BASE,
+      'inLanguage': ['zh-CN', 'en'],
+      'publisher': {
+        '@type': 'Organization',
+        'name': ORG_NAME,
+        'url': SITEMAP_BASE
+      }
     })],
-    ['script', { type: 'application/ld+json' }, JSON.stringify({
+    ['script', { type: 'application/ld+json' }, safeJsonLd({
       '@context': 'https://schema.org',
       '@type': 'SoftwareApplication',
       'name': 'MyBatis SQL Visualizer',
@@ -358,8 +403,14 @@ export default defineConfig({
       'applicationCategory': 'DeveloperApplication',
       'operatingSystem': 'Windows, macOS, Linux',
       'description': 'IntelliJ IDEA 插件：MyBatis-Plus / MPJ / JPA / Hibernate 的 SQL 调试利器',
-      'url': 'https://sql-visualizer.jvtools.cn',
+      'url': SITEMAP_BASE,
       'softwareVersion': pluginVersion,
+      'downloadUrl': MARKETPLACE_URL,
+      'sameAs': [MARKETPLACE_URL, GITHUB_URL, GITEE_URL],
+      'author': {
+        '@type': 'Person',
+        'name': AUTHOR_NAME
+      },
       'featureList': [
         'Wrapper chain to SQL live preview',
         'XML / annotation / HQL dynamic SQL preview',
@@ -382,9 +433,13 @@ export default defineConfig({
     })]
   ],
 
-  // 按页面注入 hreflang / canonical（VitePress 不自动生成）
-  transformHead({ pageData }) {
-    const base = 'https://sql-visualizer.jvtools.cn'
+  // 按页面覆盖逐页 OG / Twitter Card、注入 hreflang / canonical 与内页结构化数据。
+  // VitePress 1.6.4 的 mergeHead 对 meta 按「首个属性键值」去重后追加 curr，
+  // 因此返回同 property/name 的 meta 会替换 head 里的站点级常量，而不是追加重复条目。
+  // title / description 直接取自 TransformContext：与 VitePress 渲染 <title> /
+  // <meta name="description"> 的口径完全一致（description 优先 frontmatter，回退站点描述）。
+  transformHead({ pageData, title, description }) {
+    const base = SITEMAP_BASE
     if (!pageData.relativePath) return
     const clean = pageData.relativePath
       .replace(/(^|\/)index\.md$/, '$1')
@@ -393,12 +448,65 @@ export default defineConfig({
     const isEn = path.startsWith('/en/')
     const zhPath = isEn ? path.replace(/^\/en/, '') || '/' : path
     const enPath = isEn ? path : path === '/' ? '/en/' : `/en${path}`
-    return [
-      ['link', { rel: 'canonical', href: base + (isEn ? enPath : zhPath) }],
+    const canonical = base + (isEn ? enPath : zhPath)
+    const lang = isEn ? 'en-US' : 'zh-CN'
+
+    const head: HeadConfig[] = [
+      ['meta', { property: 'og:title', content: title }],
+      ['meta', { property: 'og:description', content: description }],
+      ['meta', { property: 'og:url', content: canonical }],
+      ['meta', { name: 'twitter:title', content: title }],
+      ['meta', { name: 'twitter:description', content: description }],
+      ['link', { rel: 'canonical', href: canonical }],
       ['link', { rel: 'alternate', hreflang: 'zh-CN', href: base + zhPath }],
       ['link', { rel: 'alternate', hreflang: 'en-US', href: base + enPath }],
       ['link', { rel: 'alternate', hreflang: 'x-default', href: base + zhPath }]
     ]
+
+    // 首页（中英两版）不加面包屑与 TechArticle
+    const isHome = zhPath === '/' && (path === '/' || path === '/en' || path === '/en/')
+    if (!isHome) {
+      const labels = SECTION_LABELS[isEn ? 'en' : 'zh'] as Record<string, string>
+      const sectionKey = zhPath.split('/')[1] || ''
+      const sectionName = labels[sectionKey]
+      const homeUrl = base + (isEn ? '/en/' : '/')
+      const items: Record<string, unknown>[] = [
+        { '@type': 'ListItem', position: 1, name: isEn ? 'Home' : '首页', item: homeUrl }
+      ]
+      if (sectionName) {
+        items.push({
+          '@type': 'ListItem',
+          position: items.length + 1,
+          name: sectionName,
+          item: homeUrl + sectionKey + '/'
+        })
+      }
+      items.push({ '@type': 'ListItem', position: items.length + 1, name: title, item: canonical })
+
+      head.push(
+        ['script', { type: 'application/ld+json' }, safeJsonLd({
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: items
+        })],
+        ['script', { type: 'application/ld+json' }, safeJsonLd({
+          '@context': 'https://schema.org',
+          '@type': 'TechArticle',
+          headline: title,
+          description,
+          inLanguage: lang,
+          dateModified: pageDateModified(pageData.relativePath, pageData.lastUpdated),
+          mainEntityOfPage: canonical,
+          author: { '@type': 'Person', name: AUTHOR_NAME },
+          publisher: {
+            '@type': 'Organization',
+            name: ORG_NAME,
+            url: base
+          }
+        })]
+      )
+    }
+    return head
   },
 
   // 开发服务器代理：/api/changelog → JetBrains Marketplace
