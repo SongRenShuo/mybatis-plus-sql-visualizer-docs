@@ -16,7 +16,8 @@ const distDir = resolve(repoRoot, '.vitepress/dist')
 const publicDir = resolve(repoRoot, 'public')
 const sitemapPath = resolve(distDir, 'sitemap.xml')
 const SITE_BASE = 'https://sql-visualizer.jvtools.cn'
-const MAX_IMAGES_PER_PAGE = 20
+const MAX_IMAGES_PER_PAGE = 8
+const MAX_IMAGE_TITLE_LEN = 60
 const TODAY = new Date().toISOString().slice(0, 10)
 
 const EXPECTED_NS = {
@@ -60,7 +61,18 @@ function parseXml(xml) {
   return root.children.find((c) => c.name === 'urlset') ?? root
 }
 
-const textOf = (node) => (node?.children ?? []).filter((c) => c.text !== undefined).map((c) => c.text).join('')
+function decodeXmlEntities(text) {
+  return text
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+}
+
+const textOf = (node) => decodeXmlEntities((node?.children ?? []).filter((c) => c.text !== undefined).map((c) => c.text).join(''))
 const childrenOf = (node, name) => (node?.children ?? []).filter((c) => c.name === name)
 
 // 扫描公开 .md 路由，口径与 .vitepress/config.mts 的 srcExclude 一致
@@ -234,12 +246,25 @@ function main() {
     const seenImg = new Set()
     for (const img of images) {
       const imgLoc = textOf(childrenOf(img, 'image:loc')[0])
+      const imgTitle = textOf(childrenOf(img, 'image:title')[0])
+      const imgCaptions = childrenOf(img, 'image:caption')
       imageCount++
       if (!imgLoc.startsWith(SITE_BASE + '/')) {
         fail(`image:loc 非本域绝对 URL：${imgLoc}`)
         imageErrors++
+      } else if (!new URL(imgLoc).pathname.toLowerCase().endsWith('.gif')) {
+        fail(`image:loc 非主演示 GIF：${imgLoc}`)
+        imageErrors++
       } else if (!publicAssetExists(new URL(imgLoc).pathname)) {
         fail(`image:loc 对应 public/ 资源不存在：${imgLoc}`)
+        imageErrors++
+      }
+      if (imgCaptions.length) {
+        fail(`image:image 不应重复写 image:caption：${loc} → ${imgLoc}`)
+        imageErrors++
+      }
+      if (imgTitle.length > MAX_IMAGE_TITLE_LEN) {
+        fail(`image:title 超过 ${MAX_IMAGE_TITLE_LEN} 字（${imgTitle.length}）：${loc} → ${imgLoc}`)
         imageErrors++
       }
       if (seenImg.has(imgLoc)) {

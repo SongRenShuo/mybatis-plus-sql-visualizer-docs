@@ -138,33 +138,35 @@ function urlToMdPath(url: string): string {
   return pathname + '.md'
 }
 
-// 按页面源码抽取 <GifPlayer src alt>、<img src alt>、![alt](src) 的站内图片；
-// 仅收 / 开头、去 query/hash 后 public/ 实际存在的资源，按 URL 去重、每页上限 20 条。
-// alt 先解 HTML 实体（源码里存在 &quot; 等），再交给 SitemapStream 统一转义。
-function extractPageImages(url: string): { url: string; title?: string; caption?: string }[] {
+// 按页面源码抽取 <GifPlayer src alt>、<img src alt>、![alt](src) 的站内主演示 GIF；
+// 仅收 / 开头、.gif 且去 query/hash 后 public/ 实际存在的资源，按 URL 去重、每页上限 8 条。
+// 每个图片只写一个 ≤60 字的 <image:title>（取 alt 第一分句），避免 caption/title 重复把
+// sitemap 撑成文本墙；alt 先解 HTML 实体，再交给 SitemapStream 统一转义。
+const SITEMAP_MAX_IMAGES_PER_PAGE = 8
+const SITEMAP_MAX_IMAGE_TITLE = 60
+
+function extractPageImages(url: string): { url: string; title?: string }[] {
   const mdPath = urlToMdPath(url)
   const fullPath = resolve(SITE_ROOT, mdPath)
   if (!mdPath || !fullPath.startsWith(SITE_ROOT + sep) || !existsSync(fullPath)) return []
   const source = readFileSync(fullPath, 'utf8')
   const seen = new Set<string>()
-  const images: { url: string; title?: string; caption?: string }[] = []
+  const images: { url: string; title?: string }[] = []
 
   const add = (rawSrc: string, rawAlt: string) => {
-    if (images.length >= 20) return
+    if (images.length >= SITEMAP_MAX_IMAGES_PER_PAGE) return
     let path = decodeHtmlEntities(rawSrc.trim()).split(/[?#]/)[0]
-    if (!path.startsWith('/') || path.startsWith('//')) return
+    if (!path.startsWith('/') || path.startsWith('//') || !path.toLowerCase().endsWith('.gif')) return
     try { path = decodeURIComponent(path) } catch { /* 保留原样 */ }
     const abs = resolve(PUBLIC_DIR, '.' + path)
     if (!abs.startsWith(PUBLIC_DIR + sep) || !existsSync(abs) || !statSync(abs).isFile()) return
     const absoluteUrl = SITEMAP_BASE + path.split('/').map(encodeURIComponent).join('/')
     if (seen.has(absoluteUrl)) return
     seen.add(absoluteUrl)
-    const alt = decodeHtmlEntities(rawAlt).replace(/\s+/g, ' ').trim().slice(0, 160).trim()
-    const image: { url: string; title?: string; caption?: string } = { url: absoluteUrl }
-    if (alt) {
-      image.title = alt
-      image.caption = alt
-    }
+    const firstClause = decodeHtmlEntities(rawAlt).replace(/\s+/g, ' ').trim().split(/[；;。\n]/)[0]
+    const title = firstClause.slice(0, SITEMAP_MAX_IMAGE_TITLE).trim()
+    const image: { url: string; title?: string } = { url: absoluteUrl }
+    if (title) image.title = title
     images.push(image)
   }
 

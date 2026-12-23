@@ -2,7 +2,7 @@
 
 - **立项**：2026-12-23 08:50（UTC+8）
 - **来源**：用户提出 `https://sql-visualizer.jvtools.cn/sitemap.xml` 格式有问题、不方便被检索，要求先调研互联网大厂做法、吸收精华后产出开发计划。
-- **状态**：**已按路线 A 实施、部署、生产复验通过并双端推送（2026-12-23；提交 `2f83c2f` / `f0be288`，三端 HEAD 一致）**
+- **状态**：**已按路线 A 实施、部署、生产复验通过并双端推送；§十 图片内容精简修订已实施（2026-12-23）**
 - **范围**：本仓文档站 `sql-visualizer.jvtools.cn`；工具站 `jvtools.cn`、管理台不在本轮范围。
 
 ## 一、现状基线（2026-12-23 08:38–08:45 UTC+8 线上实测）
@@ -52,7 +52,7 @@
 | P0-1 | sitemap 缺 `x-default` | 136 条 `xhtml:link` 中 0 条 `x-default`；HTML head 每条都带 | 补齐 `x-default` 指向中文版，做到 sitemap 与 HTML 两通道 alternate 集合一致（每 URL 3 条，`zh-CN` / `en-US` / `x-default`） |
 | P0-2 | `<lastmod>` 伪毫秒 + 动态页失真 | 全量 `.000Z`；`/about/changelog` 内容由 `/api/changelog` 运行时拉 Marketplace 数据，但 md 自 2026-11-23 未动，`lastmod` 永远停在 11-23 | 统一 W3C 日期 `YYYY-MM-DD`（或秒级无毫秒）；对 `about/changelog` / `en/about/changelog` 按数据快照时间给出合理 `lastmod`，避免过期信号误导增量抓取 |
 | P0-3 | 无构建期一致性断言 | 当前靠线上 curl 人工发现 | 脚本自动保证 loc ↔ 公开 md 路由 ↔ HTML canonical ↔ hreflang 四者一致 |
-| P0-4 | **sitemap 条目内容单薄**：只有 URL / lastmod / 2 条 hreflang，全站 73 张演示 GIF（`public/demo/*.gif`）+ 大量 `<GifPlayer src alt>` 没有进入图片检索通道 | 根元素虽声明 `xmlns:image` 却 0 条 `<image:image>`；Google 图片 sitemap 规范支持 `<image:loc>` / `<image:title>` / `<image:caption>` | 从各页源码抽取 `<GifPlayer src="..." alt="...">`、`<img src alt>`、`![alt](src)`，按页补充 `<image:image>`（绝对 URL + 由 alt 生成的 title/caption，去重、每页上限 20 条、仅收站内已存在资源），启用 `xmlns:image` 扩展 |
+| P0-4 | **sitemap 条目内容单薄**：只有 URL / lastmod / 2 条 hreflang，全站 73 张演示 GIF（`public/demo/*.gif`）+ 大量 `<GifPlayer src alt>` 没有进入图片检索通道 | 根元素虽声明 `xmlns:image` 却 0 条 `<image:image>`；Google 图片 sitemap 规范支持 `<image:loc>` / `<image:title>` / `<image:caption>` | 从各页源码抽取 `<GifPlayer src="..." alt="...">`、`<img src alt>`、`![alt](src)`，按页补充 `<image:image>`（绝对 URL + 单个精简 `<image:title>`，仅收站内 `.gif` 主演示动图、去重、每页上限 8 条，见 §十修订），启用 `xmlns:image` 扩展 |
 
 ### P1 — 可读性 / 可维护性（「不方便被检索」的人工审查面）
 
@@ -81,7 +81,7 @@
    - 给每条 `links` 追加 `{ lang: 'x-default', url: <对应中文版 URL> }`（与 `transformHead` 同源口径，`/` 与 `/en/` 互为对应）；
    - 把 `lastmod` 归一为 `YYYY-MM-DD`（取 ISO 串前 10 位），去掉 `.000Z`；
    - `about/changelog` 与 `en/about/changelog` 改用 `.vitepress/data/` 或现有版本快照的生成时间作为 `lastmod`（使动态页信号与实际数据同步）；
-   - **内容补充**：按 item.url 反查对应 `.md` 源码，抽取 `<GifPlayer src="..." alt="...">`、`<img src="..." alt="...">`、`![alt](src)` 中的站内图片（`/demo/**` 等，排除外链与 query 参数去重），存在 `public/` 下才收录，转成绝对 URL 写入 `item.img`（`url` + `title`/`caption` 取 alt，去重、每页上限 20 条）；
+   - **内容补充（按 §十精简口径）**：按 item.url 反查对应 `.md` 源码，抽取 `<GifPlayer src="..." alt="...">`、`<img src="..." alt="...">`、`![alt](src)` 中的站内 `.gif` 主演示动图（排除非 GIF、外链与 query/hash 去重），存在 `public/` 下才收录，转成绝对 URL 写入 `item.img`（仅 `url` + 单个 ≤60 字 `title`，取 alt 第一分句，去重、每页上限 8 条）；
    - 按「zh → en，栏目 → 路径」稳定排序后返回。
 2. **新增 `scripts/format-sitemap.mjs`**（构建期后置，幂等）：
    - 读 `.vitepress/dist/sitemap.xml`，格式化为多行缩进（每 `<url>` 一块、每个 `<image:image>` 独立成块）；
@@ -118,7 +118,7 @@
 - `lastmod` 宁可粗（日期）不造假（毫秒）；动态页若无法拿到可靠的数据更新时间，宁可沿用 `YYYY-MM-DD` 快照日也不要高频伪造实时时间。
 - 格式化脚本必须排在 `vitepress build` 之后；幂等，且不得改动 URL 集合与 canonical。
 - 不改 `cleanUrls`、不改尾斜杠、不增删公开页面。
-- 图片扩展只收站内 `public/` 实际存在的资源，alt 过长时截断（Google 对 `<image:title>` / `<image:caption>` 无硬长度但避免冗余），每页上限 20 条以控制文件体积。
+- 图片扩展只收站内 `public/` 实际存在的 `.gif` 主演示动图，不重复写 `<image:caption>`，title 取 alt 第一分句且 ≤60 字，每页上限 8 条以控制文件体积（§十修订）。
 - 部署、commit、push 按用户既有硬红线，必须明确确认后再做。
 
 ## 八、决策记录（2026-12-23 08:55 用户拍板）
@@ -151,3 +151,15 @@
   - 线上 `https://sql-visualizer.jvtools.cn/sitemap.xml`：200 / `application/xml` / 1371 行 / 114,273 B，与 `.vitepress/dist/sitemap.xml` **逐字节一致**；68 URL / 68 lastmod / 204 `xhtml:link`（`x-default` 68）/ 182 `image:image` / 0 `priority` / 0 `changefreq` / 仅 3 命名空间；lastmod `2026-11-01 ~ 2026-12-23` 全日期格式。
   - 可达性：68 条页面 URL **68×200**；88 条去重 `<image:loc>` **88×200**；`robots.txt` 保留 Sitemap 行；抽查 `/features/mcp` 页面 canonical + 3 条 alternate 与 sitemap 一致。
   - 推送：Gitee `origin/master` 与 GitHub `github/master` 均快进到 `f0be288`，三端 HEAD 一致，工作区干净。
+
+## 十、图片内容精简修订（2026-12-23 09:24 用户确认）
+
+- **触发**：首版上线后用户反馈「可读性还是这么差」并附截图。截图为去标签、折叠换行的纯文本视图；定位到两重原因——① 该视图剥离 XML 标签与缩进；② 首版 `<image:image>` 182 条把 `<image:caption>` 与 `<image:title>` 写成**同一段 alt 重复两遍**（合计 47,780 B，占全文件 41.8%，114 条 >60 字、最长 165 字），且混入 44 张非 GIF（二维码 / logo / 静态图），文件从 22.8KB 膨胀到 114.3KB（5×）。
+- **修订口径**（本计划 §四 P0-4、§五路线 A、§七同步更新）：
+  1. 只收 `public/` 下实际存在的 `.gif` 主演示动图，二维码 / 图标 / 静态图不进；
+  2. 每个 `<image:image>` 只写 `<image:loc>` + 一个 `<image:title>`，删除重复 `<image:caption>`；
+  3. `title` 取 alt 第一分句（按 `；;。` 切分）并截到 ≤60 字（按解码后文本计）；
+  4. 单页图片上限 20 → 8；
+  5. `scripts/check-sitemap.mjs` 同步加四条断言（仅 `.gif`、无 `image:caption`、解码后 title ≤60 字、每页 ≤8），并修正 `textOf` 先解 XML 实体再量长度。
+- **修订后读数**（`npm run build` 门禁全绿，format 幂等 SHA `f4932d4f…e941`）：68 URL / 204 `xhtml:link` / **92 `image:image`**（28 页含图）/ **838 行 / 51,533 B**（较首版 114,273 B 减 54.9%，较原始 22,844 B 增 125.6%）/ 0 异常。
+
