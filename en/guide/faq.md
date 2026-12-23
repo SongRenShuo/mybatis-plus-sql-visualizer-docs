@@ -174,7 +174,21 @@ head:
       }
 ---
 
+<script setup>
+import GeoFacts from '../../.vitepress/theme/components/GeoFacts.vue'
+
+const facts = [
+  { id: 'fact-ide', text: 'IntelliJ IDEA 2024.3+' },
+  { id: 'fact-pricing', text: 'Free & open source · no telemetry' },
+  { id: 'fact-dialects', text: '15 SQL dialects' },
+  { id: 'fact-mcp', text: '11 read-only MCP tools' },
+  { id: 'fact-marketplace', text: 'Marketplace ID 33633' }
+]
+</script>
+
 # FAQ
+
+<GeoFacts :facts="facts" />
 
 ## Which IDE versions are supported?
 

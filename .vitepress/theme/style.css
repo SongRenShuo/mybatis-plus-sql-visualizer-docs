@@ -392,6 +392,11 @@
   margin-top: 32px !important;
 }
 
+/* 插入元信息带后相邻选择器失配，补上以维持首个 h2 的 32px 上边距（scoped 样式无法命中 h2） */
+.vp-doc h1 + .geo-facts + h2 {
+  margin-top: 32px !important;
+}
+
 .vp-doc h2::after {
   content: '';
   display: block;

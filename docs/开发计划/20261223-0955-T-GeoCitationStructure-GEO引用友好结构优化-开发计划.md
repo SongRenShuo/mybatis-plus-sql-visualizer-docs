@@ -1,0 +1,75 @@
+# T-GeoCitationStructure：GEO 引用友好结构优化（开发计划）
+
+- **立项**：2026-12-23 09:55（UTC+8）
+- **来源**：T-SitemapOptimization §十二 之后的 SEO/GEO 增量评估中，P1-2 是唯一会实质改动页面正文的一项，按用户要求单独立项、先做设计走查与改前/改后效果对比，确认后再实施。
+- **状态**：**已按方案 A 本地实施并通过构建/视觉门禁（2026-12-23；未 commit / push / 部署）**
+- **范围**：核心可引用页（首批 2 页 × 中英 = 4 个文件试点，验收后扩到 5 页）：
+
+| 页面 | 试点角色 | 现状 |
+|------|----------|------|
+| `/guide/faq`、`/en/guide/faq` | **A 类：问答页**（无首屏 GIF） | H1 后直接进 30+ 个 `##` 问答，首屏第一眼是问题列表，没有「一句话总览」；正文已有 `FAQPage` JSON-LD |
+| `/features/wrapper-preview`、`/en/features/wrapper-preview` | **B 类：功能页**（H1 后即首屏 GIF） | H1 → `<GifPlayer>` →  introductory 段落 → `## 触发方式`；硬事实（不启动项目、15 方言、Alt+Shift+Q）散落在段落与表格中 |
+| 后续扩展：`/guide/compatibility`、`/features/sql-log`、`/features/mcp` | 验收后第二批 | 同上口径 |
+
+## 一、设计目标与约束
+
+1. **答案先行（Answer-first）**：在核心页给 AI 答案引擎与急着找结论的读者一条可独立引用的「元信息带」，每条只放硬事实（版本、门槛、价格、能力数、触发方式、官方源），不复制正文长段。
+2. **稳定锚点**：元信息带容器与每条事实带语义化 `id`（如 `#facts`、`#fact-ide`、`#fact-pricing`），便于深链引用与后续内容更新时保持 URL 稳定。
+3. **正文零删改**：只插入元信息带，不改任何既有段落、GIF、表格、frontmatter 或 JSON-LD，避免破坏已验证的 sitemap / llms / 站内链接。
+4. **视觉克制**：无底色、无边框、无标题，蓝点 + 小字挂在 H1 下，不遮挡侧栏、不把首屏 GIF 挤出视口；窄屏自动换行。
+5. **中英同步**：同一页中英同时上，字段与锚点一一对应，不造成双语内容漂移。
+
+## 二、设计走查决策（2026-12-23 10:12 用户拍板）
+
+走查过四版真实页面截图（原灰底事实卡、方案 A 元信息带、方案 B 同容器、方案 C 右侧栏），原灰底块因「H1 左对齐 + 居中大 H2」版式对峙显得悬空突兀；最终定稿 **方案 A：H1 下紧凑元信息带**。
+
+- **形态**：无底色、无边框、无标题，紧跟 H1 的一行小字（蓝点 + 硬事实短句，`flex-wrap` 自动换行），视觉上是 H1 的副标题带，不是独立块。
+- **位置**：A 类问答页 H1 后；B 类功能页首屏 GIF 后（或 H1 后，按页面版式保持首屏动图零下推）。
+- **留白修正（关键）**：主题 `.vitepress/theme/style.css` 有 `.vp-doc h1 + h2 { margin-top: 32px !important; }`，插入元信息带后相邻选择器失配，首个 H2 会退回 `100px !important` 造成大留白。必须补 `.vp-doc h1 + .geo-facts + h2 { margin-top: 32px !important; }`，使 FAQ 首问与 H1 间距保持改前原值。
+
+## 三、元信息带内容草案（试点 2 页）
+
+### `/guide/faq`（A 类，H1 后）
+- `IntelliJ IDEA 2024.3+` `#fact-ide`
+- `免费开源 · 无遥测` `#fact-pricing`
+- `15 种方言` `#fact-dialects`
+- `11 个只读 MCP 工具` `#fact-mcp`
+- `Marketplace ID 33633` `#fact-marketplace`
+
+### `/features/wrapper-preview`（B 类，首屏 GIF 后）
+- `静态解析 Wrapper 链，无需启动项目/连库` `#fact-static`
+- `gutter 图标 / Convert to SQL / Alt+Shift+Q` `#fact-trigger`
+- `Lambda 与字符串版 Wrapper` `#fact-scope`
+- `15 种方言分页` `#fact-dialects`
+
+元信息带中的数值与 `.vitepress/config.mts` 的 `siteDescription`、各页正文保持一致；**不写任何正文里没有的断言**。
+
+## 四、实现方式（定稿）
+
+- 新增 `.vitepress/theme/components/GeoFacts.vue`（纯展示组件，接收 `facts: { id, text }[]`，根元素 `id="facts"`、`class="geo-facts"`，每条事实 `<span :id="fact.id">` 带蓝点），样式在 `<style scoped>` 或用 `.vp-doc .geo-facts` 写在 `.vitepress/theme/style.css`，并补 `.vp-doc h1 + .geo-facts + h2 { margin-top: 32px !important; }`。
+- 试点 4 个 md 插入 `<GeoFacts ... />`（A 类 H1 后，B 类 GIF 后），中英文案一一对应。
+- 构建期轻量断言：试点页 HTML 中 `#facts` 与全部 `fact-*` 锚点存在、无重复。
+- 视觉走查：本地 `npm run dev` + 桌面 1440 / 平板 1024 / 手机 390 三档截图，对比改前/改后首屏与滚动位置，确认无布局位移、无动图下推（B 类）。
+
+## 五、验收标准
+
+| 项 | 读数 |
+|----|------|
+| 试点页 | 4 个（faq / wrapper-preview × 中英），正文既有段落/GIF/表格改动 0 |
+| 事实卡锚点 | 每页 `#facts` + 4~5 个 `fact-*`，全站锚点无重复 |
+| 首屏影响 | A 类 FAQ 首个 H2 与 H1 间距维持改前 **32px**（不再退回 100px）；B 类 Wrapper 首屏 GIF 位置 y 坐标与改前**完全一致** |
+| 门禁 | `npm run build` 退出码 0；sitemap 68 URL / 204 `xhtml:link` / 92 image / 0 异常；llms.txt 67 条 / 8 分组不变 |
+| 视觉 | 1440 / 1024 / 390 三档走查通过，无横向滚动、无文字溢出 |
+
+## 六、风险与边界
+
+- 元信息带与正文可能有轻微信息重复，刻意控制在「硬事实」范围，不写营销形容词。
+- 不新增 `FAQPage` / `HowTo` 富摘要（FAQ 页已有 4 处 `FAQPage`、2 处 `HowTo` 为历史既有，本轮不增不删）；不加 `aggregateRating` 等虚构评分。
+- commit / push / 部署一律等用户明确指示。
+
+## 七、实施记录（2026-12-23）
+
+- **改动文件**：新增 `.vitepress/theme/components/GeoFacts.vue`、`scripts/check-geo-facts.mjs`；改 `.vitepress/theme/style.css`（补 `.vp-doc h1 + .geo-facts + h2 { margin-top: 32px !important; }`）、4 个试点 md、`package.json`（build / deploy 在 `format-llms-txt.mjs` 后接入 `check-geo-facts.mjs`）。既有正文 / GIF / 表格 / frontmatter / JSON-LD 零改动。
+- **构建读数**（`npm run build` 退出码 0）：sitemap 68 URL / 204 `xhtml:link` / 92 image / 0 异常（838 行 / 51,533 B）；llms.txt 67 条 / 8 分组不变；`check-geo-facts` 71 HTML / 1,341 id / 同页重复 0 / 4 试点页命中 4 / `fact-*` 18/18 / PASS；Pagefind 68 pages / 10,218 words。
+- **视觉读数**（puppeteer-core + Chrome，1440×900 / 390×844）：`/guide/faq` 首个 H2 `margin-top` 两档均 **32px**（未退回 100px）；1440 下 `#facts` 单行 5 条、高 19px、无背景无边框、12px 字 + 5px `#2e6ae0` 蓝点；390 下换 3 行、无横向滚动；`/features/wrapper-preview` 首屏 GIF y 坐标 1440=152px、390=128px，与改前**完全一致（delta 0）**；英文两页同样无溢出。
+- **未执行**：commit / push / 部署，等用户明确指示。
