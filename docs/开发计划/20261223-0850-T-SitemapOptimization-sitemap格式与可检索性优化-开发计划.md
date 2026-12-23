@@ -164,3 +164,13 @@
 - **修订后读数**（`npm run build` 门禁全绿，format 幂等 SHA `f4932d4f…e941`）：68 URL / 204 `xhtml:link` / **92 `image:image`**（28 页含图）/ **838 行 / 51,533 B**（较首版 114,273 B 减 54.9%，较原始 22,844 B 增 125.6%）/ 0 异常。
 - **部署与复验（2026-12-23 09:27 UTC+8，提交 `6f3d658`）**：Pages `2b154b5a`；线上 `sitemap.xml` 200 / 838 行 / 51,533 B，与本地产物逐字节一致；68 URL / 204 `xhtml:link`（`x-default` 68）/ 92 `image:image`（0 `caption`、83 `title` 全 ≤60 字、全 `.gif`、单页 ≤8）；68 页面 + 43 去重图片全 200；Gitee / GitHub 双端快进至 `6f3d658`，三端 HEAD 一致、工作区干净。
 
+## 十一、对标 hub.gm.cn 与 robots.txt GEO 补充（2026-12-23 09:31 用户确认）
+
+- **样本实测**（`https://hub.gm.cn/sitemap.xml`，2026-12-23 09:30 UTC+8）：4,147 B / 153 行 / 26 条 URL，仅声明 `xmlns=".../sitemap/0.9"`；26 条全带 `changefreq`（hourly 2 / daily 3 / weekly 21）与 `priority`（1.0×1、0.9×1、0.8×24）；20 条动态 `/t/N` 带秒级 UTC `lastmod`，6 个静态入口不带；无 hreflang、无图片扩展；排序为首页 → roadmap → 分类入口 → 动态内容倒序。
+- **吸取的精华**：`robots.txt` 显式点名放行 AI 搜索/知识库爬虫（`GPTBot` / `OAI-SearchBot` / `ChatGPT-User` / `PerplexityBot` / `Perplexity-User` / `ClaudeBot` / `Claude-SearchBot` / `Claude-User` / `Google-Extended` / `Bytespider` / `Baiduspider`），并在注释里挂 `llms.txt` / `llms-full.txt`。我方这两份 llms 资产已由 `vitepress-plugin-llms` 生成（16.4K / 592.6K），此前 `public/robots.txt` 只有 4 行、未声明 GEO 入口。本轮在 `public/robots.txt` 补齐上述声明，保留原有 `User-agent: * / Allow: /` 与 `Sitemap:` 行。
+- **priority / changefreq 评估结论：暂不加**。
+  1. Google 官方已实读明确忽略这两个字段，仅采信一致且可验证准确的 `lastmod`，因此对主搜索与 AI 检索零收益；
+  2. 样本自身分层很弱（26 条中 24 条 `priority=0.8`、21 条 `changefreq=weekly`），属于「填了但没真区分」，不值得照搬；
+  3. 若后续因国内站长平台或第三方 SEO 体检工具读数需要补，建议真分层而非一刀切：首页 1.0 / 核心指南 0.9 / 功能页 0.8 / 关于与法务 0.5；`changefreq` 仅 `about/changelog` 用 `daily`、其余 `monthly`，并同步进 `scripts/check-sitemap.mjs` 断言。
+- **不吸取的**：`/?category=qa` 等带查询参数的筛选页（静态文档站无可索引筛选视图，浪费抓取预算）、秒级 `lastmod`（我方已按 Google 规范日期化）、26 条体量小（站点本身小，非格式更优）。
+

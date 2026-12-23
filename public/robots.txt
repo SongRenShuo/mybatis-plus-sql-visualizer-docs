@@ -1,4 +1,40 @@
 User-agent: *
 Allow: /
 
+# 显式放行 AI 搜索 / 知识库爬虫（GEO）；全站为免费开源插件文档，欢迎索引与引用。
+# 结构化入口：https://sql-visualizer.jvtools.cn/llms.txt
+# 全文摘要：  https://sql-visualizer.jvtools.cn/llms-full.txt
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Bytespider
+Allow: /
+
+User-agent: Baiduspider
+Allow: /
+
 Sitemap: https://sql-visualizer.jvtools.cn/sitemap.xml
