@@ -183,4 +183,5 @@
   2. 新增 `scripts/format-llms-txt.mjs`（构建期后置、幂等）：头部补「项目坐标」6 行（插件 ID / Marketplace URL / 版本读 `.vitepress/data/plugin-version.json` / 11 个只读 MCP 工具 / `llms-full.txt` / `sitemap.xml`），把 67 条目录重排为「中文文档 / English Documentation」×「核心入口 / 功能详解 / 使用指南 / 关于与社区」共 8 组（组内核心页优先、其余按路径字母序）；断言条目无重复、无遗漏、分组全覆盖、每条链接在 dist 有对应 `.md` 产物；
   3. `package.json` 的 `build` / `deploy` 在 `check-sitemap.mjs` 之后追加 `node scripts/format-llms-txt.mjs`。
 - **读数**：67 条链接一条不丢、无重复、全绝对 URL、8 个主题分组，连跑两次 SHA-256 一致 `affb4a8b…46f23c`。
+- **部署与复验（2026-12-23 09:38 UTC+8）**：提交 `21a6506`（robots.txt GEO + §十一）、`8f8e5a2`（llms 优化 + §十二）、`448dcf1`（修 deploy 链漏接 format-llms-txt——首轮生产复验发现线上 llms.txt 仍是扁平目录，补接后重部署 Pages `bc744a84`）。线上复验：`robots.txt` 12 个 User-agent 组含 11 个 AI 爬虫显式放行 + Sitemap 行；`llms.txt` 107 行 / 19,830 B，与本地产物逐字节一致，8 个主题分组、67 条绝对链接；`llms-full.txt` 内 `url:` 已绝对化；`sitemap.xml` 838 行 / 51,533 B 不变。
 
