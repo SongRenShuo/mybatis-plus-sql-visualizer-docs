@@ -162,4 +162,5 @@
   4. 单页图片上限 20 → 8；
   5. `scripts/check-sitemap.mjs` 同步加四条断言（仅 `.gif`、无 `image:caption`、解码后 title ≤60 字、每页 ≤8），并修正 `textOf` 先解 XML 实体再量长度。
 - **修订后读数**（`npm run build` 门禁全绿，format 幂等 SHA `f4932d4f…e941`）：68 URL / 204 `xhtml:link` / **92 `image:image`**（28 页含图）/ **838 行 / 51,533 B**（较首版 114,273 B 减 54.9%，较原始 22,844 B 增 125.6%）/ 0 异常。
+- **部署与复验（2026-12-23 09:27 UTC+8，提交 `6f3d658`）**：Pages `2b154b5a`；线上 `sitemap.xml` 200 / 838 行 / 51,533 B，与本地产物逐字节一致；68 URL / 204 `xhtml:link`（`x-default` 68）/ 92 `image:image`（0 `caption`、83 `title` 全 ≤60 字、全 `.gif`、单页 ≤8）；68 页面 + 43 去重图片全 200；Gitee / GitHub 双端快进至 `6f3d658`，三端 HEAD 一致、工作区干净。
 
