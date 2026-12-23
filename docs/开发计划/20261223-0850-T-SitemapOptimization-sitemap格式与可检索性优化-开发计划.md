@@ -174,3 +174,13 @@
   3. 若后续因国内站长平台或第三方 SEO 体检工具读数需要补，建议真分层而非一刀切：首页 1.0 / 核心指南 0.9 / 功能页 0.8 / 关于与法务 0.5；`changefreq` 仅 `about/changelog` 用 `daily`、其余 `monthly`，并同步进 `scripts/check-sitemap.mjs` 断言。
 - **不吸取的**：`/?category=qa` 等带查询参数的筛选页（静态文档站无可索引筛选视图，浪费抓取预算）、秒级 `lastmod`（我方已按 Google 规范日期化）、26 条体量小（站点本身小，非格式更优）。
 
+## 十二、llms.txt / llms-full.txt 迭代优化（2026-12-23 09:31 用户确认）
+
+- **现状基线**：`vitepress-plugin-llms` 1.13.5 生成 `llms.txt`（67 条 / 16,783 B / 73 行）与 `llms-full.txt`（67 页正文 / 606,807 B / 6,805 行）；`robots.txt` 已声明 GEO 入口。`.md` 链接实测 200 `text/markdown`（插件把 67 份 md 副本写入 dist），不是死链。
+- **痛点**：① 67 条扁平目录、中英混排按标题字母序，核心入口（Quick Start / Wrapper 预览 / 日志还原 / MCP）排在中间；② 链接为相对路径 `/guide/faq.md`，不利于 AI 抓取器直接解析；③ 缺机器可读项目坐标（Marketplace 插件 ID 33633、当前版本、免费开源无遥测、MCP/全文入口）。
+- **改动**：
+  1. `.vitepress/config.mts` 的 `llmstxt()` 增加 `domain: 'https://sql-visualizer.jvtools.cn'`，使 `llms.txt` 与 `llms-full.txt` 内链全部绝对化；
+  2. 新增 `scripts/format-llms-txt.mjs`（构建期后置、幂等）：头部补「项目坐标」6 行（插件 ID / Marketplace URL / 版本读 `.vitepress/data/plugin-version.json` / 11 个只读 MCP 工具 / `llms-full.txt` / `sitemap.xml`），把 67 条目录重排为「中文文档 / English Documentation」×「核心入口 / 功能详解 / 使用指南 / 关于与社区」共 8 组（组内核心页优先、其余按路径字母序）；断言条目无重复、无遗漏、分组全覆盖、每条链接在 dist 有对应 `.md` 产物；
+  3. `package.json` 的 `build` / `deploy` 在 `check-sitemap.mjs` 之后追加 `node scripts/format-llms-txt.mjs`。
+- **读数**：67 条链接一条不丢、无重复、全绝对 URL、8 个主题分组，连跑两次 SHA-256 一致 `affb4a8b…46f23c`。
+

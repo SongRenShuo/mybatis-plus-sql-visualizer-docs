@@ -408,7 +408,9 @@ export default defineConfig({
     // 防止有人临时改动 srcExclude 时内部文档混进 llms 索引。
     // ignoreFiles 为 minimatch 模式，匹配相对 srcDir 的路径；`docs/**` 递归排除 docs/ 下所有层级文件
     plugins: [pagefindDevAssets(), llmstxt({
-      ignoreFiles: ['docs/**', 'tmp/**']
+      ignoreFiles: ['docs/**', 'tmp/**'],
+      // llms.txt / llms-full.txt 的链接一律绝对化，便于 AI 抓取器直接解析
+      domain: 'https://sql-visualizer.jvtools.cn'
     })],
     server: {
       // 本地 dev 关闭 HMR 错误遮罩：缺静的 GIF（录制中）触发 import-analysis 全遮罩，妨碍调试与页面验收
