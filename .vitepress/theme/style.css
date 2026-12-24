@@ -374,6 +374,14 @@
 }
 
 /* ---------- 内容区块 ---------- */
+/* 页首 H1 下的细分割线（与 VitePress 默认 H2 顶部分割线同色），
+   排除 layout: page 页里视觉隐藏的 H1，避免多出一条悬空横线 */
+.vp-doc h1:not(.visually-hidden) {
+  border-bottom: 1px solid var(--vp-c-divider) !important;
+  padding-bottom: 12px !important;
+  margin-bottom: 16px !important;
+}
+
 .vp-doc h2 {
   font-size: clamp(28px, 4vw, 40px) !important;
   /* VitePress 默认 h2 行高 32px，本主题字号最大 40px，不覆盖则两行标题互相重叠 */

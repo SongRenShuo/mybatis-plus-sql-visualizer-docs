@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="960" viewBox="0 0 1080 960">
-  <title>SQL Visualizer · MCP Server：十一个只读工具按 agent 工作流分三组——拿 SQL、看库、执行前把关</title>
-  <desc>外部 agent（Claude Code / Cursor / JetBrains AI Assistant / Codex / ZCode / DeepSeek Harness）经 MCP 连到 IDEA 内置 MCP Server，调用插件注册的十一个 sqlv_* 工具；工具全部只读、幂等、非破坏性，连库入口只收 SELECT，全程零弹窗并留审计记录。</desc>
+  <title>SQL Visualizer · MCP Server：12 个工具（11 个实质只读 + 1 个占位返回不支持）按 agent 工作流分三组——拿 SQL、看库、执行前把关</title>
+  <desc>外部 agent（Claude Code / Cursor / JetBrains AI Assistant / Codex / ZCode / DeepSeek Harness）经 MCP 连到 IDEA 内置 MCP Server，调用插件注册的 12 个 sqlv_* 工具（11 个实质只读 + 1 个占位返回 unsupported）；实质只读工具全部只读、幂等、非破坏性，连库入口只收 SELECT，全程零弹窗并留审计记录。</desc>
   <!-- SQL Visualizer MCP Server 官方配图（features/mcp.md 中英两页共用）
-       口径来源 features/mcp.md：十一工具 5/2/4 分组、只读·幂等·非破坏性、查询白名单只收 SELECT、
+       口径来源 features/mcp.md：12 工具 5/2/5 分组（11 实质只读 + 1 占位返回 unsupported）、只读·幂等·非破坏性、查询白名单只收 SELECT、
        全程零弹窗、审计留痕 [MCP-AUDIT]、IDEA 2025.2+ 内置 MCP Server。
        字号策略（2026-10-12 第二轮）：站点正文列把图显示在约 800px 宽，画布 1080 即缩放约 74%。
        本图横向余量实测每列尚有 50px 上下，故这一轮不动画布、直接把字号整体上调——工具名 19→20.5、
@@ -85,7 +85,7 @@
     <text x="676" y="216" font-size="16.5" font-weight="600" fill="#334155">IntelliJ IDEA 2025.2+ · 内置 MCP Server</text>
     <text x="610" y="272" font-size="22" font-weight="600" fill="#0f172a">SQL Visualizer 插件</text>
     <rect x="822" y="252" width="176" height="27" rx="13.5" fill="#eff6ff"/>
-    <text x="910" y="271" text-anchor="middle" font-size="15.5" fill="#2563eb">注册 <tspan font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace">sqlv_*</tspan> 十一工具</text>
+    <text x="910" y="271" text-anchor="middle" font-size="15.5" fill="#2563eb">注册 <tspan font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace">sqlv_*</tspan> 12 工具</text>
     <text x="610" y="312" font-size="17" fill="#475569">agent 直接调用渲染链 / 数据源 / 执行计划能力</text>
     <text x="610" y="336" font-size="17" fill="#475569">你在 IDE 里照常写代码，两边互不打扰</text>
 
@@ -105,7 +105,7 @@
     </g>
 
     <!-- ================= 工具三组 ================= -->
-    <text x="56" y="468" font-size="16" font-weight="600" fill="#94a3b8" letter-spacing="1.5">十一个工具 · 按 agent 工作流分组</text>
+    <text x="56" y="468" font-size="16" font-weight="600" fill="#94a3b8" letter-spacing="1.5">12 个工具（11 只读 + 1 占位）· 按 agent 工作流分组</text>
 
     <!-- ① 拿 SQL -->
     <g filter="url(#card)">
@@ -177,25 +177,28 @@
     <text x="740" y="526" text-anchor="middle" font-size="15.5" font-weight="700" fill="#ffffff">3</text>
     <text x="764" y="528" font-size="24" font-weight="700" fill="#047857">执行前把关</text>
     <rect x="960" y="508" width="46" height="26" rx="13" fill="#ffffff"/>
-    <text x="983" y="526" text-anchor="middle" font-size="15.5" font-weight="700" fill="#059669">4</text>
+    <text x="983" y="526" text-anchor="middle" font-size="15.5" font-weight="700" fill="#059669">5</text>
 
     <g stroke="#059669" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round">
       <path d="M747 572l5 2v5c0 3-2.2 4.6-5 5.5-2.8-.9-5-2.5-5-5.5v-5z"/><path d="M745 579l1.6 1.6 3-3.1"/>
       <path d="M747 635h5l3 3v8a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1z"/><path d="M750 642l1.5 1.5 3-3"/>
       <path d="M746 703a5.5 5.5 0 1 0 2-4.2"/><path d="M746 694.5v4h4"/>
       <path d="M742 766a5.5 5.5 0 0 1 11 0"/><path d="M747.5 766l3-3.2"/>
+      <circle cx="747" cy="829" r="5.5"/><path d="M747 826v3.5M747 832.5v.5"/>
     </g>
     <g font-family="ui-monospace, 'SFMono-Regular', Consolas, monospace" font-size="20.5" font-weight="600" fill="#047857">
       <text x="770" y="581">sqlv_check_sql</text>
       <text x="770" y="645">sqlv_mapper_check</text>
       <text x="770" y="709">sqlv_rollback_plan</text>
       <text x="770" y="773">sqlv_perf_advice</text>
+      <text x="770" y="837" fill="#94a3b8">sqlv_index_stats</text>
     </g>
     <g font-size="19.5" fill="#64748b">
       <text x="770" y="606">写风险与类型核查</text>
       <text x="770" y="670">mapper 契约核查</text>
       <text x="770" y="734">回滚预案（不执行）</text>
       <text x="770" y="798">性能建议（21 条规则）</text>
+      <text x="770" y="862" font-size="17" fill="#94a3b8">索引统计（unsupported）</text>
     </g>
 
     <!-- ================= 页脚 ================= -->

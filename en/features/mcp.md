@@ -1,6 +1,6 @@
 ---
 title: "SQL Visualizer MCP Server (SQL Tools for AI Agents)"
-description: '12 MCP tools for AI agents from IntelliJ IDEA (11 functional read-only + 1 always returning unsupported): render SQL, restore logs, table schema, EXPLAIN plans, rollback plans and perf advice.'
+description: '12 MCP tools for AI agents from IntelliJ IDEA: render SQL, restore logs, table schema, EXPLAIN plans, rollback plans and perf advice.'
 ---
 
 <script setup>
@@ -11,21 +11,21 @@ import GeoFacts from '../../.vitepress/theme/components/GeoFacts.vue'
 
 <GeoFacts />
 
-The plugin registers 12 MCP tools with IDEA's built-in MCP Server: 11 functional read-only tools plus `sqlv_index_stats`, a proprietary OpenIDEA index channel that always returns `unsupported` in the IntelliJ edition. This lets external agents such as [Claude Code](https://code.claude.com/docs/en/overview), [Cursor](https://cursor.com/), [JetBrains AI Assistant](https://www.jetbrains.com/ai-ides/), [Codex](https://github.com/openai/codex), [ZCode](https://zcode.z.ai/cn) and [DeepSeek Harness](https://www.deepseek.com/harness/) call the plugin's SQL capabilities directly: render executable SQL, inspect table structures, fetch execution plans. You keep writing code in the IDE as usual while the agent works alongside — neither side interrupts the other.
+The plugin registers 12 MCP tools with IDEA 2025.2+ built-in MCP Server for external AI agents. You keep writing code in the IDE while the agent works alongside.
 
-![SQL Visualizer MCP Server: external agents connect over MCP to the IDE built-in MCP Server and call the 12 MCP tools the plugin registers (11 functional read-only + 1 always returning unsupported) — grouped by agent workflow into Get SQL (5), Inspect the database (2) and Pre-execution checks (5, including 1 unsupported entry)](/demo/mcp-overview.svg)
+![SQL Visualizer MCP Server overview: external agents connect over MCP to IDEA's built-in MCP Server and call the plugin's workflow-grouped SQL tools](/demo/mcp-overview.svg)
 
 ## Quick Start
 
 1. Make sure you run IDEA 2025.2 or later — the MCP Server is built into the platform, nothing extra to install
-2. Add the IDE's MCP Server connection in your MCP-capable agent (e.g. `use_idea_mcp` in Claude Code); 12 MCP tools with `sqlv_*` names show up in its tool list (11 functional read-only + 1 always returning `unsupported`)
-3. Call them. Feed a mapper XML fragment to `sqlv_render_sql` and you get real executable SQL back — parameters filled in, ready to run
+2. Add the IDE's MCP Server connection in your MCP-capable agent, e.g. `use_idea_mcp` in Claude Code, and `sqlv_*` tools appear in its tool list
+3. Call them — feed a mapper XML fragment to `sqlv_render_sql` and get real executable SQL with parameters filled in
 
-No project code changes, no extra plugin configuration. To control which tools the agent can see, see "Settings and Gating" below.
+No project code or extra config. To control which tools the agent can see, see "Settings and Gating" below.
 
 ## The 12 Tools
 
-12 MCP tools in total: 11 functional read-only + 1 always returning `unsupported` (`sqlv_index_stats` in the IntelliJ edition — not a usable capability). Grouped the way an agent works: get the SQL first, then understand the database, then check before execution (5 entries, including 1 unsupported).
+Grouped the way an agent works: Get SQL 5 / inspect DB 2 / pre-exec checks 5.
 
 ### Get the SQL
 
@@ -52,7 +52,9 @@ No project code changes, no extra plugin configuration. To control which tools t
 | `sqlv_mapper_check` | mapper XML as `xmlSnippet` or `filePath`, optional `simulate` | Mapper contract check; simulate mode analyzes rendered output for write risks and performance — evidence no static verifier can produce |
 | `sqlv_rollback_plan` | `sql`, one INSERT / UPDATE / DELETE (optional `primaryKeyColumns`) | A rollback plan — produced only, never executed |
 | `sqlv_perf_advice` | `sql`, one SQL statement | Advice from 21 built-in rules, capped at 30 entries and trimmed by severity when over |
-| `sqlv_index_stats` | - | Index statistics (OpenIDEA edition only; this edition always returns `unsupported` — an unsupported entry, no statistics produced) |
+| `sqlv_index_stats` | - | Index statistics (OpenIDEA-edition proprietary index channel; this edition always returns `unsupported` — not a usable capability) |
+
+Of the 12 tools, all except `sqlv_index_stats` are functional read-only.
 
 ## Verifiers Give Confidence, MCP Gives Evidence
 
@@ -66,17 +68,19 @@ For example, `sqlv_mapper_check` goes beyond static contract checking and can al
 
 ## Unified JSON Envelope
 
-All 12 MCP tools return a unified JSON envelope; argument names are unchanged, and legacy callers keep reading `data.text` to get the exact previous text verbatim.
+All 12 tools return a unified JSON envelope: `ok: true` with `confidence` and `data` on success, `ok: false` with `error` on failure (lowercase contract code, legacy uppercase codes in `aliases`). Argument names are unchanged, and `data.text` preserves the previous return text verbatim so legacy callers keep reading it as before.
 
-Success: `{"ok":true,"confidence":"exact|partial|unresolved","data":{…,"text":"<legacy returned text, verbatim>"}}`. `data.text` preserves the previous return text character for character, with structured fields alongside it in `data`; `confidence` only ever goes down, never up — unresolved parameters, render warnings or degradation are honestly reported as `partial` / `unresolved`, never promoted back to `exact`.
+::: details Envelope examples, confidence and coverage self-attestation
+Success: `{"ok":true,"confidence":"exact|partial|unresolved","data":{…,"text":"<legacy returned text, verbatim>"}}`. Structured fields sit alongside `data.text` in `data`; `confidence` only ever goes down, never up — unresolved parameters, render warnings or degradation are honestly reported as `partial` / `unresolved`, never promoted back to `exact`.
 
-Failure: `{"ok":false,"confidence":"unresolved","error":{"code","messageKey","detail","aliases"}}`. `code` is a lowercase contract code, legacy uppercase codes are kept in `aliases`, `messageKey` is the message key and `detail` is an agent-readable reason; no platform exception is thrown and no dialog pops up in the IDE, so the agent can decide on its own whether to retry or change course. The 12th tool `sqlv_index_stats` uses this same failure path with `code` set to `unsupported`.
+Failure: `{"ok":false,"confidence":"unresolved","error":{"code","messageKey","detail","aliases"}}`. `messageKey` is the message key and `detail` is an agent-readable reason; no platform exception is thrown and no dialog pops up in the IDE, so the agent can decide on its own whether to retry or change course.
 
 The MCP coverage self-attestation fields `checksExecuted` / `checksSkipped` are attached only to successful responses of `sqlv_explain` and `sqlv_mapper_check`, appended at the end of the original text body: the former lists the check codes actually executed and the latter lists skipped checks with their reasons, so the agent can see which steps a conclusion covered.
+:::
 
 ## A Typical Workflow
 
-<GifPlayer src="/demo/mcp-agent.gif" alt="The ACP agent in AI Assistant calling the plugin MCP tool sqlv_check_sql over the built-in MCP server: an mcp: idea/sqlv_check_sql call card appears, followed by a conclusion drawn from the returned statement type, dangerous flag and findings" />
+<GifPlayer src="/demo/mcp-agent.gif" alt="The AI Assistant agent calls sqlv_check_sql over the IDE's built-in MCP server, showing a call card and its analysis" />
 Take "have the agent diagnose a slow SQL" as an example — the agent chains these tools as needed:
 
 1. `sqlv_render_sql` fetches the real executable SQL by file and line (parameters filled in, not the `?` placeholders in source)
@@ -88,6 +92,8 @@ Every step is deterministic output: the SQL is a real rendering-chain product, t
 
 ## Usage Notes
 
+::: details Usage notes (When to read: multiple data sources / paths / output truncation)
+
 | Tool / Scenario | Behavior |
 |-----------------|----------|
 | `sqlv_render_sql` | One statement per call; when a location has multiple candidates it takes the first and says so — multi-statement logs belong to `sqlv_render_logs` |
@@ -96,9 +102,11 @@ Every step is deterministic output: the SQL is a real rendering-chain product, t
 | `sqlv_render_logs` / `sqlv_rollback_plan` / `sqlv_mapper_check` | Statement headers carry the statement name (taken from a leading `-- Name:` log comment), keeping multi-statement output readable at a glance |
 | `sqlv_perf_advice` | Overly long entries are truncated — no unbounded output |
 
+:::
+
 ## Error codes
 
-Failures always return the failure form of the "Unified JSON Envelope" above; `error.code` is a lowercase contract code and legacy uppercase codes are kept in `error.aliases` (third column below):
+On failure `error.code` takes a lowercase contract code from the table below, with the legacy uppercase code in `aliases` (third column):
 
 | Lowercase contract code | Meaning | Legacy uppercase code (`aliases`) |
 |-------------------------|---------|-----------------------------------|
@@ -112,7 +120,7 @@ Failures always return the failure form of the "Unified JSON Envelope" above; `e
 | `source_not_found` | No recognisable SQL source at the given location: not a statement line, path outside the project, file missing, or a template format the plugin doesn't support yet | `SOURCE_NOT_FOUND` |
 | `tool_disabled` | The tool is disabled in Settings; an external session that remembers the tool name and calls it directly gets this code too, and no tool logic runs | `TOOL_DISABLED` |
 | `project_not_ready` | Project indexing unfinished or the project is closing — retry shortly | `PROJECT_NOT_READY` |
-| `unsupported` | This host does not provide the tool — `sqlv_index_stats` is OpenIDEA-edition only and always returns this code in the IntelliJ edition | `UNSUPPORTED` |
+| `unsupported` | This host does not provide the tool | `UNSUPPORTED` |
 
 ## Requirements
 
@@ -142,26 +150,28 @@ Plugin versions 2026.10.29 and earlier make the **built-in MCP Server unusable f
 
 ## Settings and Gating
 
-<GifPlayer src="/demo/mcp.gif" alt="Gating on the plugin's MCP Tools settings page: the banner reports 12 MCP tools registered (11 functional read-only + 1 always returning unsupported); turning the master switch off greys out all twelve; after switching it back on, disabling sqlv_rollback_plan alone flips the banner to '1 tool disabled — disabled tools do not appear in the AI assistant tool list'; the platform Tools > MCP Server > Exposed Tools entry is visible in the same tree" />
+<GifPlayer src="/demo/mcp.gif" alt="Gating on the plugin's MCP Tools settings page: the master switch greys out all tools, and disabling sqlv_rollback_plan updates the banner immediately" />
 Settings → the "MCP Tools" page provides a gating area:
 
 - Master switch: enable or disable the plugin's MCP functionality as a whole
-- Per-tool enable / disable for all 12 MCP tools (including `sqlv_index_stats`, which always returns `unsupported` here)
+- Per-tool enable / disable for all 12 MCP tools
 - "Enable all" / "Disable all" shortcuts
 
-Every change takes effect immediately: the next tool-list refresh or tool call follows the new configuration — no IDE restart needed. Applying changes on this sub-page broadcasts them, so the filter provider attached to the platform extension point is hot-registered or hot-removed on the spot instead of waiting for a restart.
+Every change takes effect immediately: the next tool-list refresh or tool call follows the new configuration, with no IDE restart needed; applying changes broadcasts them, so the filter provider is hot-registered or hot-removed on the spot.
 
-Whether gating actually engaged is answered by a read-only status line in the MCP area of settings: engaged / platform contract not recognised / off / not available / circuit-broken / not probed yet — no need to dig through `idea.log`. Should the platform's filter contract shift again, probing follows a whitelist policy: any unregistered method shape means nothing gets registered at all. And if an unknown method is somehow invoked at runtime, the proxy returns a safe value by return type and immediately detaches itself from the platform extension point — the worst outcome is gating not taking effect, never an unusable MCP service. For an escape hatch you can disable just the filter registration without uninstalling the plugin.
+::: details Gating status and probe whitelist (When to read: how to read the status line, or if the platform contract changes again)
+A read-only status line in the MCP area of settings answers whether gating engaged: engaged / platform contract not recognised / off / not available / circuit-broken / not probed yet — no need to dig through `idea.log`. Should the platform's filter contract shift again, probing follows a whitelist policy: any unregistered method shape means nothing gets registered at all. And if an unknown method is somehow invoked at runtime, the proxy returns a safe value by return type and immediately detaches itself from the platform extension point — the worst outcome is gating not taking effect, never an unusable MCP service. For an escape hatch you can disable just the filter registration without uninstalling the plugin.
+:::
 
 Disabling is not just "disappearing from the list": the shared execution entry re-checks the switches before every call — an external session that remembers a tool's name and calls it directly gets a `tool_disabled` error, and no tool logic runs.
 
 ::: details Relationship with the platform MCP switch (When to read: the agent still sees other tools after you turn off the plugin's switch, or you want to shut down the MCP service entirely)
-These switches only control whether the plugin's 12 MCP tools are visible to the agent. They are independent of the "Enable MCP Server" toggle under Tools → MCP Server — the latter is the master switch for the platform's built-in MCP service (127.0.0.1:64342), which also serves tools from other plugins and the platform itself. Turning off the plugin's switch leaves that service running: through the platform's tool-filter extension (`mcpToolFilterProvider`), the plugin removes the `sqlv_*` tools from the agent's tool list — effective at the next listing refresh or new session, visible to connected clients once they refresh.
+These switches only control whether the plugin's 12 MCP tools are visible to the agent. They are independent of the "Enable MCP Server" toggle under Tools → MCP Server — the latter is the master switch for the platform's built-in MCP service (127.0.0.1:64342), which also serves tools from other plugins and the platform itself. Turning off the plugin's switch leaves that service running: through `mcpToolFilterProvider` the plugin removes the `sqlv_*` tools from the agent's tool list — effective at the next listing refresh or new session.
 :::
 
 ## Read-Only and Safety
 
-The 11 functional read-only tools all declare themselves to the agent as read-only, idempotent and non-destructive — safe to let the agent call them autonomously; the 12th, `sqlv_index_stats`, is an unsupported entry in the IntelliJ edition that always returns `unsupported`, producing no index reading and no side effects. On top of that:
+All usable tools declare themselves to the agent as read-only, idempotent and non-destructive — safe to let the agent call them autonomously; on top of that, three lines of defense:
 
 - SELECT whitelist: entry points that hit the database accept SELECT only — structural judgment plus keyword scanning as two independent checks; anything undecidable is rejected rather than allowed through. String literals are stripped before checking so keywords inside literals can't cause false passes
 - Zero dialogs: the MCP call chain never pops a dialog in your IDE — non-compliant requests come back to the agent as error messages, and database connections never prompt for passwords
@@ -171,9 +181,7 @@ The 11 functional read-only tools all declare themselves to the agent as read-on
 
 Outputs that touch the database carry a few extras:
 
-| Tool | Extra information |
-|------|-------------------|
-| `sqlv_explain` | Stale driver messages are drained from the connection before executing; PostgreSQL NOTICE / WARNING messages come back alongside the plan in a `notices` section; the plan tail appends `index hints` for common inefficiency patterns (full scans on large tables, filesort / temporary, PG Seq Scan) — advisory only, never modifies or executes |
-| Database-backed queries | Queries against non-existent tables (AI-generated hallucinated table names are a frequent case) are negatively cached per data source for 30 seconds, so long sessions don't re-scan the whole database for the same phantom name |
+- `sqlv_explain`: stale driver messages are drained from the connection before executing; PostgreSQL NOTICE / WARNING messages come back alongside the plan in a `notices` section; the plan tail appends `index hints` for common inefficiency patterns (full scans on large tables, filesort / temporary, PG Seq Scan) — advisory only, never modifies or executes
+- Database-backed queries: queries against non-existent tables (AI-generated hallucinated table names are a frequent case) are negatively cached per data source for 30 seconds, so long sessions don't re-scan the whole database for the same phantom name
 
 > Suggestions or issues with the MCP tools? [Feedback pool](/en/about/feedback?category=mcp)
