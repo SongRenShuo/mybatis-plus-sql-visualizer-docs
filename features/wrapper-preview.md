@@ -33,6 +33,8 @@ import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
 - `service.lambdaQuery()` / `service.lambdaUpdate()` 等服务链
 - 自研 Wrapper 子类（MPJ 套壳封装）：`CustomJoinWrapper extends AbstractLambdaJoinBaseWrapper<…>` 这类把 MPJ 整套复制改名、或在自己的框架里再包一层的 Wrapper，沿类型父链识别（按全限定名前缀、接口同名组合判定，依赖未索引时按链方法兜底）——声明行与 `selectJoinList` / `selectJoinOne` / `selectJoinMap` / `selectJoinCount` 调用行都能直接预览。join 消费族另有守卫：wrapper 没被识别时不输出 `WHERE id IN (?, ...)` 这类凭空条件的 SQL
 
+字符串版 `QueryWrapper` 声明与构造都没写泛型（裸 `QueryWrapper qw = new QueryWrapper()`）时，也能从消费方法形参（如 `search(QueryWrapper<XxEntity> wrapper)`）回推实体，照常出真实 SQL；面板元信息行写明「实体来源: 方法形参 `QueryWrapper<XxEntity>`（search 第 N 行）」，与源码里明写的泛型区分开。
+
 空参删除与更新调用同样有预览入口：`mapper.delete(null)` / `service.remove(null)` / `mapper.update(entity, null)` 这类「没拼任何条件」的调用行也挂 gutter 图标，预览面板给全表删除 / 更新的红字警示；非 MyBatis-Plus / JPA 接收者（如 `redisTemplate.delete(null)`）不亮图标。
 
 ## 支持的其他 ORM / JDBC 写法
@@ -95,6 +97,20 @@ import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
 ::: details 列名校正边界（何时看：实体字段名与库列名不一致时）
 实体字段名与库真实列名不一致（字段 `orderID`、列为 `order_id`）时，仅在能唯一确定是哪一列才改写，歧义保持原样；无可用数据源时与关闭该开关完全一致。
 :::
+
+#### 多值输入与集合字面量展开
+
+IN 参数的值框右侧内嵌一枚列表图标（悬停提示「编辑多个值：打开对话框，在当前值上续写或微调（一行一个值）」），点开多值对话框一次录入多个值：空框标题「粘贴多个值」，已有内容时标题「编辑多个值」，并把当前值回显出来供续写或微调；对话框**不读系统剪贴板**，要粘贴时自己按 `Ctrl+V`。底部实时显示「已识别 N 项」，超过上限改说「仅取前 N 项（输入共 N 项）」。
+
+一行一个值，也认逗号分隔、`'单引号'` / `"双引号"` 与整段 `IN (...)`；`Ctrl+Enter` 或点「确定」写回成单行逗号分隔形态。图标只挂在会真正拆分多值的值框上——IN 参数、XML `<foreach>` 与 iBatis `<iterate>`，单值参数框不出现；详见 [XML 预览 · 参数面板](./xml-preview#参数面板) 与 [iBatis 预览 · 参数面板](./ibatis-preview#参数面板条件可勾选值可填)。对话框的「确定」/「取消」跟随插件语言（该批共覆盖 7 个对话框）。
+
+`in(col, List.of(1, 2, 3))` 等集合字面量按元素逐项展开成多个 `?` 占位；空集合 `List.of()` / `Arrays.asList()` 的条件省略，但在面板红字留痕，不静默消失。
+
+#### 条件 Map 构建与长 SQL 折行
+
+用局部变量逐条 `put` / `putAll` 拼出来的条件 Map，静态还原时按源码顺序合并初始化条目与后续变更，WHERE 不再只剩空 Map 或第一段。静态判不出的形态（条件块 / 循环里的 `put`、重新赋值或交给别的方法、`putAll` 源不可解析）不猜内容：已知条目照常出 SQL，面板附一条非阻断降级提示说明条件可能不完整；写语句（UPDATE / DELETE）预览同样带这条提示。通用基类的 Map 参数查询也能解析，详见 [JPA / Hibernate SQL 预览 · Map 参数条件查询](./jpa-preview#map-参数条件查询后缀算子)。
+
+预览里的长 SQL 按视口软折行，在面板宽度内折行显示，不再横向滚动；折行只作用于展示文本，SQL 正文与复制产物逐字不变。
 
 #### 参数预设与参数历史
 

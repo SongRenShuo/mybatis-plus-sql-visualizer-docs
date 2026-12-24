@@ -42,4 +42,10 @@ MBG 生成的查询按惯例识别：`selectByExample(XxxExample)` 的实参是�
 
 内嵌控制台执行 DDL 或事务提交（COMMIT / ROLLBACK）后，表 / 列注释缓存自动失效——`ALTER TABLE` 之后立刻预览或补全，不会命中旧结构。
 
+## 注入片段注释与模板上下文
+
+插件为自研 `MpSqlMapper` 注入语言注册了注释器（`lang.commenter`，`SqlMapperCommenter`）：在 mapper XML `<select>` 等语句体内按 `Ctrl+/` 插入 SQL 行注释 `-- `，再按一次剥除；`Ctrl+Shift+/` 插入 / 剥除 `/* */` 块注释。主编辑器与 LightEdit 均生效；仅注册本插件自研注入语言，不影响 MySQL 语言（预览与控制台仍走各自的注释快捷键处理）。
+
+在 2026.3 上，`<select>` 体内与 `<if test>` 属性处的自定义模板上下文恢复命中：按 `Ctrl+J` 可弹出 `cd`（CDATA 包裹）与 `co`（foreach 骨架）模板（`MybatisSqlTemplateContextType`，把注入片段坐标映射回宿主语句标签判定）。
+
 > 对补全功能有建议或遇到问题？[直达需求反馈池](/about/feedback?category=completion)

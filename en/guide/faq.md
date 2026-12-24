@@ -87,6 +87,11 @@ head:
           },
           {
             "@type": "Question",
+            "name": "How do I copy SQL by display mode or filter by launch class?",
+            "acceptedAnswer": { "@type": "Answer", "text": "One extra entry, Copy SQL (by Display Mode), sits right after the existing Copy SQL in the log and history right-click menus: its output follows the SQL display mode setting (Single Line / Keyword Wrap / Formatted, default Keyword Wrap), without display masking or the 160-character Single Line summary; the old Copy SQL and Ctrl+C always copy plain SQL. To trace SQL by origin, enable Show module#main class before the source location (off by default) to show [module#MainClass] before the source position; checking launch classes in the Filter by launch class section of the type-filter popup keeps only SQL from those launch classes and truthfully hides entries without launch-class identity. Only slow queries still filters solely by duration threshold, and entries with abnormal endpoint network readings are excluded from Slow N." }
+          },
+          {
+            "@type": "Question",
             "name": "Where did my SQL history go after upgrading?",
             "acceptedAnswer": { "@type": "Answer", "text": "Since v2026.9.2 the plugin's in-project data directory is renamed from .idea/mybatis-plus-sql-visualizer/ to .idea/sql-visualizer/ (history SQL and execution temp files). The rename does not migrate old data. To keep old records, manually copy the .sql files under the old directory's sql-history/ into the new one." }
           },
@@ -286,6 +291,12 @@ The interceptor file lives at `docs/instrumentation/SqlSourceInterceptor.kt` in 
 ## Can the auto-opened log window be turned off for good?
 
 Yes. "Auto-Open Window on SQL Found" is on by default: capturing the first SQL auto-expands the log window. Once you close it manually, it won't auto-open again for the current session. To turn it off for good, disable "Auto-Open Window on SQL Found" in settings; re-enabling the switch or restarting the IDE restores auto-open.
+
+## How do I copy SQL by display mode or filter by launch class?
+
+One extra entry, "Copy SQL (by Display Mode)", sits right after the existing "Copy SQL" in the log and history right-click menus: its output follows the "SQL display mode" setting (Single Line / Keyword Wrap / Formatted, default Keyword Wrap), without display masking or the 160-character Single Line summary; the old "Copy SQL" and Ctrl+C always copy plain SQL. See [SQL Log · Copy SQL (by Display Mode)](/en/features/sql-log#copy-sql-by-display-mode).
+
+To trace SQL by origin, enable "Show module#main class before the source location" (off by default) to show `[module#MainClass]` **before** the source position; the type-filter popup's "Filter by launch class" section (right after "Only slow queries") keeps only SQL from the checked launch classes and truthfully hides entries without launch-class identity. "Only slow queries" still filters solely by the duration threshold, and entries with abnormal endpoint network readings are excluded from "Slow N" with an orange "[network link {0}ms]" / "[network probe timeout]" badge. See [SQL Log · Launch Identity & Filtering by Launch Class](/en/features/sql-log#launch-identity-filtering-by-launch-class).
 
 ## Where did my SQL history go after upgrading?
 

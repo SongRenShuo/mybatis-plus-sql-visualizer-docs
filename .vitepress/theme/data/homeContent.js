@@ -205,9 +205,9 @@ export const homeContent = {
               description: '渲染链真实产出的可执行 SQL 本体交给 agent，不是置信度评分',
             },
             {
-              title: '十一个只读工具',
+              title: '11 只读 + 1 占位工具',
               description:
-                '渲染还原、表结构、EXPLAIN、写风险核查、回滚预案、性能建议、历史检索（IDEA 2025.2+）',
+                '渲染还原、表结构、EXPLAIN、写风险核查、回滚预案、性能建议、历史检索；第 12 个 sqlv_index_stats 本版恒返回 unsupported（IDEA 2025.2+）',
             },
             {
               title: '可控可审计',
@@ -338,7 +338,7 @@ export const homeContent = {
             '真实 EXPLAIN 执行计划',
             'SQL 代码补全',
             '无 WHERE 警示与逻辑删除注入',
-            'MCP Server 十一工具（IDEA 2025.2+）',
+            'MCP Server 12 个工具（11 只读 + 1 占位，IDEA 2025.2+）',
           ],
         },
       ],
@@ -635,9 +635,9 @@ export const homeContent = {
                 'The agent gets the real executable SQL the renderer produced, not a confidence score',
             },
             {
-              title: 'Eleven read-only tools',
+              title: '11 read-only + 1 unsupported tool',
               description:
-                'Render & restore, schema context, EXPLAIN, write-risk check, rollback plan, performance advice, history search (IDEA 2025.2+)',
+                'Render & restore, schema context, EXPLAIN, write-risk check, rollback plan, performance advice, history search; the 12th tool sqlv_index_stats always returns unsupported here (IDEA 2025.2+)',
             },
             {
               title: 'Controllable and auditable',
@@ -769,7 +769,7 @@ export const homeContent = {
             'Real EXPLAIN plans',
             'SQL code completion',
             'No-WHERE warnings and logic-delete injection',
-            'Eleven MCP Server tools (IDEA 2025.2+)',
+            '12 MCP Server tools (11 read-only + 1 unsupported, IDEA 2025.2+)',
           ],
         },
       ],

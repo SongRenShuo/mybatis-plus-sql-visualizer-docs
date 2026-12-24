@@ -47,6 +47,7 @@ description: "MyBatis SQL Visualizer 的开发路线：规划中的 MPJ fill 关
 - 实体类 / 数据库表右键生成 CRUD SQL
 - 批量操作参数面板（列级勾选）
 - 预览一键生成回滚 SQL，CRUD 与回滚 SQL 可移植导出
+- 注入片段 `<select>` 体内 Ctrl+/ 行注释 `-- `、Ctrl+Shift+/ 块注释 `/* */`；`<select>` 体内与 `<if test>` 属性处 Ctrl+J 模板上下文 `cd`/`co`
 
 详见[SQL → Java](/features/sql-to-java) · [代码补全](/features/code-completion) · [CRUD SQL](/features/crud-sql) · [批量操作](/features/batch-operation)
 
@@ -59,16 +60,18 @@ description: "MyBatis SQL Visualizer 的开发路线：规划中的 MPJ fill 关
 - SQL 历史常驻页签：两级导航、收藏与钉住、正则检索、历史对比
 - 三种显示模式、多选批量复制、展示与导出脱敏
 - 增强捕获（premain 启动即捕获，按 JDBC 接口匹配兜底）
+- 日志来源身份与按启动类筛选：`showLaunchIdentityInLogList` 默认关，开启后来源前显示 `[模块#主类]`，类型弹窗可按启动类筛选
 
 详见[SQL 日志](/features/sql-log)
 
 ### 平台与生态
 
-- MCP Server 十一个只读工具
+- MCP Server 12 个 MCP 工具：11 个实质只读 + 1 个占位返回不支持（`sqlv_index_stats` 为 OpenIDEA 版专有）；统一 JSON 信封（`data.text` 保留旧文本、小写错误码带 `aliases`）
 - SQL 分享（Markdown / HTML / 可执行 SQL）
 - 设置导入导出与按项目覆盖
 - Gitee 抢先体验更新通道、自更新免重启、本地安装包目录（内网 zip 目录识别安装）
 - 更新来源三态（市场 / 自定义仓库 / 未登记）、「检查更新」比对市场正式版、同 id 多副本隔离后重试
+- 更新路由按来源分流：Marketplace 来源交平台自带安装器、失败回退 IDE 插件页；设置页「更新与诊断」重排三张分组卡片：「版本与更新」「本地安装包」「诊断与维护」
 - 内测通道：在 IDE 自带插件页登记自定义插件仓库即可收到内测版
 - 错误与反馈一键上报需求池
 

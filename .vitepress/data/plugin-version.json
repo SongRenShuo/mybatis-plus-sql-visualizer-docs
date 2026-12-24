@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.23-beta.1",
-  "source": "plugin-repo:gradle.properties",
-  "syncedAt": "2026-12-23T02:50:20.033Z"
+  "version": "2026.12.24",
+  "source": "env:PLUGIN_VERSION",
+  "syncedAt": "2026-12-24T07:43:53.260Z"
 }

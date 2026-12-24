@@ -58,7 +58,7 @@ export const coolCards = [
     color: 'yellow',
     title: '广泛集成',
     claim: '从写代码到跑起来，每个环节都接上',
-    tags: ['CRUD 一键生成', '真实 EXPLAIN', 'MCP 十一工具'],
+    tags: ['CRUD 一键生成', '真实 EXPLAIN', 'MCP 12 工具'],
     link: '/features/crud-sql',
   },
   {
@@ -134,7 +134,7 @@ export const enCoolCards = [
     color: 'yellow',
     title: 'Broad integration',
     claim: 'Wired in from the first line to the running app',
-    tags: ['CRUD generation', 'Real EXPLAIN', '11 MCP tools'],
+    tags: ['CRUD generation', 'Real EXPLAIN', '12 MCP tools'],
     link: '/en/features/crud-sql',
   },
   {

@@ -54,6 +54,8 @@ iBatis previews used to render a fixed no-parameter baseline — every `<dynamic
 
 For statements that declare a `<parameterMap>` and hand-write `?` in the body, parameter names align positionally to the `<parameter>` declarations — the panel shows real property names (`username` / `email`) instead of `param1..N`, and unconsumed declarations are flagged separately. Without a `<parameterMap>` the rows stay `param1..N` with a "parameter names unknown" note.
 
+The `<iterate>` property's value box carries the embedded list icon for the multi-value dialog (empty box "Paste multiple values" / non-empty "Edit multiple values", current value carried over, no clipboard read, `Ctrl+Enter` writes back a single comma-separated line, live "N value(s) recognized" footer); the icon appears only on value boxes that split multiple values. Full details in [Wrapper → SQL Preview · Multi-value input and collection literal expansion](/en/features/wrapper-preview#multi-value-input-and-collection-literal-expansion).
+
 ::: details Degraded-preview banner tiers (when: a banner appears)
 When a segment cannot be rendered, the banner names the exact tag and reason (e.g. `<iterate property='ids'>` needs collection values) instead of silently producing a partial SQL with a misleading note. Banners come in two tiers — informational (ℹ) and failure (⚠ preview not fully restored) — each saying what it actually is. The banner follows re-renders: it disappears once values expand the condition, and returns at informational level when cleared.
 :::

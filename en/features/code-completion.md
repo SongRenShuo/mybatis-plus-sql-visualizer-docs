@@ -42,5 +42,11 @@ With a data source configured (IDEA Ultimate's Database tool window), column com
 
 After the embedded console runs DDL or a transaction commit (COMMIT / ROLLBACK), the table/column comment cache is invalidated automatically — previewing or completing right after an `ALTER TABLE` no longer hits the stale schema.
 
+## Commenting Injected Fragments & Template Context
+
+The plugin registers a commenter (`lang.commenter`, `SqlMapperCommenter`) for its own `MpSqlMapper` injected language: inside a mapper XML `<select>` body, `Ctrl+/` inserts the SQL line comment `-- ` and pressing it again strips it, while `Ctrl+Shift+/` toggles a `/* */` block comment. Both work in the main editor and in LightEdit; only the plugin's own injected language is registered, so the MySQL language is unaffected (previews and the console keep their own comment-shortcut handling).
+
+On 2026.3, the custom live-template context hits again inside `<select>` bodies and at `<if test>` attributes: `Ctrl+J` offers the `cd` (CDATA wrapper) and `co` (foreach skeleton) templates (`MybatisSqlTemplateContextType` maps injected-fragment coordinates back to the host statement tag).
+
 > Have a suggestion or hit an issue with this feature? [Go to the feedback pool](/en/about/feedback?category=completion)
 

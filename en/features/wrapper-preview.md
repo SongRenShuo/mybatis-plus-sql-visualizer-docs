@@ -32,6 +32,8 @@ Other preview icons (annotation SQL, XML, JPA/HQL, and more) keep the single-cli
 - `service.lambdaQuery()` / `service.lambdaUpdate()` and similar service chains
 - Self-developed Wrapper subclasses (MPJ shells): wrappers such as `CustomJoinWrapper extends AbstractLambdaJoinBaseWrapper<…>` — a copy of MPJ renamed wholesale, or another layer wrapped around it in your own framework — are recognised along the type's parent chain (by fully-qualified name prefix and by interface-name combination, falling back to chain-method detection when dependencies are not indexed). Both the declaration line and the `selectJoinList` / `selectJoinOne` / `selectJoinMap` / `selectJoinCount` call lines preview directly. The join-consuming family also has a guard: when the wrapper is not recognised, no SQL with invented conditions such as `WHERE id IN (?, ...)` is produced
 
+A string-based `QueryWrapper` with no generic parameter in either the declaration or constructor (`QueryWrapper qw = new QueryWrapper()`) can still infer its entity from the consuming method's parameter (such as `search(QueryWrapper<XxEntity> wrapper)`), producing real SQL as usual; the panel's meta line states "Entity source: method parameter `QueryWrapper<XxEntity>` (search line N)", distinguishing it from generics written explicitly in source.
+
 Empty-parameter delete and update calls get preview anchors too: `mapper.delete(null)` / `service.remove(null)` / `mapper.update(entity, null)` — calls with no conditions attached — carry a gutter icon, and the panel shows a red full-table delete/update warning; non-MyBatis-Plus / JPA receivers (e.g. `redisTemplate.delete(null)`) stay unlit.
 
 ## Other ORM / JDBC Styles Supported
@@ -94,6 +96,20 @@ Boolean-overloaded conditions like `.eq(true, ...)` can be toggled in the left p
 ::: details Column-name calibration boundaries (When to read: entity field names differ from database column names)
 When an entity field name differs from the real column name (field `orderID`, column `order_id`), the name is rewritten only when it maps to exactly one column — ambiguous matches stay untouched. With no usable data source, the behavior is identical to having the option off.
 :::
+
+#### Multi-value input and collection literal expansion
+
+An IN parameter's value box has a list icon embedded on its right (tooltip: "Edit multiple values: open the dialog on the value this box holds now (one value per line)"). Clicking it opens the multi-value dialog to enter several values at once: the title is "Paste multiple values" for an empty box and "Edit multiple values" when the box already has content, with the current value carried over for extending or tweaking; the dialog **does not read the system clipboard** — press `Ctrl+V` yourself to paste. The footer shows "N value(s) recognized" live, or "Only the first N of M values will be used" when over the limit.
+
+One value per line, also accepting comma separation, `'single-quoted'` / `"double-quoted"` values and a whole `IN (...)` clause; `Ctrl+Enter` or OK writes them back as a single comma-separated line. The icon appears only on value boxes that really split multiple values — IN parameters, XML `<foreach>` and iBatis `<iterate>` — never on single-value boxes; see [XML Preview · Parameter Panel](/en/features/xml-preview#parameter-panel) and [iBatis Preview · Parameter panel](/en/features/ibatis-preview#parameter-panel-toggleable-conditions-fillable-values). The dialog's OK / Cancel buttons follow the plugin language (7 dialogs in that batch).
+
+`in(col, List.of(1, 2, 3))` and similar collection literals expand element by element into multiple `?` placeholders; an empty collection like `List.of()` / `Arrays.asList()` omits the condition but leaves a red note in the panel instead of silently dropping it.
+
+#### Condition Maps and soft-wrapped long SQL
+
+Condition Maps assembled through local `put` calls and `putAll` are restored by merging initialization entries with later changes in source order, so the WHERE clause no longer collapses to an empty Map or just the first fragment. Shapes that cannot be resolved statically (`put` inside a conditional block or loop, reassignment or hand-off to another method, an unresolvable `putAll` source) are never guessed: the known entries still produce SQL, accompanied by a non-blocking degradation note that conditions may be incomplete; write (UPDATE / DELETE) previews carry that note too. Map-parameter queries on a generic superclass resolve as well — see [JPA / Hibernate SQL Preview · Map-Parameter Condition Queries](/en/features/jpa-preview#map-parameter-condition-queries-suffix-operators).
+
+Long SQL lines in the preview soft-wrap to fit the panel width instead of scrolling horizontally; wrapping affects display only, leaving the SQL text and copied output byte-for-byte unchanged.
 
 #### Parameter presets and parameter history
 

@@ -46,6 +46,21 @@ Beyond JOIN / subqueries / aggregation, the SELECT side also covers shapes that 
 - `INSERT ... NULL` values generate a Java `null`
 - `UNION / UNION ALL`: the SQL layer round-trips; MyBatis-Plus core has no `union()` method, so the Java generation layer degrades to a source-text comment
 
+## Star Projection, JOIN and HAVING
+
+Star projection and column-list restoration now follow executable semantics:
+
+- `SELECT *` / `t.*` in a join no longer drops secondary-table columns and expression columns wholesale: the star item degrades to all main-table columns (`selectAll`) and the remaining columns are appended one by one; `DISTINCT` is no longer swallowed on either the single-table or joined path, and parenthesized expression columns are projected as written
+- Single-table statements strip the main-table alias (MP Wrapper has no table-alias API), and the entity field `serialVersionUID` is excluded from projection with a comment left behind
+- When a join cannot be lambda-typed and falls back to `MPJQueryWrapper`, conditions, GROUP BY and ORDER BY columns all use string column names, so the generated code compiles
+
+JOIN and HAVING restoration covers more common shapes too: putting the main-table column first in `ON` (e.g. `ON t.id = a.user_id`) still produces a lambda join; double-quoted column names are no longer mistaken for aliases; `HAVING` keeps its `OR` / `NOT` and grouping conditions.
+
+## Entity Recognition and Selection Dialog
+
+- The QueryWrapper form uses the resolved entity for its type parameter while columns and conditions remain string-based, so entity mapping never silently changes conditions or drops columns
+- The entity selection dialog shows the preselected entity as soon as it opens, with no need to pick it again
+
 ## Dialect Tolerance
 
 Parsing doesn't get blocked by dialect spellings — double-quoted identifiers (`"member"`), `0x` hex literals, backslash string escapes (`'a\'b'`) and `DATE` / `TIMESTAMP '...'` type literals are all recognized. Forms that cannot be mapped statically — arithmetic expressions, `<=>` null-safe comparison, `ILIKE` and the like — degrade to an `apply()` pass-through instead of blocking the conversion; condition values are parameterized too, so `DATE_FORMAT(...) = '2024'` generates `apply("... = {0}", "2024")`, keeping the value separate from the expression.

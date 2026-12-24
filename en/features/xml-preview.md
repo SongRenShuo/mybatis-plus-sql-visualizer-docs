@@ -195,6 +195,8 @@ Parameters are typed by signature into categories, and input rows show matching 
 
 Collection parameters split into multiple values by signature: for a direct `IN (#{taskTypeList})` written without `<foreach>` on a `@Param("taskTypeList") List<String>` parameter, typing `PI,WP` renders `IN ('PI', 'WP')` instead of one lump value.
 
+The `<foreach>` collection expression's value box carries the same embedded list icon for the multi-value dialog (empty box "Paste multiple values" / non-empty "Edit multiple values", current value carried over, no clipboard read, `Ctrl+Enter` writes back a single comma-separated line, live "N value(s) recognized" footer); the icon appears only on value boxes that split multiple values. Full details in [Wrapper → SQL Preview · Multi-value input and collection literal expansion](/en/features/wrapper-preview#multi-value-input-and-collection-literal-expansion).
+
 The "Empty parameter fill strategy" radio under "SQL Preview" in settings (Placeholder `?` (default) / NULL literal / empty string) decides what a signature-typed parameter row yields when left empty. The default keeps the `?` as a to-be-filled hint — NULL silently filters rows away (e.g. `amount >= NULL` never matches), which is easy to miss; switch to NULL / empty string when you need directly executable SQL.
 
 ::: details Type recognition boundaries (When to read: a warning shows up or a mock value looks wrong)

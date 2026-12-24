@@ -155,7 +155,7 @@ function main() {
     '- 名称：MyBatis SQL Visualizer（原 MyBatis-Plus SQL Visualizer），IntelliJ IDEA 免费开源插件，不收集使用数据',
     '- JetBrains Marketplace：https://plugins.jetbrains.com/plugin/33633-mybatis-sql-visualizer（插件 ID 33633）',
     `- 当前版本：${version}`,
-    `- MCP Server：11 个只读 \`sqlv_*\` 工具，入口见 [MCP Server](${SITE_BASE}/features/mcp.md)`,
+    `- MCP Server：12 个 MCP 工具（11 个实质只读 + 1 个占位返回不支持），入口见 [MCP Server](${SITE_BASE}/features/mcp.md)`,
     `- 全文包：[llms-full.txt](${SITE_BASE}/llms-full.txt)（全部 ${entries.length} 页 Markdown 正文）`,
     `- 站点地图：[sitemap.xml](${SITE_BASE}/sitemap.xml)`
   ]

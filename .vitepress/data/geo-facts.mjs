@@ -4,7 +4,7 @@
 const IDE = 'IntelliJ IDEA 2024.3+'
 const FREE = '免费开源 · 无遥测'
 const DIALECTS = '15 种方言'
-const MCP = '11 个只读 MCP 工具'
+const MCP = '12 个 MCP 工具'
 const MARKETPLACE = 'Marketplace ID 33633'
 const DIALECTS_PAGINATION = '15 种方言分页'
 const TRIGGER = 'gutter 图标 / Alt+Shift+Q'
@@ -13,7 +13,7 @@ const NO_DB = '不启动项目 / 不连数据库'
 const IDE_EN = 'IntelliJ IDEA 2024.3+'
 const FREE_EN = 'Free & open source · no telemetry'
 const DIALECTS_EN = '15 SQL dialects'
-const MCP_EN = '11 read-only MCP tools'
+const MCP_EN = '12 MCP tools'
 const MARKETPLACE_EN = 'Marketplace ID 33633'
 const DIALECTS_PAGINATION_EN = '15-dialect pagination'
 const TRIGGER_EN = 'Gutter icon / Alt+Shift+Q'
@@ -110,7 +110,7 @@ const GROUPS = [
     entries: [
       SHARED.mcp,
       fact('fact-ide-mcp', 'IDEA 2025.2+ 内置 MCP Server', 'IDEA 2025.2+ built-in MCP Server'),
-      fact('fact-groups', '拿 SQL 5 / 看库 2 / 执行前把关 4', 'Get SQL 5 / inspect DB 2 / pre-exec checks 4'),
+      fact('fact-groups', '拿 SQL 5 / 看库 2 / 执行前把关 5', 'Get SQL 5 / inspect DB 2 / pre-exec checks 5'),
       fact('fact-no-code', '不改项目代码，零额外配置', 'No project code or extra config')
     ]
   },

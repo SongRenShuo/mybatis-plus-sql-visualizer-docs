@@ -11,13 +11,13 @@ import GeoFacts from '../../.vitepress/theme/components/GeoFacts.vue'
 
 <GeoFacts />
 
-All settings are located at `Settings > Tools > SQL Visualizer`. The search box at the top-left of the Settings dialog finds these entries directly — every plugin setting is registered with the IDE settings search index. The plugin landing page has its own search box on top of that; both index the same data and return the same hits.
+All settings are located at `Settings > Tools > SQL Visualizer`. The search box at the top-left of the Settings dialog finds these entries directly — every plugin setting is registered with the IDE settings search index. The plugin landing page has its own search box on top of that; both index the same data and return the same hits. Some long Chinese labels also register short aliases (searching "模块名" or "启动类名" hits "Show module#main class before the source location"), and the alias index takes effect after an IDE restart.
 
 ![SQL Visualizer main settings page (Tools > SQL Visualizer)](/demo/settings.webp)
 
-The bottom of the top-level "SQL Visualizer" settings page carries a **capability matrix** — four lines stating what the plugin does: runtime capture of real parameters and timings, static pre-execution reconstruction without a database, eleven MCP tools for AI agents, and where the compatibility matrix and docs live.
+The bottom of the top-level "SQL Visualizer" settings page carries a **capability matrix** — four lines stating what the plugin does: runtime capture of real parameters and timings, static pre-execution reconstruction without a database, twelve MCP tools for AI agents, and where the compatibility matrix and docs live.
 
-![Capability matrix at the bottom of the settings landing page (runtime capture / preview without a DB / eleven MCP tools / compatibility matrix and docs)](/demo/settings-landing.webp)
+![Capability matrix at the bottom of the settings landing page (runtime capture / preview without a DB / twelve MCP tools / compatibility matrix and docs)](/demo/settings-landing.webp)
 
 No IDE restart needed: re-trigger a preview and the new settings apply.
 
@@ -101,7 +101,8 @@ The default keeps `?` as a to-be-filled hint, avoiding NULL silently filtering r
 | JAR Business-Frame Prefixes | Empty | Package prefixes of in-house business tool libraries that run as dependency JARs (one per line): once registered, source jumps land on the SQL line inside the tool class instead of the upper caller line; use together with "Source-Capture Frame Skip Prefixes" |
 | Timestamp Display | On | Whether the time column appears in the entry list |
 | Timestamp Source | Log time | "Log time" shows the original time parsed from the log line (common formats recognized automatically, falling back to capture time when absent); "Capture time" shows when the plugin captured the log. The timestamp format setting applies to both sources alike |
-| Show class#method in source position | Off | Appends a method segment after each entry's source position (e.g. `[UserMapper#selectById]`): the console bridge takes the captured mapper statement id, enhanced capture takes the business method from the call stack; entries without method info stay unchanged. See [SQL Log](/en/features/sql-log) |
+| Show class#method in source position | Off | Appends a method segment after each entry's source position (e.g. `[UserMapper#selectById]`): the console bridge takes the captured mapper statement id, enhanced capture takes the business method from the call stack; entries without method info stay unchanged; distinct from "Show module#main class before the source location" (before the source position). See [SQL Log](/en/features/sql-log) |
+| SQL display mode | Keyword Wrap | Three modes — Single Line / Keyword Wrap / Formatted — applying to both the SQL Log and SQL History lists; right-click "Copy SQL (by Display Mode)" reshapes the copied text according to the current mode (no masking and no 160-character Single Line summary), while the old "Copy SQL" and Ctrl+C always copy plain SQL. See [SQL Log · Copy SQL (by Display Mode)](/en/features/sql-log#copy-sql-by-display-mode) |
 | Dedup Window | 60000 ms | Same SQL (whitespace-insensitive) doesn't reappear within the window; toggling "Remove duplicate SQL" trims existing duplicates immediately |
 | Duration Prefix | `Time:` | Custom prefix for parsing execution time from logs (compatible with p6spy / MyBatis-Plus timing output) |
 | Slow Query Threshold | 1000 ms | Durations at or above this are flagged as slow queries in red |
@@ -145,6 +146,7 @@ The three are independent: clearing preview history does not delete parameter sn
 | Show One-Time Hint on First SQL Capture | On | The onboarding pointer to the SQL log tool window appears **at most once per machine**; it is skipped when the log window is already open, when this capture just auto-expanded it, or when the toggle is off |
 | Also show preview icons at call sites (one level up) | Off | When on, iBatis callers (call lines such as `entity.qryXxx(...)`) and call lines that forward HQL to a helper get an SQL preview icon too, producing the same output as the definition site. Off by default: the lookup costs one extra method resolution, and when a method contains several statements clicking lets you choose. See [iBatis 2.x SQL Preview & Navigation](/en/features/ibatis-preview.md) |
 | Show One-Time Hint When SQL Dialect Can't Be Determined | On | Opening a file containing SQL runs one background dialect inference; only a true dead end (no data source, project configuration, dependency coordinates, nor syntactic features to go on) pops a hint — stating that previews render with the MySQL fallback and will differ on Oracle / PostgreSQL / SQL Server — with two actions: "Open dialect settings" (opens plugin settings and highlights the dialect row) and "Don't remind for this project" (permanent silence). At most one hint per machine; ambiguous or conflicting dialects never trigger it |
+| Show module#main class before the source location | Off | On adds a `[module#MainClass]` fragment before the source file:line of each SQL entry, e.g. `[mybatis-plus-join-demo#JoinDemoApplication] [UserMapper.java:41]`. The module is the one containing the main class; the main class comes from the launched Java application (collected by the IDE at attach time on the enhanced-capture channel; console-bridge entries, old logs and unattached processes are shown as before). Distinct from "Show class#method in source position" (after the source position). See [SQL Log · Launch Identity & Filtering by Launch Class](/en/features/sql-log#launch-identity-filtering-by-launch-class) |
 | Execution Console | Prepare on demand (with shortcut) | Opening a preview shows only the SQL; the execution console is built on first execution. Building it writes a dialect-mapped temp file that can briefly put the project into index mode, so by default that cost is deferred. To see the console first, or switch data source before running, click "Show execution console" on the preview panel's status row — it builds the console and runs nothing. The other two options: "Prepare on demand (no shortcut)" drops that link; "Prepare when the preview opens" restores the old behavior. Background: [Wrapper Preview · Execute SQL](/en/features/wrapper-preview.md#execute-sql) |
 | UI Language | Simplified Chinese | Plugin UI language (English / Follow System selectable) |
 | Shortcuts | `Alt+Shift+Q` / `Alt+Shift+J` | SQL preview / SQL → Java respectively |
@@ -164,15 +166,15 @@ The three are independent: clearing preview history does not delete parameter sn
 
 ## MCP Tools
 
-![Settings page, MCP subpage: the master switch, MCP output masking, and a per-tool enable checkbox for each of the eleven read-only tools](/demo/settings-mcp.webp)
+![Settings page, MCP subpage: the master switch, MCP output masking, and a per-tool enable checkbox for each of the twelve tools](/demo/settings-mcp.webp)
 
-The plugin exposes 11 read-only tools to AI agents (Claude Code / Cursor / AI Assistant, etc.) through the platform's MCP Server; the "MCP Tools" subpage in settings provides the gating:
+The plugin exposes 12 tools to AI agents (Claude Code / Cursor / AI Assistant, etc.) through the platform's MCP Server: 11 functionally read-only tools plus 1 stub (`sqlv_index_stats` is an OpenIDEA-edition-only index channel that always returns `unsupported` in the IntelliJ edition and produces no statistics). The "MCP Tools" subpage in settings provides gating for all 12:
 
 For the tool surface and version requirements, see [MCP Server Tools](/en/features/mcp).
 
 - Master switch: enable/disable the plugin's MCP functionality as a whole
-- Per-tool enable/disable for all eleven tools, plus "Enable All / Disable All" quick buttons
-- Changes take effect immediately — no IDE restart needed; disabled tools are not just removed from the list — the execution entry re-checks the switches before every call, so an external session calling a disabled tool by name gets a `TOOL_DISABLED` error
+- Per-tool enable/disable for all twelve tools (`sqlv_render_sql`, `sqlv_render_logs`, `sqlv_crud_sql`, `sqlv_reverse_sql`, `sqlv_history_search`, `sqlv_schema_context`, `sqlv_explain`, `sqlv_check_sql`, `sqlv_mapper_check`, `sqlv_rollback_plan`, `sqlv_perf_advice`, and the always-`unsupported` `sqlv_index_stats`), plus "Enable All / Disable All" quick buttons
+- Changes take effect immediately — no IDE restart needed; disabled tools are not just removed from the list — the execution entry re-checks the switches before every call, so an external session calling a disabled tool by name gets a `tool_disabled` error (the old uppercase code is kept in `aliases`)
 - These switches gate the plugin's own tools only; the IDE-wide "Enable MCP Server" toggle under Tools → MCP Server is the platform master switch (other plugins and platform tools share the same service), and the two are independent — with the plugin's switch off, the platform service keeps running, while the plugin removes the `sqlv_*` tools from the agent's tool list dynamically through the platform's tool-filter extension, no restart needed
 
 ## Project-Level Settings
@@ -188,22 +190,31 @@ For the tool surface and version requirements, see [MCP Server Tools](/en/featur
 
 ## Update & Diagnostics
 
-| Setting | Default | Description |
-|---------|---------|-------------|
-| Early access: enable Gitee update channel | Off | When enabled, silently checks the Gitee update channel (beta & early stable releases) on IDE launch and notifies only when an update is available; when off, stable updates come from JetBrains Marketplace |
-| Update source | - | Shows the update source the platform has registered for the plugin: JetBrains Marketplace / custom repository / not registered. When not registered, "Fix source" writes the entry in one click; when pinned to a custom repository, "Use Marketplace updates" hands it back to the platform — a custom source excludes Marketplace stable releases, while beta builds keep working |
-| Ignore This Version | - | Notification action to skip startup reminders for the current version (persisted across restarts); manual checks in settings are unaffected |
-| Check Update / Download & Install | - | Manual check, one-click download & install; "Check for Updates" also asks Marketplace for stable releases on top of the beta manifest and offers whichever is newer. The new version hot-swaps into the running IDE and takes effect immediately (no restart), with automatic fallback to the restart script when dynamic install isn't supported or any step fails — never left in an intermediate state; a failed check distinguishes "network unreachable / update channel 404 / already up to date", with Marketplace and Gitee Releases fallback links in the 404 case |
-| Plugin Cache | - | Show cache size and entry count (entity lookup / resolution / Wrapper preview, all scopes), one-click clear |
-| Report a Problem / Feedback Pool | - | Manual feedback entry, opening a report dialog straight to the [feedback pool](/en/about/feedback); type / category / description required; IDE and plugin versions are attached automatically |
-| Internal Build Number | - | Unique per build, one-click copy for bug reports |
-| Settings Import / Export | - | Import / export settings as JSON; covers global settings only (project-level settings are not included), with the result shown inline next to the buttons |
+The "About" subpage of settings is arranged as three grouped cards — **"Version & updates"** (which version is installed and whether a newer one exists), **"Local packages"** (intranet / offline: install a package from a folder) and **"Diagnostics & maintenance"** (useful when reporting an issue) — with "Early access: enable Gitee update channel" and the feedback entry on a bottom row; status lines are colour-coded with thin borders to distinguish states.
+
+| Card | Setting | Default | Description |
+|------|---------|---------|-------------|
+| Version & updates | Update source | - | Shows the update source the platform has registered for the plugin: JetBrains Marketplace / custom repository / not registered. When not registered, "Fix source" writes the entry in one click; when pinned to a custom repository, "Use Marketplace updates" hands it back to the platform — a custom source excludes Marketplace stable releases, while beta builds keep working |
+| Version & updates | Ignore This Version | - | Notification action to skip startup reminders for the current version (persisted across restarts); manual checks in settings are unaffected |
+| Version & updates | Check Update / Download & Install | - | Manual check, download & install; "Check for Updates" also asks Marketplace for stable releases on top of the beta manifest and offers whichever is newer. **Routed by source**: the notification's "Install Now" and the settings install button for a Marketplace manifest hand off to the IDE's built-in plugin installer (T1 triggers the platform update directly; on failure or when the platform already has a pending update, it falls back to opening the IDE Plugins page); the Gitee direct-install channel is unchanged. When the hot-update pre-check finds the plugin cannot be loaded without a restart, it falls back to restart-to-apply — no "never restart" promise; a failed check distinguishes "network unreachable / update channel 404 / already up to date", with Marketplace and Gitee Releases fallback links in the 404 case |
+| Local packages | Local install-package directory | empty | Points to a folder holding plugin zip packages; the plugin detects the highest usable version and can install it — restart-free when the platform supports it and the pre-check passes, otherwise falling back to restart-to-apply. See [Offline & Intranet · Local install-package directory](/en/guide/offline#local-install-package-directory) |
+| Diagnostics & maintenance | Plugin Cache | - | Show cache size and entry count (entity lookup / resolution / Wrapper preview, all scopes), one-click clear |
+| Diagnostics & maintenance | Report a Problem / Feedback Pool | - | Manual feedback entry, opening a report dialog straight to the [feedback pool](/en/about/feedback); type / category / description required; IDE and plugin versions are attached automatically |
+| Diagnostics & maintenance | Internal Build Number | - | Unique per build, one-click copy for bug reports |
+| Diagnostics & maintenance | Settings Import / Export | - | Import / export settings as JSON; covers global settings only (project-level settings are not included), with the result shown inline next to the buttons |
+| Bottom row | Early access: enable Gitee update channel | Off | When enabled, silently checks the Gitee update channel (beta & early stable releases) on IDE launch and notifies only when an update is available; when off, stable updates come from JetBrains Marketplace |
+
+The update notification drops the easily misread beta-channel paragraph and keeps a single "Install Now" install button (routed by source), while "Ignore This Version", "Later" and "View Gitee Releases" stay as before; the silent-upgrade hint banner inside the "Version & updates" card on the settings page remains. The Marketplace compatibility badge is an install-state fact and not an installation criterion.
+
+::: details Dual-source check budget and hot-update pre-check (When to read: checks take a while, or you wonder why a restart is sometimes still required)
+"Check for Updates" probes two sources with the Gitee manifest first: if the manifest already carries a version newer than the installed one, it short-circuits and skips the Marketplace probe; only when the manifest is up to date or unavailable does it probe Marketplace and take the higher version. The Marketplace probe fetches a small page first (`size=5`, falling back to `size=20` only when no compatible release is on the first page), with a 4s total budget. Installation first runs the platform's `validateCanLoadWithoutRestart` / `checkCanLoadWithoutRestart` pre-check: when loadable it hot-swaps into the running IDE, otherwise it falls back to restart-to-apply.
+:::
 
 ::: details Same-id copies found during install (When to read: updates keep falling back to "restart required", or an old copy of the plugin refuses to uninstall)
 When several directories under the plugins directory carry the same plugin id, the platform can only unload one of them, so an in-place update always falls back to a restart. The update page lists the copies and offers "Quarantine and retry": the extra copies are moved to a quarantine folder outside the plugins directory (kept, never deleted) and the install is retried once. When the copies were quarantined automatically this time, one restart is needed for the platform to forget the old registration; after that, later updates apply without a restart again.
 :::
 
-The settings page's "Update & Diagnostics" area (`Settings > Tools > SQL Visualizer > About`) gathers these entries in one place, and "Report a Problem…" opens this dialog:
+The "Diagnostics & maintenance" card (`Settings > Tools > SQL Visualizer > About`) gathers the feedback entry, and "Report a Problem…" opens this dialog:
 
 ![SQL Visualizer "Report to the feedback pool" dialog: title, type, category and description are required, an exception-stack .txt can be attached, nickname and email are optional, and it supports anonymous submission or handing off to the browser](/demo/feedback-dialog.webp)
 
@@ -211,4 +222,4 @@ The settings page's "Update & Diagnostics" area (`Settings > Tools > SQL Visuali
 "Report a Problem / Feedback Pool": by default only the exception class name and a stack-frame summary are prefilled; the full exception message and complete stack, plus the stack attachment, are opt-in checkboxes — uploaded only when checked, and they may contain local paths and class names. The same exception is deduplicated for 24 hours; the Help menu's "SQL Visualizer Feedback / Feedback Pool" entry and the IDE's internal error dialog offer one-click reporting too; reporting several entries selected in the IDE error list merges them into a single post (items beyond the rate-limit threshold are queued and sent staggered automatically); when a submission is rejected the dialog stays open and the status line shows the exact reason returned by the server — fix it and retry directly.
 :::
 
-> After a no-restart update, if the IDE shows an info-level "plugin was not completely unloaded" notice: it is a one-time notice from the IDE's GC watch window over the old classloader — the new plugin instance has fully taken over (extension points / services all rebuilt), the old instance is only transiently memory-resident and clears on the next IDE restart, with no functional impact.
+> When a hot update succeeds and the IDE shows an info-level "plugin was not completely unloaded" notice: it is a one-time notice from the IDE's GC watch window over the old classloader — the new plugin instance has fully taken over (extension points / services all rebuilt), the old instance is only transiently memory-resident and clears on the next IDE restart, with no functional impact; if the hot-update pre-check says the plugin cannot be loaded without a restart, follow the platform prompt to restart.

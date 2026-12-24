@@ -80,14 +80,16 @@ List<UserEntity> list = userRepository.findAllByParams(params);
 | `_ne` / `_neq` / `_noteq` | `<>` |
 | `_gt` / `_greaterthan`、`_ge` / `_gte`、`_lt` / `_lessthan`、`_le` / `_lte` | `>`、`>=`、`<`、`<=` |
 | `_like` / `_contains` / `_contain` | `LIKE`，值两侧加 `%` |
-| `_likeLeft` / `_endsWith` / `_endWith` | `LIKE`，值左侧加 `%` |
-| `_likeRight` / `_startsWith` / `_startWith` | `LIKE`，值右侧加 `%` |
+| `_likeLeft` / `_endsWith` / `_endWith` / `_likeL` | `LIKE`，值左侧加 `%` |
+| `_likeRight` / `_startsWith` / `_startWith` / `_likeR` | `LIKE`，值右侧加 `%` |
 | `_likeExact` / `_streq` | `LIKE`，不加 `%` |
 | `_notLike` / `_notContains` | `NOT LIKE` |
 | `_in` / `_notIn` | `IN (...)` / `NOT IN (...)` |
 | `_isNull` / `_null`、`_isNotNull` / `_notNull` | `IS NULL` / `IS NOT NULL` |
 | `_between` / `_notBetween` | `BETWEEN ? AND ?` |
 | `_orderBy` / `_sort`、`_asc`、`_desc`、`_groupBy` | 进 ORDER BY / GROUP BY，不进 WHERE；`_orderBy` 的值写 `"desc"` 才降序，其余升序 |
+
+条件 Map 由局部变量逐条 `put` / `putAll` 拼出时，按源码顺序合并初始化条目与后续变更还原完整 WHERE；静态判不出的条件块 / 循环内 `put`、`putAll` 源不可解析等形态不猜，已知条目照常出 SQL 并附非阻断降级提示（写预览同样带提示）。通用基类的 Map 参数查询也能解析。IN 场景的值框右侧内嵌列表图标，点开多值对话框（空框「粘贴多个值」/ 非空「编辑多个值」，回显当前值、不读剪贴板、`Ctrl+Enter` 写回单行逗号分隔，底部实时「已识别 N 项」）；完整口径见 [Wrapper → SQL 预览 · 多值输入与集合字面量展开](./wrapper-preview#多值输入与集合字面量展开)。
 
 ::: details 不猜的三种情况（何时看：Map 参数预览缺条件或不出 SQL 时）
 - 未知后缀只给一条「不支持的后缀: xxx」的提示并跳过这个 key，不出一条猜出来的 SQL
@@ -105,6 +107,7 @@ List<UserEntity> list = userRepository.findAllByParams(params);
 ## JPQL / HQL 深化
 
 - JOIN 关系解析：关联路径按实体映射展开为真实 ON 条件，JOIN 图可视化可用
+- 逗号式内连接 `FROM A a, B b`：副表 `B` 不再漏映射，表名 / 列名按实体映射展开，`SELECT b` 照常展开为副表列清单
 - 子查询、聚合、`UPDATE` / `DELETE` JPQL（含 `@Modifying`）完整支持
 - `SELECT u` 裸实体别名自动展开为列清单（详见 [XML / HQL 动态 SQL 预览](./xml-preview)）
 - 无别名形态的 HQL 同样映射：`WHERE stationCode = ?` 这类裸属性转列名（`STATION_CODE = ?`），嵌入段（如 `updateInfo.BE_DELETE`）占限定符位时按嵌入映射产出裸列名，与 Hibernate 真实语义一致

@@ -81,14 +81,16 @@ The statement kind follows the method name, and the entity comes from the receiv
 | `_ne` / `_neq` / `_noteq` | `<>` |
 | `_gt` / `_greaterthan`, `_ge` / `_gte`, `_lt` / `_lessthan`, `_le` / `_lte` | `>`, `>=`, `<`, `<=` |
 | `_like` / `_contains` / `_contain` | `LIKE` with `%` on both sides of the value |
-| `_likeLeft` / `_endsWith` / `_endWith` | `LIKE` with `%` on the left of the value |
-| `_likeRight` / `_startsWith` / `_startWith` | `LIKE` with `%` on the right of the value |
+| `_likeLeft` / `_endsWith` / `_endWith` / `_likeL` | `LIKE` with `%` on the left of the value |
+| `_likeRight` / `_startsWith` / `_startWith` / `_likeR` | `LIKE` with `%` on the right of the value |
 | `_likeExact` / `_streq` | `LIKE` with no `%` |
 | `_notLike` / `_notContains` | `NOT LIKE` |
 | `_in` / `_notIn` | `IN (...)` / `NOT IN (...)` |
 | `_isNull` / `_null`, `_isNotNull` / `_notNull` | `IS NULL` / `IS NOT NULL` |
 | `_between` / `_notBetween` | `BETWEEN ? AND ?` |
 | `_orderBy` / `_sort`, `_asc`, `_desc`, `_groupBy` | go to ORDER BY / GROUP BY, not WHERE; `_orderBy` sorts descending only when its value is `"desc"`, otherwise ascending |
+
+Condition Maps assembled through local `put` calls and `putAll` are restored by merging initialization entries with later changes in source order, so the WHERE clause is no longer reduced to an empty Map or just the first fragment. Shapes that cannot be resolved statically (`put` inside a conditional block or loop, an unresolvable `putAll` source) are never guessed: known entries still produce SQL with a non-blocking degradation note; write (UPDATE / DELETE) previews carry that note too. Map-parameter queries on a generic superclass resolve as well. IN value boxes carry the embedded list icon for the multi-value dialog (empty box "Paste multiple values" / non-empty "Edit multiple values", current value carried over, no clipboard read, `Ctrl+Enter` writes back a single comma-separated line, live "N value(s) recognized" footer); full details in [Wrapper → SQL Preview · Multi-value input and collection literal expansion](/en/features/wrapper-preview#multi-value-input-and-collection-literal-expansion).
 
 ::: details Three cases where it refuses to guess (When to read: a Map-parameter preview lacks a condition or produces no SQL)
 - An unknown suffix only produces a notice naming it and skips that key — no SQL is invented for it
@@ -106,6 +108,7 @@ The statement kind follows the method name, and the entity comes from the receiv
 ## JPQL / HQL Deepening
 
 - JOIN resolution: association paths expand into real ON conditions via entity mappings; the JOIN diagram works too
+- Comma-style inner joins `FROM A a, B b`: the secondary table `B` is no longer left unmapped — table and column names resolve through entity mappings, and `SELECT b` expands to the secondary entity's column list as usual
 - Subqueries, aggregates, `UPDATE` / `DELETE` JPQL (incl. `@Modifying`) fully supported
 - Bare entity alias in `SELECT u` auto-expands to the column list (see [XML / HQL Dynamic SQL Preview](/en/features/xml-preview))
 - Alias-free HQL maps as well: bare properties like `WHERE stationCode = ?` convert to column names (`STATION_CODE = ?`), and embedded segments (e.g. `updateInfo.BE_DELETE`) occupying the qualifier position produce bare column names per the embedded mapping — matching real Hibernate semantics

@@ -47,6 +47,7 @@ See [Wrapper preview](/en/features/wrapper-preview) · [XML preview](/en/feature
 - Right-click CRUD SQL generation from an entity class or database table
 - Batch-operation parameter panel with per-column checkboxes
 - One-click rollback SQL from the preview, portable CRUD / rollback SQL export
+- Commenting inside injected `<select>` bodies: Ctrl+/ line comment `-- ` (press again to strip) and Ctrl+Shift+/ block comment `/* */`; Ctrl+J custom template context (`cd` / `co`) inside `<select>` bodies and `<if test>` attributes
 
 See [SQL → Java](/en/features/sql-to-java) · [Code completion](/en/features/code-completion) · [CRUD SQL](/en/features/crud-sql) · [Batch operations](/en/features/batch-operation)
 
@@ -59,12 +60,13 @@ See [SQL → Java](/en/features/sql-to-java) · [Code completion](/en/features/c
 - Persistent SQL history tab: two-level navigation, favorites and pins, regex search, history diff
 - Three display modes, multi-select bulk copy, masking on display and export
 - Enhanced capture (premain capture-from-start, JDBC interface matching as fallback)
+- Launch identity and filtering by launch class: `showLaunchIdentityInLogList` off by default; when on, `[module#mainClass]` prefixes the source position and the type popup can filter by launch class
 
 See [SQL log](/en/features/sql-log)
 
 ### Platform & ecosystem
 
-- MCP Server with eleven read-only tools
+- MCP Server with 12 MCP tools: 11 functional read-only + 1 always returning unsupported (`sqlv_index_stats` is OpenIDEA-edition only); unified JSON envelope (`data.text` preserves the legacy text, lowercase error codes with `aliases`)
 - SQL sharing (Markdown / HTML / executable SQL)
 - Settings import / export with per-project overrides
 - Gitee early-access channel, restart-free self-update, local install-package directory (install from an intranet folder of zips)

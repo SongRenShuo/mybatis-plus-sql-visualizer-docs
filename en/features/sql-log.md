@@ -125,7 +125,7 @@ Left to right, the SQL log tab's toolbar carries: capture, manage suppression ru
 - SQL summaries in the list are lexically colored: keywords, table names, strings, numbers and comments each in their own color; timestamps are dimmed gray, while durations are colored relative to the slow-query threshold
 - Durations on enhanced-capture entries are the real measured execution time (millisecond-accurate); console capture instead parses them from the log, supporting p6spy `elapsed`, MyBatis-Plus `Time:` output and a custom time prefix (configurable in settings, default `Time:`). The two sources are distinguishable in the list — a parsed approximation is prefixed with `~`, while a measured value is shown as-is
 - When the debugger suspends the application inside the same measurement window, enhanced-capture durations are reduced by the overlap between the suspension and that window: leaving the app at a breakpoint for ten minutes does not record that statement as a very slow query
-- With slow-query threshold T (default 1000ms, adjustable), durations `< T/2` are green, `T/2 ≤ duration < T` are orange, and `≥ T` are red; unknown durations are gray. A slow-query counter appears when slow queries are detected
+- With slow-query threshold T (default 1000ms, adjustable), durations `< T/2` are green, `T/2 ≤ duration < T` are orange, and `≥ T` are red; unknown durations are gray. A slow-query counter appears when slow queries or network-suspect entries are detected (entries with abnormal endpoint network readings are excluded from "Slow N", see "Slow Queries & Performance Advice" below)
 - The icon group on the left of the list provides sorting by time, duration and line number, plus same-structure clustering and grouping by target database; time and duration support ascending / descending order
 
 The clip below shows SQL log list colors, truncation of long SQL statements, and a clustering badge for five statements with the same structure. For pausing and resuming tail following, see "Scroll to Bottom & Tail Following" below.
@@ -160,11 +160,15 @@ The criterion is twofold: either the column-name hint matches (`password` / `pwd
 
 Hunting a slow SQL has two steps: **find it** in the list, then **understand it** in the preview.
 
-**Find it in the list** (details in the previous section): entries whose duration reaches the slow-query threshold (default 1000ms, configurable in settings) have their duration marked red, not the entire row, and are counted as slow queries. Use the "All" dropdown to show only slow queries, or switch to "duration descending" using the left-side icon group to bring the slowest ones to the top. Repeated statements are also clustered — **once three entries share the same structure**, a "same shape (N)" badge appears on the meta line, and right-clicking it opens a focus tab showing only that shape. Different literals still count as the same structure (`IN ('a')` and `IN ('b')` group together), so an N+1 loop becomes obvious at a glance. The log page and the History page share these markers.
+**Find it in the list** (details in the previous section): entries whose duration reaches the slow-query threshold (default 1000ms, configurable in settings) have their duration marked red, not the entire row. Use the "All" dropdown to show only slow queries, or switch to "duration descending" using the left-side icon group to bring the slowest ones to the top. The slow-query counter applies network attribution: a credential-free TCP connect RTT probe runs against the entry's `host:port` endpoint, and when the endpoint reading is abnormal that entry is **excluded from "Slow N"**, carrying an orange "[network link {0}ms]" or "[network probe timeout]" badge while the toolbar shows "Slow {0} (network-suspect {1})"; the "Only slow queries" filter still **filters solely by the duration threshold** and does not exclude network-suspect entries. When a driver exposes no endpoint reading or readings aren't comparable, the check fails open and the entry still counts toward "Slow N". Repeated statements are also clustered — **once three entries share the same structure**, a "same shape (N)" badge appears on the meta line, and right-clicking it opens a focus tab showing only that shape. Different literals still count as the same structure (`IN ('a')` and `IN ('b')` group together), so an N+1 loop becomes obvious at a glance. The log page and the History page share these markers.
 
 <GifPlayer src="/demo/slow-query-highlight.gif" alt="Slow-query durations appear in red, the panel shows a slow-query count, and the All dropdown is used to show only slow queries" />
 
 <GifPlayer src="/demo/n1-badge.gif" alt="Looping a single-row lookup on the same table five times: the list fills with structurally identical SELECTs differing only in the WHERE id value, the meta line reports the same-shape count, and the context menu offers 'Show Only Same Shape'" />
+
+::: details Network-attribution criteria and Registry keys (When to read: the slow-query count differs from expectations, or you want to tune the link-probe threshold)
+The network baseline is the TCP connect round-trip time to the database endpoint `host:port` (credential-free; it does not run a benchmark SQL on your connection or open a new database connection), compared against the baseline of recent successful samples; a probe timeout, absolute anomaly or relative spike marks the entry as network-suspect. Only enhanced-capture entries carry an endpoint — console and history-read entries have no endpoint reading and always fail open into "Slow N". Master-switch Registry key `sqlvis.log.networkLatencyAttribution` (default `true`), absolute anomaly threshold `minAbnormalMs` (default `80`, full key `sqlvis.log.networkLatencyAttribution.minAbnormalMs`).
+:::
 
 #### The suspected N+1 badge
 
@@ -220,6 +224,17 @@ The "Show timestamp" switch controls whether the time column appears. The timest
 ### Show Class#Method in the Source Position (optional)
 
 With "Show class#method in the source position" enabled under the "SQL Log" group in settings (off by default), each entry's source position gains a method segment, e.g. `[OrderServiceImpl.java:41] [UserMapper#selectById]`. The console bridge channel takes the captured mapper statement id; the enhanced-capture channel takes the business method from the call stack. Entries without method info stay unchanged.
+
+### Launch Identity & Filtering by Launch Class
+
+With "Show module#main class before the source location" (off by default) enabled, each entry gains `[module#MainClass]` **before** its source position, e.g. `[mybatis-plus-join-demo#JoinDemoApplication] [UserMapper.java:41]`. The module is the one containing the main class, and the main class comes from the Java application launched (collected by the IDE at attach time on the enhanced-capture channel; console-bridge entries, old logs and unattached processes are shown as before). It is a different setting from "Show class#method after the source location" (`[Class#method]` **after** the source position) above — with both on, the order is `[module#MainClass] [File.java:line] [Class#method]`.
+
+The type-filter popup gains a "Filter by launch class" section right after "Only slow queries": nothing checked = no filter; once checked, only SQL from the selected launch classes is kept and entries without launch-class identity are truthfully filtered out. Checking a box refreshes the list immediately without closing the popup.
+
+::: details Popup details and settings search aliases (When to read: the popup layout looks odd, or you cannot find the switch in settings)
+- Launch-class options are prefixed with the blue IDE class icon (matching the native class view, with native checkbox semantics intact); the hint wraps explicitly at Chinese punctuation into a fixed 220px-wide multi-line label, keeping the popup around 260px wide instead of half the screen.
+- IDE settings search supports short Chinese aliases "模块名" and "启动类名" (plus "启动类", "来源位置" and "模块名#启动类名") to hit this switch; the alias index is registered by a runtime Contributor and **takes effect after an IDE restart**. The settings page's local search and the IDE settings search share the same list.
+:::
 
 ### CRUD Type Color Markers
 
@@ -359,6 +374,10 @@ The "List display" dropdown under the "SQL Log" group in settings controls how S
 
 The SQL log page and the History page share the same setting, which survives IDE restarts. In any mode, Ctrl+C on a selected entry copies the plain SQL, not the rendered text.
 
+### Copy SQL (by Display Mode)
+
+The right-click menu of both the SQL log list and the History page's second-level list gains **one** extra entry, "Copy SQL (by Display Mode)", right after the existing "Copy SQL" (not a three-item submenu): its output follows the "SQL display mode" setting (`logListSqlDisplayMode`, three modes: Single Line / Keyword Wrap / Formatted, default Keyword Wrap) and only reshapes the text — Single Line keeps the full text, Keyword Wrap breaks at main clauses, Formatted expands everything. It carries **neither display masking nor the 160-character Single Line summary**, so the copied SQL stays executable; the old "Copy SQL" and Ctrl+C always copy the plain SQL and are unaffected by the display mode.
+
 ### Entry Selection, Quick Preview & Double-Click Dialog
 
 <GifPlayer src="/demo/sql-click-preview.gif" alt="SQL entry selection, copying and full preview demo; single-click now only selects by default, and the bottom quick preview must be explicitly enabled in the toolbar" />
@@ -366,7 +385,7 @@ The SQL log page and the History page share the same setting, which survives IDE
 Entry actions are consistent across the SQL log list, the History tab's second-level list and the history tool window:
 
 - **Single-click an entry**: only selects it by default, without opening a preview popup. The selected entry's SQL appears in the bottom preview area only after you explicitly enable "Quick Preview" in the toolbar
-- **Copy SQL**: select an entry and press Ctrl+C or right-click → "Copy" to get the full SQL, unaffected by truncation in the list summary
+- **Copy SQL**: select an entry and press Ctrl+C or right-click → "Copy" to get the full plain SQL, unaffected by truncation in the list summary; use right-click → "Copy SQL (by Display Mode)" when you want the output reshaped by the current display mode (see above)
 - **Multi-select batch copy**: after Ctrl / Shift multi-select, right-click → "Copy" copies all selected SQL at once (the menu item shows the count, e.g. "Copy selected SQL (3)", each statement semicolon-terminated and newline-joined)
 - **Double-click an entry**: opens the full preview dialog (same as Wrapper preview, supports parameter fill-in and formatting). The toolbar offers layout toggles — horizontal / vertical / keyword wrap — plus a "More" menu gathering low-frequency actions (import parameters, diff, share)
 
