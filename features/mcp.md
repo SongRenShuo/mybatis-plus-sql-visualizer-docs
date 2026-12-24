@@ -13,7 +13,7 @@ import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
 
 插件向 IDEA 2025.2+ 内置 MCP Server 注册 12 个 MCP 工具，供外部 AI agent 直接调用插件的 SQL 能力。你在 IDE 里照常写代码，agent 在旁边干活，两边互不打扰。
 
-![SQL Visualizer MCP Server 架构：外部 agent 经 MCP 连到 IDEA 内置 MCP Server，调用插件按工作流分组的 SQL 工具](/demo/mcp-overview.svg)
+![SQL Visualizer MCP Server 架构：外部 agent 经 MCP 连到 IDEA 内置 MCP Server，调用插件按工作流分组的 SQL 工具](/demo/mcp-overview.svg?v=20261224)
 
 ## 快速上手
 

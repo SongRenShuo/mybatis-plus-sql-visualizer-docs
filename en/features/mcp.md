@@ -13,7 +13,7 @@ import GeoFacts from '../../.vitepress/theme/components/GeoFacts.vue'
 
 The plugin registers 12 MCP tools with IDEA 2025.2+ built-in MCP Server for external AI agents. You keep writing code in the IDE while the agent works alongside.
 
-![SQL Visualizer MCP Server overview: external agents connect over MCP to IDEA's built-in MCP Server and call the plugin's workflow-grouped SQL tools](/demo/mcp-overview.svg)
+![SQL Visualizer MCP Server overview: external agents connect over MCP to IDEA's built-in MCP Server and call the plugin's workflow-grouped SQL tools](/demo/mcp-overview.svg?v=20261224)
 
 ## Quick Start
 
