@@ -84,6 +84,8 @@
               </h3>
               <span class="post-status-line">
                 <StatusBadge :status="post.status" :locale="locale" />
+                <!-- 发布版本号（管理员维护的 release_version）：仅已完成且有值时展示 -->
+                <span v-if="post.status === 5 && post.releaseVersion" class="post-release-tag">{{ t('releasedIn', locale, { n: post.releaseVersion }) }}</span>
                 <!-- 合并关系：源帖已被并入目标需求，点标签直接看目标帖 -->
                 <button
                   v-if="post.mergedInto"
@@ -161,6 +163,13 @@
                 @click.stop="selectPost(post.mergedInto!)"
               >
                 <FbIcon name="merge" :size="12" />{{ t('mergedInto', locale, { n: post.mergedInto }) }}
+              </UiChip>
+              <UiChip
+                v-if="post.status === 5 && post.releaseVersion"
+                tone="brand"
+                class="kb-release-tag"
+              >
+                {{ t('releasedIn', locale, { n: post.releaseVersion }) }}
               </UiChip>
             </template>
             <template #meta>
@@ -270,6 +279,8 @@ interface Post {
   isPinned: boolean
   /** 被并入的目标需求编号（后端 merged_into）；null/缺省表示未合并 */
   mergedInto?: string | null
+  /** 发布版本号（后端 release_version，管理员维护；已完成需求随哪个插件版本发布） */
+  releaseVersion?: string | null
 }
 
 const loading = ref(true)
@@ -821,6 +832,28 @@ async function copyPostNo(postNo: string) {
   outline: none;
   border-color: var(--ui-accent);
   box-shadow: 0 0 0 2px var(--ui-ring);
+}
+
+/* 发布版本徽章：绿色系，与周报/通知邮件的「已随 vX 发布」同款语义 */
+.post-release-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid #bbf7d0;
+  border-radius: var(--ui-radius-pill);
+  background: #ecfdf3;
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 600;
+  color: #15803d;
+  white-space: nowrap;
+}
+
+.kb-release-tag {
+  color: #15803d;
+  border-color: #bbf7d0;
+  background: #ecfdf3;
 }
 
 .post-meta {

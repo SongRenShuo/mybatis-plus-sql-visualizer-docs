@@ -21,6 +21,8 @@
           <FbIcon name="merge" :size="13" />{{ t('mergedInto', locale, { n: post.mergedInto }) }}
         </button>
         <span v-if="post.typeLabel" class="fd-type-chip"><FbIcon :name="typeIcon(post.type)" :size="14" /> {{ post.typeLabel }}</span>
+        <!-- 发布版本号（管理员维护的 release_version）：仅已完成且有值时展示，与用户填写的插件版本区分 -->
+        <span v-if="post.status === 5 && post.releaseVersion" class="fd-release-chip">{{ t('releasedIn', locale, { n: post.releaseVersion }) }}</span>
       </div>
       <h1 class="fd-title">{{ post.title }}</h1>
       <div class="fd-meta">
@@ -334,6 +336,8 @@ interface Post {
   /** 环境版本（选填，提交时用户选择或自定义，可空） */
   ideVersion?: string | null
   pluginVersion?: string | null
+  /** 发布版本号（后端 release_version，管理员维护；已完成需求随哪个插件版本发布） */
+  releaseVersion?: string | null
   tags: Array<{ name: string; color: string }>
   comments: Comment[]
   statusLogs: StatusLog[]
@@ -747,6 +751,18 @@ function formatSize(bytes: number): string {
   color: var(--vp-c-text-2);
   background: var(--vp-c-bg);
   border: 1px solid var(--vp-c-border);
+  border-radius: 9999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
+/* 发布版本徽章：绿色系，与周报/通知邮件的「已随 vX 发布」同款语义 */
+.fd-release-chip {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #15803d;
+  background-color: #ecfdf3;
+  border: 1px solid #bbf7d0;
   border-radius: 9999px;
   padding: 1px 8px;
   white-space: nowrap;
