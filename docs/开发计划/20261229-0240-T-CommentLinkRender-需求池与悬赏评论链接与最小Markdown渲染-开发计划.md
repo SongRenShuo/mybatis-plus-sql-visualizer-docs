@@ -59,3 +59,11 @@
 - 评论区 `white-space: pre-wrap` 与 `<br>` 叠加会双倍换行：接入 `v-html` 后需要把 `pre-wrap` 去掉或改用 `<br>` 单一口径（两仓实现时核对样式）。
 - 链接在代码块内被二次处理：必须先把 code 段整体替换为占位符再处理其余文本。
 - 管理后台 Element Plus 样式与 VitePress 样式变量不同，代码块底色需各仓自适。
+
+## 六、实施记录（2026-12-29 02:35–02:50）
+
+- 三 lane 并行（Alma Task developer）：docs `b3b4135`、admin `f5755a2`、jvtools-home `0af91a2`；每仓两条提交（立项 `f64e1ce` / `160d752` / `c26d30f` + 实施）。
+- 门禁读数：docs `node scripts/check-rich-text.mjs` PASS 18 / FAIL 0（反向两组恰红：去转义 14/4、放行 javascript: 17/1；`npx vitepress build --ignoreDeadLinks` 14.01s EXIT=0）；admin `npm test` 108 文件 1183 例全绿 + `typecheck` / `typecheck:tests` / `lint` 全绿（反向两组恰红）；jvtools-home `scripts/test-all.sh` 49 页 1869 例 0 失败（反向两组恰红；内联脚本语法 313 blocks OK）。
+- 部署：docs Pages `81a3dfbf`（首次 `npm run deploy` 因无 `CLOUDFLARE_API_TOKEN` 失败，改带 `.cf-token` 直跑 wrangler 成功）；admin Pages `5cbabcdd`；jvtools-home Pages `16cc7541`。
+- 线上复验：docs 公开页 FR-0064 临时评论（id 152，复验后已删）渲染出 2 个 `<a target="_blank" rel="noopener noreferrer">`、`<code>`、`<strong>`、`<h3>`、`<pre class="rt-pre">`，`<script>` 元素 0；工具站 `jvtools.cn/feedback/` 含 `renderRichText`；管理台线上 chunk `draftReset-DSU3sJQs.js` 含 `rt-pre`。
+- 推送：docs Gitee+GitHub `b3b4135`；admin Gitee `f5755a2`；jvtools-home Gitee `0af91a2`。
