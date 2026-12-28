@@ -2,24 +2,28 @@
 search: false
 title: T-DevProgressBoard 官网与管理后台项目开发实时看板开发计划
 date: 2026-12-28
-status: 已立项，待用户拍板与授权实施
+status: 已拍板，实施中（2026-12-28 18:04 用户令开工、测试、部署复验并推送远端）
 ---
 
 # T-DevProgressBoard：官网与管理后台项目开发实时看板开发计划
 
-> 立项时间：2026-12-28 17:21（UTC+8）。配套调研报告：[20261228-1721-项目开发实时看板大厂机制与双端可行性-调研报告.md](../调研报告/20261228-1721-项目开发实时看板大厂机制与双端可行性-调研报告.md)。
-> 阶段：**只立项、零代码改动、未提交不推送**。UI 形态按仓库 `docs/LESSONS.md` L12：争议方案先给用户看形态，绿灯读数不构成方向依据。
+> 立项时间：2026-12-28 17:21（UTC+8）；拍板与开工授权：2026-12-28 18:04（UTC+8）。配套调研报告：[20261228-1721-项目开发实时看板大厂机制与双端可行性-调研报告.md](../调研报告/20261228-1721-项目开发实时看板大厂机制与双端可行性-调研报告.md)；效果预览 `tmp/preview-dev-board/index.html`（静态示意，含官网公开侧 CI 面板与运行中动效、管理后台运营视图）。
+> 阶段：**已按 L12 完成 HTML 形态预览与截图确认，进入实施**。用户已明确授权测试、部署复验与 push 远端。
 
 ## 一、目标与非目标
 
-**目标**：官网公开侧与管理后台运营侧各有一块「项目开发实时看板」，回答三个问题——当前在开发什么、在发布什么版本、测试版（beta）到哪一步。数据以 GitHub/Gitee/Marketplace 发版事实与后台需求池状态为真源，自动刷新，不手工编进度。
+**目标**：官网公开侧（`/about/dev-board`）与管理后台运营侧（`/dev-board`）各有一块「项目开发实时看板」，回答三个问题——当前在开发什么、在发布什么版本、测试版（beta）到哪一步，并展示 GitHub Actions 的 CI 状态与运行期进度。数据以 GitHub/Gitee/Marketplace 发版事实、GitHub Actions runs/jobs/steps 与经审核的在研清单为真源，自动刷新，不手工编进度。
+
+**自动化边界（已拍板）**：发布流、CI 读数、渠道版本 **100% 自动**；「当前正在开发什么」采用**人工审核 + 自动校核与发版流转**（后台维护阶段/可见性/时间窗并写审计，cron 自动补事实字段，关联 tag 真发布后自动把阶段流转为「已发布」）。CI 运行中动效由官方 API `jobs[].steps[]` 自绘，不搬运 GitHub 前端图片或 iframe。
 
 **非目标（红线，明确不做）**：
 - 不显示完成百分比、精确 ETA、内部负责人、甘特图；阶段只用词（规划中 / 开发中 / 内测 Beta / 已发布 / 暂停或延期 / 暂无 ETA）。
 - 不暴露内部 `T-`/`SEC-` 编号、未完成分支或 lane 名、未发布版本号（`gradle.properties` 超前值、`[Unreleased]` 草稿）、本机路径/IP、凭据。
 - **绝不修改插件主仓 `update/update.json`**（只有用户本人可改）；自动化对该文件只读。
 - 不在官网仓新建 D1/KV 绑定或第二套数据管道；不新建官网 cron。
-- 不涉及 push / tag / 发行 / 部署等对外动作，除非用户另行明确授权。
+- 公开侧 CI 不展示分支名、commit、内部任务号、step 原始命令与凭据；`cancelled`（并发组被新 push 顶掉的旧轮）单列为「已由新提交取代」，不标红为失败；页面明示「CI 通过只代表自动检查通过，实际 IDE 行为以真机验收为准」。
+- 不 iframe 嵌入 GitHub Actions 页面、不外链 `badge.svg`（`X-Frame-Options: deny`、`frame-ancestors 'none'`、`Cache-Control: max-age=300, private`，且国内网络不稳）；运行期动效由后台代理官方 API 后自绘。
+- 除 2026-12-28 18:04 用户明确授权的本次实施、测试、部署复验与 push 外，不涉及 tag / 发行等其它不可逆动作。
 
 ## 二、核实读数与源码锚点
 
@@ -35,7 +39,8 @@ status: 已立项，待用户拍板与授权实施
 | 外部采集现成代码 | `services/download-stats.ts:152,180,196,228`（Marketplace + GitHub Releases 用 `GITHUB_TOKEN`）；`modules/feedback/routes.ts:1312,1327,1346,1434`（IDEA/Gitee/Marketplace + 12h KV 基线缓存，`constants.ts:303-311`） |
 | 后台 UI 可复用 | `admin/src/router/index.ts:7-65`；`layouts/AdminLayout.vue:237-253,259-274`；`components/StatusTag.vue:1-14` + `api/mappings.ts:33-91`；`FeedbackOverview.vue`；`PostDetailDrawer.vue:235` / `BountyDetailDrawer.vue:189` 的 `el-timeline`；`styles/tokens.css:1-45` 暗色变量 |
 | 插件仓信号源 | tag 正式 `YYYY.M.D` / 内测 `YYYY.M.D-beta.N`（`docs/MEMORY.md:44`，实测 130 个，最新 `2026.12.28` 与 `2026.12.28-beta.2`）；`.github/workflows/build-plugin.yml:1131,1142` 按 `-` 判 `--prerelease`、`:873` gate 全绿、`:1171,1188` MCP Registry OIDC；`push-test.yml:31-33,45-95`；`nightly-full.yml:34-38`；`update/update.json:2` beta.2、`update/preview.update.json:2` 2026.12.28、`update/plugins.xml:9` beta.2、`gradle.properties:3` 2026.12.28 |
-| API 通路实测 | 代理 `127.0.0.1:7890` / `10.10.0.24:7890` 通；PAT 从 `.local/github-token.json` 只读；`GET /rate_limit` HTTP 200，limit 5000 / remaining 4994；`GET /repos/.../releases?per_page=3` HTTP 200、3 条（1 stable + 2 beta），余 4993；请求均带 `--max-time 20 --connect-timeout 8` |
+| API 通路实测 | 代理 `127.0.0.1:7890` / `10.10.0.24:7890` 通；PAT 从 `.local/github-token.json` 只读；`GET /rate_limit` HTTP 200，limit 5000 / remaining 4994~5000；`GET /repos/.../releases?per_page=3` HTTP 200、3 条（1 stable + 2 beta）；请求均带 `--max-time 20 --connect-timeout 8`。**未认证直连同一出口已被 GitHub 限流**，故公开侧绝不直调 GitHub，必须后台持 secret 代理 |
+| GitHub Actions 实测（18:00 补证） | `/actions/runs?per_page=5` HTTP 200，共 1227 条 run，可读 `name/status/conclusion/created_at/html_url`（如 `52259092110` release success、`52261739670` 推送测试 success、`52254090361` cancelled）；`/actions/runs/52259092110/jobs?per_page=100` HTTP 200，18 个 job（5 分片 405~691s、`test (fast)` 524s、`agenttest` 189s、`build` 325s）；`jobs[].steps[]` 可读（agenttest 13 步，每步 `number/name/status/conclusion`）；`badge.svg` 200 但 `X-Frame-Options: deny` + `frame-ancestors 'none'`，不可 iframe 嵌入 |
 
 **关键缺口**：管理后台目前无 beta/渠道表和 `update.json` 接入（`feedback/constants.ts:277` 的 `VERSION_SHAPE_RE` 刻意排除 `-dev/-beta/-RC1`）；官网 `roadmap.md` 静态手写；因此必须补一条自动采集 + 白名单聚合链路，而不能用现有 `/feedback/version-options` 直接充当看板数据源。
 
@@ -64,11 +69,18 @@ GET /api/v1/admin/dev-board   ──ADMIN_TOKEN_SECRET──▶  admin/src/views
   "latestBeta":   { "version": "2026.12.28-beta.2", "publishedAt": "...", "channel": "beta", "notes": ["..."], "releaseUrl": "..." },
   "inDevelopment": [ { "topic": "...", "stage": "开发中", "summary": "...", "window": "暂无 ETA", "updatedAt": "..." } ],
   "recentReleases": [ { "version": "...", "channel": "stable|beta", "publishedAt": "...", "summary": "..." } ],
-  "ciSummary": { "state": "success|failure|in_progress", "checkedAt": "..." }
+  "ci": {
+    "state": "success|failure|in_progress",
+    "checkedAt": "...",
+    "recentRuns": [ { "name": "插件 CI（release）", "conclusion": "success|failure|superseded", "durationSec": 672, "createdAt": "...", "releaseVersion": "2026.12.28" } ],
+    "liveRun": { "name": "插件 CI（gate）", "doneJobs": 8, "totalJobs": 18, "currentStep": { "name": "agent 子项目测试", "done": 3, "total": 13 }, "elapsedSec": 252, "pollingSec": 15 }
+  }
 }
 ```
 
-`stage` 枚举：`规划中 | 开发中 | 内测 Beta | 已发布 | 暂停或延期`；`window` 只允许粗粒度时间窗或「暂无 ETA」。**载荷禁止出现**：内部任务号、分支名、未发布版本号、负责人、漏洞细节、IP/路径、token。
+`stage` 枚举：`规划中 | 开发中 | 内测 Beta | 已发布 | 暂停或延期`；`window` 只允许粗粒度时间窗或「暂无 ETA」。CI 收敛口径：对外只保留 `success / failure / superseded / in_progress` 四态，`cancelled` → `superseded`（文案「已由新提交取代」），`liveRun.currentStep.name` 只取白名单化的中文步骤摘要，不含命令或内部路径。**载荷禁止出现**：内部任务号、分支名、commit、未发布版本号、负责人、漏洞细节、IP/路径、token。
+
+**运行期提频**：cron 基础周期 5 分钟；当快照中 `ci.state=in_progress` 时，公开页前端按 15 秒轮询 `/api/v1/public/dev-board`（命中后台 KV 缓存，不每次打 GitHub），run 结束后回落 5 分钟。
 
 ### 3.2 后台载荷（`admin/dev-board`，需鉴权）
 
@@ -85,13 +97,13 @@ GET /api/v1/admin/dev-board   ──ADMIN_TOKEN_SECRET──▶  admin/src/views
 
 | 编号 | 仓 / 落点 | 内容 |
 | --- | --- | --- |
-| P0-1 | admin `wrangler.toml:18`、`src/index.ts:130-275` | 新增 cron 分支 `syncDevBoard`（复用 5 分钟槽或独立分支）：拉 GitHub Releases（`GITHUB_TOKEN`）、Gitee Releases、Marketplace updates 与只读 `update.json`/`plugins.xml`；超时 `AbortSignal.timeout(8000)`、429 退避、失败保留上次快照并 `stale=true` |
-| P0-2 | admin `src/modules/admin/board.ts` + `modules/admin/index.ts:70-88` | 只读聚合：`GET /public/dev-board`（白名单 + `Cache-Control: max-age=300` + CORS，`/api/v1` 已透传）与 `GET /admin/dev-board`（`ADMIN_TOKEN_SECRET` 鉴权）；拼接 `fb_posts` status=2/5、`fb_status_logs`、发布快照、CI 汇总 |
-| P0-3 | admin `admin/src/views/DevBoard.vue`、`router/index.ts`、`AdminLayout.vue:237-253,259-274` | 后台看板页：版本双轨卡（正式 / 内测）+ 在研表 + 状态时间线 + 采集状态/ staleness + 审计入口；复用 `StatusTag`/`el-timeline`/`FeedbackOverview`/`LoadErrorRow` |
-| P0-4 | docs `about/dev-board.md`、`en/about/dev-board.md`、`.vitepress/config.mts:557-564,601-613,653-661,698-709` | 官网公开页（中英成对）：顶部免责「路线图仅供参考，不构成承诺」+ 三卡摘要 + 发布流时间轴 + 在研卡片；复用 `components/kanban/` 与 `ChangelogList.vue` 视觉语义；`about/roadmap.md` 顶部加一行跳转，静态内容不动 |
-| P0-5 | docs `components/board/DevBoard.vue` + composable | 首屏 SSR 取静态快照兜底，客户端拉 `/api/v1/public/dev-board` 刷新；失败/超时显示 `stale` 提示与上次采样时刻 |
+| P0-1 | admin `wrangler.toml:18`、`src/index.ts:130-275`、`src/services/dev-board-sync.ts` | 新增 cron 分支 `syncDevBoard`（5 分钟周期）：拉 GitHub Releases、Actions `runs` + `jobs`（含 `steps`）、Gitee Releases、Marketplace updates 与只读 `update.json`/`plugins.xml`；用 Worker secret 持 PAT，超时 8s、429 退避、失败保留上次快照并 `stale=true`；单轮 ≤10 次调用 |
+| P0-2 | admin `src/modules/admin/board.ts` + `modules/admin/index.ts:70-88` | 只读聚合：`GET /public/dev-board`（白名单 + `Cache-Control: max-age=300` + CORS）与 `GET /admin/dev-board`（`ADMIN_TOKEN_SECRET` 鉴权）；拼接发布快照、CI 收敛汇总与 `liveRun`、审核过的在研清单、`fb_posts` status=2/5 统计、`fb_status_logs`；CI `cancelled` → `superseded` |
+| P0-3 | admin `admin/src/views/DevBoard.vue`、`router/index.ts`、`AdminLayout.vue:237-253,259-274` | 后台看板页：四 KPI + 五路采集来源与 `stale` 状态 + CI 作业明细表（分片耗时、公开侧收敛口径）+ 在研条目与可见性开关 + 发布同步时间线；复用 `StatusTag`/`el-timeline`/`FeedbackOverview`/`LoadErrorRow` |
+| P0-4 | docs `about/dev-board.md`、`en/about/dev-board.md`、`.vitepress/config.mts:557-564,601-613,653-661,698-709` | 官网公开页（中英成对，URL `/about/dev-board`）：免责条 + 三卡 + 「构建与检查（CI）」（汇总徽章、最近运行、`cancelled` 单列、运行中步骤自绘动效、CI≠真机验收说明）+ 发布流时间轴 + 在研阶段词卡片；`about/roadmap.md` 顶部加跳转，静态内容不动 |
+| P0-5 | docs `components/board/DevBoard.vue` + composable | 首屏 SSR 静态快照兜底，客户端拉 `/api/v1/public/dev-board` 刷新；`ci.state=in_progress` 时 15s 提频轮询，结束后回落 5min；失败/超时显示 `stale` 提示与上次采样时刻，不吞失败 |
 
-**P0 口径**：发布流全由 CI/API 自动驱动；「在研」默认只取经审核的路线图主题（`about/roadmap.md` 既有 10 项作为初始白名单），**不直接暴露 `fb_posts` 原始标题**，待拍板后再决定是否开放需求池条目同步。
+**P0 口径**：发布流、CI 读数、渠道版本全自动；「在研」按已拍板 **A 方案**只取经审核的路线图主题（`about/roadmap.md` 既有 10 项作为初始白名单，后台维护 visible 开关），**不自动同步 `fb_posts` 原始标题**；关联版本真发布后自动把阶段流转为「已发布」。P1 再做后台审核勾选少量需求条目与 RSS。
 
 ### P1 — 运营增强
 
@@ -113,15 +125,18 @@ GET /api/v1/admin/dev-board   ──ADMIN_TOKEN_SECRET──▶  admin/src/views
 3. **接口验收**：`/api/v1/public/dev-board` 200 且仅含 §3.1 白名单键；`/api/v1/admin/dev-board` 未带令牌 401；cron 单轮上游请求 ≤10 次，5 分钟轮询 ≤2880 次/天 < PAT 5000/h 额度。
 4. **真实读数对齐**：公开页 `latestStable.version` = GitHub Release `2026.12.28`（prerelease=false）、`latestBeta.version` = `2026.12.28-beta.2`（prerelease=true），与 `update/update.json`（beta.2）一致；后台在研数量 = `fb_posts.status=2` 实际条数。
 5. **降级验收**：断开外网/模拟 429 时页面仍渲染上次成功快照并显示 `stale` 与采样时刻；静态兜底非空。
-6. **安全验收**：公开接口响应全文 grep `token|signature|private_key|SEC-|T-|10\.10\.|F:\\` 命中 0；`update/update.json` git diff 为空。
+6. **安全验收**：公开接口响应全文 grep `token|signature|private_key|SEC-|T-|10\.10\.|F:\\` 命中 0；无 iframe / 外链 `badge.svg`；`update/update.json` git diff 为空。
+7. **CI 验收**：`/public/dev-board` 的 `ci.recentRuns` 与 GitHub `52259092110`（18/18 success）对齐；`cancelled` 收敛为 `superseded`；`jobs[].steps[]` 自绘运行中动效（后台代理，不在前端直调 GitHub）；`ci.state=in_progress` 时前端轮询 15s、完成后回落 300s；页面含「CI 通过≠真机验收」文案。
 
-## 六、待用户拍板（拍板后开工）
+## 六、已拍板结论（2026-12-28 17:29 / 18:04）
 
-1. 公开侧「在研」展示口径：**A（推荐）**仅展示经审核的路线图主题；**B** 同步 `fb_posts.status=2` 审核通过的标题与一句话摘要。
-2. 是否开放发布流 RSS/订阅入口（P1）。
-3. 官网 URL：`/about/dev-board`（推荐）还是 `/about/progress`。
-4. 是否维持 `about/roadmap.md` 静态能力全景不动、只加顶部跳转（推荐），还是把「规划中」表并入实时看板。
+1. 公开侧「在研」→ **A**：仅展示经审核的路线图主题；P1 再评估勾选少量需求条目。
+2. 订阅 → P0 不做，**P1 只加 RSS**（扩展 `functions/feed.xml.js`），不做邮件/推送订阅。
+3. 官网 URL → **`/about/dev-board`**（中英成对）。
+4. `about/roadmap.md` → **保留静态能力全景，顶部加跳转**，不合并。
+5. CI 看板 → **并入 P0**；GitHub Actions 页面不可 iframe，运行中动效由官方 API `jobs[].steps[]` 自绘 + 15s 提频；`cancelled` 归为「已由新提交取代」。
+6. 自动化边界 → 发布流/CI/渠道版本 100% 自动，在研清单「人工审核 + 自动校核与发版流转」。
 
-## 七、执行边界
+## 七、执行与授权
 
-本计划只落文档并登记 `docs/MEMORY.md` 索引；不动任何生产代码、配置、secret、远端；不部署、不 push。实施时按后台 → 官网顺序，两仓分别本地提交，推送与部署等用户单独授权。
+2026-12-28 18:04 用户明确授权：三条独立 lane 并行实施 → 各车道门禁与反向验证 → 复核合流 → 部署 Worker / 管理台 Pages / 文档站 Pages → 生产复验 → 本地提交并 push 两仓远端（官网仓 Gitee + GitHub，后台仓 Gitee）。插件主仓 `update/update.json` 全程只读、不改不推。实施记录随完成回填本节。
