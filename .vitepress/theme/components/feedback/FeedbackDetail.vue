@@ -43,7 +43,7 @@
         </template>
       </div>
       <div class="fd-desc">
-        <div class="fd-desc-body" v-html="renderMd(post.description)"></div>
+        <div class="fd-desc-body" v-html="renderRichText(post.description)"></div>
       </div>
       <div class="fd-vote">
         <VoteButton
@@ -118,7 +118,7 @@
             <span v-if="c.is_official" class="fd-official">官方</span>
             <span class="fd-comment-date">{{ formatDate(c.created_at) }}</span>
           </div>
-          <div class="fd-comment-content">{{ c.content }}</div>
+          <div class="fd-comment-content" v-html="renderRichText(c.content)"></div>
           <!-- 评论图片（2026-12-15 新增）：缩略图点开站内灯箱，点哪张开哪张；
                历史评论无 attachments 字段，commentAtts 已按空数组兜底 -->
           <div v-if="commentAtts(c).length" class="fd-comment-atts">
@@ -144,7 +144,7 @@
                 <span v-if="r.is_official" class="fd-official">官方</span>
                 <span class="fd-comment-date">{{ formatDate(r.created_at) }}</span>
               </div>
-              <div class="fd-comment-content">{{ r.content }}</div>
+              <div class="fd-comment-content" v-html="renderRichText(r.content)"></div>
               <div v-if="commentAtts(r).length" class="fd-comment-atts">
                 <template v-for="att in commentAtts(r)" :key="att.key">
                   <button
@@ -250,6 +250,7 @@ import { t, type Locale, type MessageKey } from './i18n'
 import { statusGroup } from './status'
 import { formatDateTime } from './dateTime'
 import { copyText } from './clipboard'
+import { renderRichText } from './richText.mjs'
 
 const props = defineProps<{
   postNo: string
@@ -610,17 +611,6 @@ function formatDate(dateStr: string): string {
   return formatDateTime(dateStr)
 }
 
-function renderMd(text: string): string {
-  if (!text) return ''
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    // 只认行首的 ## （正文里出现的 ## 不算标题）
-    .replace(/^## (.+)$/gm, '<h3>$1</h3>')
-    .replace(/\n/g, '<br>')
-}
-
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp']
 
 function fileUrl(key: string): string {
@@ -840,12 +830,56 @@ function formatSize(bytes: number): string {
 .fd-desc-body {
   line-height: 1.7;
   color: var(--vp-c-text-1);
-  white-space: pre-wrap;
+  /* 换行由 renderRichText 输出 <br>，这里不能再留 pre-wrap，否则叠成双倍换行 */
+  overflow-wrap: anywhere;
 }
 
 .fd-desc-body :deep(h3) {
   font-size: 1rem;
   margin: 1rem 0 0.5rem;
+}
+
+/* ---- 富文本最小样式（T-CommentLinkRender）：正文 / 评论 / 回复共用同一套渲染器 ---- */
+.fd-desc-body :deep(code),
+.fd-comment-content :deep(code) {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.875em;
+}
+
+.fd-desc-body :deep(pre),
+.fd-comment-content :deep(pre) {
+  margin: 0.5rem 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.fd-desc-body :deep(pre code),
+.fd-comment-content :deep(pre code) {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.fd-desc-body :deep(a),
+.fd-comment-content :deep(a) {
+  color: var(--vp-c-brand-1);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  /* 长 URL 不撑破容器 */
+  word-break: break-all;
 }
 
 .fd-vote {
@@ -1028,7 +1062,8 @@ function formatSize(bytes: number): string {
 .fd-comment-content {
   font-size: 0.875rem;
   line-height: 1.6;
-  white-space: pre-wrap;
+  /* 换行由 renderRichText 输出 <br>，去掉 pre-wrap 避免双倍换行 */
+  overflow-wrap: anywhere;
 }
 
 .fd-empty {

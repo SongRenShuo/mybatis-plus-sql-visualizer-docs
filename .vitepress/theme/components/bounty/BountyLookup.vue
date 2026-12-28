@@ -132,7 +132,9 @@
               <span class="comment-author">{{ commentAuthorLabel(c) }}</span>
               <span class="comment-time">{{ formatDateTime(c.createdAt) }}</span>
             </div>
-            <p class="comment-content">{{ c.content }}</p>
+            <!-- 沟通记录走 renderRichText（escape-first）：<br> 已承担换行，
+                 这里用 div 而非 p —— p 里塞 <pre> 会被 HTML 解析规则掀开 -->
+            <div class="comment-content" v-html="renderRichText(c.content)"></div>
           </div>
         </div>
         <p v-else class="comment-empty">{{ t('lookup.commentsEmpty', locale) }}</p>
@@ -168,6 +170,7 @@
 import { computed, ref, watch } from 'vue'
 import { t, type Locale } from './i18n'
 import { formatDateTime } from '../feedback/dateTime'
+import { renderRichText } from '../feedback/richText.mjs'
 import {
   actionLabel,
   formatMoney,
@@ -981,9 +984,47 @@ async function submitComment() {
   font-size: 13px;
   line-height: 1.7;
   color: var(--ui-fg-soft);
-  /* 纯文本换行保留；内容是 {{ }} 插值，不渲染 HTML */
-  white-space: pre-wrap;
+  /* 换行由 renderRichText 输出 <br>，不能再留 pre-wrap，否则叠成双倍换行 */
   overflow-wrap: anywhere;
+}
+
+/* 富文本最小样式（T-CommentLinkRender）：等宽、浅底、可横向滚动 */
+.comment-content :deep(code) {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.875em;
+}
+
+.comment-content :deep(pre) {
+  margin: 0.5rem 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.comment-content :deep(pre code) {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.comment-content :deep(a) {
+  color: var(--vp-c-brand-1);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  /* 长 URL 不撑破容器 */
+  word-break: break-all;
 }
 
 .comment-empty {
