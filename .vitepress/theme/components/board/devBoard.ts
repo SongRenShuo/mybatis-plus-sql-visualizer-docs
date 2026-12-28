@@ -100,7 +100,7 @@ export const FALLBACK_SNAPSHOT: DevBoardPayload = {
   stale: false,
   latestStable: {
     version: '2026.12.28',
-    publishedAt: '2026-12-28T08:00:00Z',
+    publishedAt: '2026-12-28T09:10:00Z',
     channel: 'stable',
     ideCompat: '243-263',
     notes: [
@@ -166,7 +166,7 @@ export const FALLBACK_SNAPSHOT: DevBoardPayload = {
     {
       version: '2026.12.28',
       channel: 'stable',
-      publishedAt: '2026-12-28T08:00:00Z',
+      publishedAt: '2026-12-28T09:10:00Z',
       summary: '调用处跳转与预览图标新增默认关闭开关；安全与更新完整性加固；MCP 覆盖度字段与 LightEdit 注册等 15 项用户可感改进（新功能 2 / 修复 13）',
       notes: [
         '调用处跳转与预览图标新增默认关闭开关，Service 调 Mapper 接口方法行直达 XML 语句 id',
@@ -558,6 +558,24 @@ export function itemShortSummary(summary: string): string {
   return shortSegments([summary], 2, 22, false).join(' · ')
 }
 
+/** 清掉百分比数字再走白名单短句切分（用于「暂不立项」等含调研比例的原文） */
+export function stripPercent(raw: string): string {
+  return cleanText(raw)
+    .replace(/[0-9]+(?:[.~～-][0-9]+)?\s*%/g, '')
+    .replace(/\s*([：，。；、])\s*/g, '$1')
+    .replace(/([\u4e00-\u9fa5])\s+([\u4e00-\u9fa5])/g, '$1$2')
+    .trim()
+}
+
+export function holdSummary(summary: string): string {
+  return shortSegments([stripPercent(summary)], 2, 60, true).join(' · ')
+}
+
+/** 抽屉要点列表：按逗号切分真实条目，过滤禁用词与百分比 */
+export function drawerPoints(texts: string[], limit = 5, maxLen = 120): string[] {
+  return shortSegments(texts.map(stripPercent), limit, maxLen, true)
+}
+
 /** 运行中秒表 MM:SS（超过 1 小时用 HH:MM:SS） */
 export function formatClock(sec: number): string {
   const s = Math.max(0, Math.floor(sec || 0))
@@ -627,6 +645,7 @@ export interface FlowNode {
   labelY: number
   noteX: number
   noteY: number
+  note: string
   bold: boolean
 }
 
@@ -636,45 +655,53 @@ export interface ReleaseFlowModel {
   curve: string
   fork: string
   promotionNote: { x: number; y: number; text: string } | null
-  forkNote: { x: number; y: number; text: string }
-  mobileRows: Array<{ version: string; channel: 'stable' | 'beta'; line: string }>
+  forkNote: { x: number; y: number; text: string } | null
 }
 
-/** 双轨发布流：取最近 3 个同日 recentReleases，beta.1 → beta.2 → 正式转正 + 虚线分叉 */
-export function buildReleaseFlowModel(
-  releases: RecentRelease[],
-  nowMs: number,
-  locale: Locale
-): ReleaseFlowModel {
+/** 双轨发布流：按最近同日 recentReleases 动态生成合流曲线（viewBox 980） */
+export function buildReleaseFlowModel(releases: RecentRelease[], locale: Locale): ReleaseFlowModel {
   const sorted = releases
     .filter((r) => r.publishedAt && !Number.isNaN(Date.parse(r.publishedAt)))
-    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
-  const day = sorted.length ? formatBeijingDate(sorted[0].publishedAt) : ''
+    .sort((a, b) => Date.parse(a.publishedAt) - Date.parse(b.publishedAt))
+  const day = sorted.length ? formatBeijingDate(sorted[sorted.length - 1].publishedAt) : ''
   const sameDay = day ? sorted.filter((r) => formatBeijingDate(r.publishedAt) === day) : []
-  const trio = (sameDay.length >= 2 ? sameDay : sorted).slice(0, 3).reverse()
+  const trio = (sameDay.length >= 2 ? sameDay : sorted).slice(-3)
   const collapsed = Math.max(0, sorted.length - trio.length)
-  const xs = [330, 640, 760]
   const stableIdx = trio.findIndex((r) => r.channel === 'stable')
-  const lastBetaIdx = trio.reduce((acc, r, i) => (r.channel === 'beta' ? i : acc), -1)
+  let lastBetaIdx = -1
+  for (let i = 0; i < trio.length; i++) {
+    if (trio[i].channel === 'beta' && (stableIdx < 0 || i < stableIdx)) lastBetaIdx = i
+  }
+  const postStableIdx = stableIdx >= 0 ? trio.findIndex((r, i) => i > stableIdx && r.channel === 'beta') : -1
+  const xs = trio.length === 3
+    ? [230, 520, stableIdx === 2 || postStableIdx < 0 ? 620 : 760]
+    : trio.length === 2
+      ? [300, 620]
+      : trio.length === 1
+        ? [620]
+        : []
   const roleOf = (r: RecentRelease, i: number): string => {
     if (r.channel === 'stable') return t('flowPromoted', locale)
-    return i === lastBetaIdx && i > 0 ? t('flowBetaFinal', locale) : t('flowBetaFirst', locale)
+    return i === lastBetaIdx && stableIdx > i ? t('flowBetaFinal', locale) : t('flowBetaFirst', locale)
   }
   const nodes: FlowNode[] = trio.map((r, i) => {
-    const x = xs[i] ?? 760
+    const x = xs[i] ?? 620
     const isStable = r.channel === 'stable'
-    const beforeStable = stableIdx > i && r.channel === 'beta' && i === lastBetaIdx
+    const beforeStable = stableIdx > i && i === lastBetaIdx
+    const time = formatBeijingTime(r.publishedAt)
+    const role = roleOf(r, i)
     return {
       version: r.version,
       channel: r.channel,
-      time: formatBeijingTime(r.publishedAt),
-      role: roleOf(r, i),
+      time,
+      role,
       x,
       y: isStable ? 42 : 142,
       labelX: x,
       labelY: isStable ? 24 : 168,
-      noteX: beforeStable ? x - 75 : isStable ? x + 140 : x,
+      noteX: beforeStable ? Math.max(150, x - 50) : isStable ? Math.min(830, x + 140) : x,
       noteY: isStable ? 68 : beforeStable ? 112 : 122,
+      note: isStable ? '' : `${time} · ${role}`,
       bold: isStable
     }
   })
@@ -685,74 +712,92 @@ export function buildReleaseFlowModel(
     const x2 = nodes[stableIdx].x
     curve = `M ${x1} 142 C ${x1 + 50} 142, ${x2 - 50} 42, ${x2} 42`
     promotionNote = {
-      x: x2 + 140,
+      x: nodes[stableIdx].noteX,
       y: 68,
       text: `${nodes[stableIdx].time} · ${nodes[stableIdx].role}`
     }
   }
-  const forkX = stableIdx >= 0 ? nodes[stableIdx].x : 760
-  const fork = `M ${forkX} 42 C ${forkX + 60} 42, 900 142, 960 142`
-  const mobileRows = [...trio].reverse().map((r) => {
-    const idx = trio.indexOf(r)
-    const days = formatRelativeDays(r.publishedAt, nowMs, locale)
-    return {
-      version: r.version,
-      channel: r.channel,
-      line: `${days} ${nodes[idx].time} · ${nodes[idx].role}`
-    }
-  })
+  const forkX = stableIdx >= 0 ? nodes[stableIdx].x : nodes.length ? nodes[nodes.length - 1].x : 620
+  const forkEndX = postStableIdx >= 0 ? nodes[postStableIdx].x : 950
+  const fork = `M ${forkX} 42 C ${forkX + 60} 42, ${Math.max(forkX + 80, forkEndX - 50)} 142, ${forkEndX} 142`
   return {
     nodes,
     collapsed,
     curve,
     fork,
     promotionNote,
-    forkNote: { x: 1000, y: 166, text: t('flowNextBeta', locale) },
-    mobileRows
+    forkNote: postStableIdx < 0 ? { x: 870, y: 166, text: t('flowNextBeta', locale) } : null
   }
 }
 
-/** 版本发布流行：纯 recentReleases，按时间倒序，同批 summary 收敛为中性文案 */
-export interface ReleaseFlowRow {
+export interface ReleaseTick {
   version: string
   channel: 'stable' | 'beta'
   publishedAt: string
+  time: string
+  short: string
   points: string[]
   sameNotesAs: string
+  summary: string
   featured: boolean
 }
 
-export function buildReleaseFlowRows(releases: RecentRelease[], latestStable: ReleaseCard | null): ReleaseFlowRow[] {
-  const sorted = [...releases]
-    .filter((r) => r.publishedAt && !Number.isNaN(Date.parse(r.publishedAt)))
-    .sort((a, b) => {
-      const baseA = a.version.split('-')[0]
-      const baseB = b.version.split('-')[0]
-      // 同批版本正式版在前，避免上游时间抖动把正式版压到内测之后
-      if (baseA === baseB && a.channel !== b.channel) return a.channel === 'stable' ? -1 : 1
-      return Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
-    })
-
-  const rows: ReleaseFlowRow[] = []
-  let prevSummary = ''
-  let distinctVersion = ''
-  for (const rel of sorted) {
-    const summaryKey = cleanText(rel.summary)
-    const isDup = Boolean(summaryKey) && summaryKey === prevSummary && Boolean(distinctVersion)
-    if (!isDup) distinctVersion = rel.version
-    const sourceNotes = latestStable && rel.version === latestStable.version ? latestStable.notes : rel.notes
-    const points = isDup ? [] : sourceNotes.filter(Boolean).slice(0, 2)
-    rows.push({
-      version: rel.version,
-      channel: rel.channel,
-      publishedAt: rel.publishedAt,
-      points,
-      sameNotesAs: isDup ? distinctVersion : '',
-      featured: rel.channel === 'stable' && Boolean(latestStable && rel.version === latestStable.version)
-    })
-    if (summaryKey) prevSummary = summaryKey
+export function shortVersionLabel(version: string): string {
+  if (/beta/i.test(version)) {
+    const m = version.match(/beta\.?(\d+)/i)
+    return `b.${m ? m[1] : ''}`
   }
-  return rows
+  return version.replace(/^\d{4}\./, '')
+}
+
+/** 全版本刻度带：recentReleases 时间正序（左最早、右最晚），同批 summary 收敛为同批提示 */
+export function buildReleaseTicks(
+  releases: RecentRelease[],
+  latestStable: ReleaseCard | null,
+  locale: Locale
+): ReleaseTick[] {
+  const sorted = [...releases]
+    .filter((r) => r.version && r.publishedAt && !Number.isNaN(Date.parse(r.publishedAt)))
+    .sort((a, b) => Date.parse(a.publishedAt) - Date.parse(b.publishedAt))
+  const keyOf = (r: RecentRelease) => cleanText(r.summary || r.notes.join(', ')).toLowerCase()
+  const canonicalByKey = new Map<string, string>()
+  for (const r of sorted) {
+    const key = keyOf(r)
+    if (!key || canonicalByKey.has(key)) continue
+    const group = sorted.filter((other) => keyOf(other) === key)
+    const canonical = group.find((other) => other.channel === 'stable')?.version || group[0].version
+    canonicalByKey.set(key, canonical)
+  }
+  return sorted.map((r, idx) => {
+    const canonical = keyOf(r) ? canonicalByKey.get(keyOf(r)) || '' : ''
+    const sameNotesAs = canonical && canonical !== r.version ? canonical : ''
+    const source = latestStable && r.version === latestStable.version ? latestStable.notes : r.notes
+    const notes = source.length ? source : [r.summary]
+    return {
+      version: r.version,
+      channel: r.channel,
+      publishedAt: r.publishedAt,
+      time: formatBeijingTime(r.publishedAt),
+      short: shortVersionLabel(r.version),
+      points: sameNotesAs ? [fmt('sameBatchNotes', locale, sameNotesAs)] : shortSegments(notes, 2, 22, true),
+      sameNotesAs,
+      summary: cleanText(r.summary || notes.join(', ')),
+      featured: idx === sorted.length - 1
+    }
+  })
+}
+
+/** 内测卡与正式版同批 notes 收敛为「与 <version> 同批变更要点」 */
+export function betaCardPoints(
+  beta: ReleaseCard | null,
+  stable: ReleaseCard | null,
+  locale: Locale
+): string[] {
+  if (!beta) return []
+  const betaKey = cleanText(beta.notes.join(', ')).toLowerCase()
+  const stableKey = stable ? cleanText(stable.notes.join(', ')).toLowerCase() : ''
+  if (stable && betaKey && stableKey === betaKey) return [fmt('sameBatchNotes', locale, stable.version)]
+  return cardShortPoints(beta)
 }
 
 // ---------- 中英文案 ----------
@@ -818,7 +863,50 @@ const MESSAGES = {
     holdTitle: '暂不立项',
     footerDisclaimer: '路线图仅供参考，不构成发布承诺 · 暂无 ETA · CI 通过不代表真机验收',
     sampledAt: '数据取自',
-    empty: '暂无数据'
+    empty: '暂无数据',
+    sameBatchNotes: '与 {n} 同批变更要点',
+    releaseTicksMeta: '{n} 个版本，点刻度查看详情',
+    drawerPrev: '← 上一个',
+    drawerNext: '下一个 →',
+    drawerClose: '关闭',
+    drawerSampled: 'SAMPLED',
+    drawerEndpoint: 'GET /api/v1/public/dev-board',
+    drawerLiveTitle: '实时同步状态',
+    drawerCiTitle: '构建与检查',
+    drawerFooterTitle: '免责说明',
+    drawerStageTitle: '阶段说明',
+    drawerStepTitle: '流水线',
+    drawerRunTitle: '运行记录',
+    drawerCiNote: 'CI 通过代表自动检查通过，实际 IDE 行为以真机验收为准',
+    drawerStagePolicy: '阶段以词表达，不提供百分比与精确 ETA',
+    drawerStepSource: 'GitHub Actions jobs.steps（白名单中文摘要）',
+    drawerReleaseSource: 'GitHub Releases / Gitee 镜像',
+    drawerRoadmapSource: '公开路线图主题',
+    drawerTtl: '发布态 300s · 运行中 15s',
+    kChannel: 'CHANNEL',
+    kPublished: 'PUBLISHED',
+    kIdeCompat: 'IDE COMPAT',
+    kState: 'STATE',
+    kChecked: 'CHECKED',
+    kRecent: 'RECENT',
+    kJobs: 'JOBS',
+    kCurrentStep: 'CURRENT STEP',
+    kLastPass: 'LAST PASS',
+    kStep: 'STEP',
+    kSource: 'SOURCE',
+    kName: 'NAME',
+    kConclusion: 'CONCLUSION',
+    kDuration: 'DURATION',
+    kTime: 'TIME',
+    kRelease: 'RELEASE',
+    kStage: 'STAGE',
+    kWindow: 'WINDOW',
+    kUpdated: 'UPDATED',
+    kItems: 'ITEMS',
+    kPolicy: 'POLICY',
+    kTtl: 'TTL',
+    kLastSampled: 'LAST SAMPLED',
+    kStale: 'STALE'
   },
   en: {
     titlePrefix: 'Dev ',
@@ -880,7 +968,50 @@ const MESSAGES = {
     holdTitle: 'Not scheduled',
     footerDisclaimer: 'Roadmap is informational only, not a release commitment · No ETA · CI passing does not mean real-machine acceptance',
     sampledAt: 'Sampled',
-    empty: 'No data yet'
+    empty: 'No data yet',
+    sameBatchNotes: 'Same notes as {n}',
+    releaseTicksMeta: '{n} releases · click a tick for details',
+    drawerPrev: '← Prev',
+    drawerNext: 'Next →',
+    drawerClose: 'Close',
+    drawerSampled: 'SAMPLED',
+    drawerEndpoint: 'GET /api/v1/public/dev-board',
+    drawerLiveTitle: 'Live sync status',
+    drawerCiTitle: 'Builds & Checks',
+    drawerFooterTitle: 'Disclaimer',
+    drawerStageTitle: 'Stage',
+    drawerStepTitle: 'Pipeline',
+    drawerRunTitle: 'Run record',
+    drawerCiNote: 'CI passing means automated checks passed; actual IDE behavior requires real-machine acceptance',
+    drawerStagePolicy: 'Stages are words, no percentages or precise ETA',
+    drawerStepSource: 'GitHub Actions jobs.steps (whitelisted summaries)',
+    drawerReleaseSource: 'GitHub Releases / Gitee mirror',
+    drawerRoadmapSource: 'Public roadmap topics',
+    drawerTtl: '300s idle · 15s while running',
+    kChannel: 'CHANNEL',
+    kPublished: 'PUBLISHED',
+    kIdeCompat: 'IDE COMPAT',
+    kState: 'STATE',
+    kChecked: 'CHECKED',
+    kRecent: 'RECENT',
+    kJobs: 'JOBS',
+    kCurrentStep: 'CURRENT STEP',
+    kLastPass: 'LAST PASS',
+    kStep: 'STEP',
+    kSource: 'SOURCE',
+    kName: 'NAME',
+    kConclusion: 'CONCLUSION',
+    kDuration: 'DURATION',
+    kTime: 'TIME',
+    kRelease: 'RELEASE',
+    kStage: 'STAGE',
+    kWindow: 'WINDOW',
+    kUpdated: 'UPDATED',
+    kItems: 'ITEMS',
+    kPolicy: 'POLICY',
+    kTtl: 'TTL',
+    kLastSampled: 'LAST SAMPLED',
+    kStale: 'STALE'
   }
 } as const
 
@@ -890,7 +1021,7 @@ export function t(key: MessageKey, locale: Locale): string {
   return MESSAGES[locale][key] ?? MESSAGES.zh[key]
 }
 
-export function fmt(key: MessageKey, locale: Locale, n: number): string {
+export function fmt(key: MessageKey, locale: Locale, n: number | string): string {
   return t(key, locale).replace('{n}', String(n))
 }
 
