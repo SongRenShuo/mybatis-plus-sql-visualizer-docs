@@ -104,9 +104,9 @@ export const FALLBACK_SNAPSHOT: DevBoardPayload = {
     channel: 'stable',
     ideCompat: '243-263',
     notes: [
-      '调用处跳转退出竞品让位门，与预览图标并列显示',
-      '平台日志捕获机制吸收，兼容 243 / 253 / 263',
-      '15 项用户可感改进（新功能 2 / 修复 13）'
+      '调用处跳转与预览图标新增默认关闭开关，Service 调 Mapper 接口方法行直达 XML 语句 id',
+      '安全与更新完整性加固：agent token 握手、MCP 可执行注释拒收、报告转义、sha256 与 Ed25519 签名校验',
+      'MCP 覆盖度字段与 LightEdit 注册等 15 项用户可感改进（新功能 2 / 修复 13）'
     ],
     marketplaceUrl: MARKETPLACE_URL,
     releaseUrl: RELEASE_TAG_BASE + '2026.12.28'
@@ -115,24 +115,10 @@ export const FALLBACK_SNAPSHOT: DevBoardPayload = {
     version: '2026.12.28-beta.2',
     publishedAt: '2026-12-28T08:20:00Z',
     channel: 'beta',
-    notes: ['正式版发布前的最后一轮内测验证'],
+    notes: ['正式版发布前的最后一轮内测验证：调用处跳转图标退出竞品共存让位门'],
     releaseUrl: RELEASE_TAG_BASE + '2026.12.28-beta.2'
   },
   inDevelopment: [
-    {
-      topic: 'MPJ fill 关联填充渲染',
-      stage: '开发中',
-      summary: '支持关联填充结果的 SQL 预览与参数还原',
-      window: '暂无 ETA',
-      updatedAt: '2026-12-28T08:00:00Z'
-    },
-    {
-      topic: 'JPA 派生查询长尾形态',
-      stage: '开发中',
-      summary: '收尾剩余派生查询形态与边界用例',
-      window: '暂无 ETA',
-      updatedAt: '2026-12-26T08:00:00Z'
-    },
     {
       topic: '其他 ORM 支持第二批',
       stage: '规划中',
@@ -141,16 +127,37 @@ export const FALLBACK_SNAPSHOT: DevBoardPayload = {
       updatedAt: '2026-12-20T08:00:00Z'
     },
     {
+      topic: 'JPA 派生查询长尾形态',
+      stage: '规划中',
+      summary: '剩余派生查询形态零星收尾',
+      window: '暂无 ETA',
+      updatedAt: '2026-12-26T08:00:00Z'
+    },
+    {
       topic: '大型 Wrapper 链解析性能',
       stage: '规划中',
-      summary: '长链解析与日志渲染性能持续优化',
+      summary: '长链解析与日志渲染持续性能优化，无专项里程碑',
       window: '暂无 ETA',
       updatedAt: '2026-12-18T08:00:00Z'
     },
     {
+      topic: '控制台日志捕获机制吸收与跨版本兼容',
+      stage: '规划中',
+      summary: '已立项、未开工；仅控制台 API 面取证与跨版本台账已闭环',
+      window: '暂无 ETA',
+      updatedAt: '2026-12-28T08:00:00Z'
+    },
+    {
+      topic: 'MPJ fill 关联填充两段式渲染（5 形态）',
+      stage: '已发布',
+      summary: '主查询 + 关联表 IN 附加查询与内存回填',
+      window: '暂无 ETA',
+      updatedAt: '2026-11-13T08:00:00Z'
+    },
+    {
       topic: 'MyBatis-Flex 支持',
       stage: '暂停或延期',
-      summary: '调研暂缓，视生态需求再评估',
+      summary: '调研结论为暂缓、不立项；满足重启条件后再评估',
       window: '暂无 ETA',
       updatedAt: '2026-12-10T08:00:00Z'
     }
@@ -160,11 +167,11 @@ export const FALLBACK_SNAPSHOT: DevBoardPayload = {
       version: '2026.12.28',
       channel: 'stable',
       publishedAt: '2026-12-28T08:00:00Z',
-      summary: '调用处跳转退出竞品让位门；平台日志捕获机制吸收；15 项用户可感改进（新功能 2 / 修复 13）',
+      summary: '调用处跳转与预览图标新增默认关闭开关；安全与更新完整性加固；MCP 覆盖度字段与 LightEdit 注册等 15 项用户可感改进（新功能 2 / 修复 13）',
       notes: [
-        '调用处跳转退出竞品让位门，与预览图标并列显示',
-        '平台日志捕获机制吸收，兼容 243 / 253 / 263',
-        '15 项用户可感改进（新功能 2 / 修复 13）'
+        '调用处跳转与预览图标新增默认关闭开关，Service 调 Mapper 接口方法行直达 XML 语句 id',
+        '安全与更新完整性加固：agent token 握手、MCP 可执行注释拒收、报告转义、sha256 与 Ed25519 签名校验',
+        'MCP 覆盖度字段与 LightEdit 注册等 15 项用户可感改进（新功能 2 / 修复 13）'
       ],
       releaseUrl: RELEASE_TAG_BASE + '2026.12.28'
     },
@@ -172,16 +179,16 @@ export const FALLBACK_SNAPSHOT: DevBoardPayload = {
       version: '2026.12.28-beta.2',
       channel: 'beta',
       publishedAt: '2026-12-28T08:20:00Z',
-      summary: '正式版发布前的最后一轮内测验证',
-      notes: ['正式版发布前的最后一轮内测验证'],
+      summary: '正式版发布前的最后一轮内测验证：调用处跳转图标退出竞品共存让位门',
+      notes: ['正式版发布前的最后一轮内测验证：调用处跳转图标退出竞品共存让位门'],
       releaseUrl: RELEASE_TAG_BASE + '2026.12.28-beta.2'
     },
     {
       version: '2026.12.28-beta.1',
       channel: 'beta',
       publishedAt: '2026-12-28T06:40:00Z',
-      summary: '控制台日志捕获吸收与跨版本兼容首批验证',
-      notes: ['控制台日志捕获吸收与跨版本兼容首批验证'],
+      summary: '调用处跳转与预览图标及安全红队加固首批内测验证',
+      notes: ['调用处跳转与预览图标及安全红队加固首批内测验证'],
       releaseUrl: RELEASE_TAG_BASE + '2026.12.28-beta.1'
     }
   ],

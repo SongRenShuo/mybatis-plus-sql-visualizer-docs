@@ -1,6 +1,6 @@
 ---
 title: 开发路线
-description: "MyBatis SQL Visualizer 的开发路线：规划中的 MPJ fill 关联填充渲染、第二批 ORM 支持（jOOQ / Jimmer 等在调研）、JPA 派生查询长尾形态与大型 Wrapper 链解析性能优化，以及已完成能力的完整清单，可对照更新日志逐版查看。"
+description: "MyBatis SQL Visualizer 的开发路线：规划中的第二批 ORM 支持、JPA 派生查询长尾形态、大型 Wrapper 链解析性能优化与控制台日志捕获机制吸收，暂缓 / 不立项方向及已完成能力的完整清单，可对照更新日志逐版查看。"
 ---
 
 # 开发路线
@@ -13,11 +13,14 @@ description: "MyBatis SQL Visualizer 的开发路线：规划中的 MPJ fill 关
 
 | 方向 | 说明 |
 | --- | --- |
-| MPJ `fill` 关联填充渲染 | 关联填充结果的渲染支持 |
 | 其他 ORM 支持第二批 | 候选 jOOQ / Jimmer / Fluent MyBatis / dbVisitor，调研矩阵已备 |
-| JPA 派生查询长尾形态 | 剩余派生查询形态收尾 |
-| 大型 Wrapper 链解析与日志渲染 | 性能持续优化 |
-| MyBatis-Flex 支持 | 调研暂缓，视生态需求再评估 |
+| JPA 派生查询长尾形态 | 规划中（剩余形态零星收尾） |
+| 大型 Wrapper 链解析与日志渲染 | 持续性能优化，无专项里程碑与 ETA |
+| 控制台日志捕获机制吸收与跨版本兼容 | 已立项，未开工；仅控制台 API 面取证与跨版本台账已闭环 |
+
+## 暂缓 / 不立项（附重启条件）
+
+- **MyBatis-Flex 支持**：调研结论为暂缓、不立项。两段式条件 API 与 MyBatis-Plus 单段式结构不同，条件提取器无法复用，边际成本接近新做一个并列解析器，且存在同名锚点冲突；重启条件为用户侧出现明确需求信号、Flex 生态明显增长或官方破坏性变更导致竞品 Helper 断更，或单独评估「仅做锚点提示」的轻量兜底。
 
 ## 已完成
 
@@ -33,7 +36,8 @@ description: "MyBatis SQL Visualizer 的开发路线：规划中的 MPJ fill 关
 - 真实 EXPLAIN 执行计划、跨会话计划历史与跨次对比；「查看计划树」不改设置单次看结构化计划
 - IN 列表超出方言硬限（Oracle 系 1000 / SQL Server 2100 / PostgreSQL 系 65535）提前告警
 - 注解 SQL 当模版预览（`${ew.customSqlSegment}` 按调用处的 Wrapper 填充）、JPA Map 参数后缀算子预览
-- 调用处预览图标（上一层）：iBatis DAO 调用行、经 helper 透传的 HQL
+- 调用处预览图标（上一层）：iBatis DAO 调用行、经 helper 透传的 HQL、MyBatis Mapper 调用行（Service 调 Mapper 接口方法行）；配套调用处跳转图标直达 XML 语句 id，两者共用默认关闭的调用处开关，并在竞品共存让位门下照常显示
+- MPJ fill 关联填充两段式渲染（5 形态）：主 SELECT 加关联表 IN 附加查询与内存回填
 - JOIN 关系可视化图、SQL 性能分析建议、Wrapper 链复杂度评分
 - 15 种数据库方言的分页 / upsert 渲染，方言智能推断
 - 逻辑删除 / 多租户 / 动态表名 / 数据权限模拟
@@ -58,9 +62,10 @@ description: "MyBatis SQL Visualizer 的开发路线：规划中的 MPJ fill 关
 - 多框架日志捕获（Log → SQL 还原），含 ShardingSphere 双段日志与 iBatis 2.x 三行组日志
 - 来源位置可选显示类名#方法名、跨通道去重折叠、风暴期追赶与丢弃计数
 - 耗时显示与慢查询检测、同结构计数徽章与「疑似 N+1」行动徽章（可点开聚合视图）
+- 慢查询网络归因：端点网络读数异常的慢查询改标「网络链路」徽章，不计入慢查询计数
 - 精确跳转源码、调用栈弹层点击帧跳转、定时任务线程调用栈
 - SQL 历史常驻页签：两级导航、收藏与钉住、正则检索、历史对比
-- 三种显示模式、多选批量复制、展示与导出脱敏
+- 三种显示模式、多选批量复制、展示与导出脱敏；右键「复制 SQL 按显示模式」支持单行 / 关键字换行 / 格式化三档复制
 - 增强捕获（premain 启动即捕获，按 JDBC 接口匹配兜底）
 - 日志来源身份与按启动类筛选：`showLaunchIdentityInLogList` 默认关，开启后来源前显示 `[模块#主类]`，类型弹窗可按启动类筛选
 
@@ -68,13 +73,14 @@ description: "MyBatis SQL Visualizer 的开发路线：规划中的 MPJ fill 关
 
 ### 平台与生态
 
-- MCP Server 12 个 MCP 工具：11 个实质只读 + 1 个占位返回不支持（`sqlv_index_stats` 为 OpenIDEA 版专有）；统一 JSON 信封（`data.text` 保留旧文本、小写错误码带 `aliases`）
+- MCP Server 12 个 MCP 工具：11 个实质只读 + 1 个占位返回不支持（`sqlv_index_stats` 为 OpenIDEA 版专有）；统一 JSON 信封（`data.text` 保留旧文本、小写错误码带 `aliases`）；`explain` / `mapper_check` 响应补覆盖度字段，LightEdit 单文件也注册 MCP 工具
 - SQL 分享（Markdown / HTML / 可执行 SQL）
 - 设置导入导出与按项目覆盖
-- Gitee 抢先体验更新通道、自更新免重启、本地安装包目录（内网 zip 目录识别安装）
+- Gitee 抢先体验更新通道、自更新免重启（243 除外：平台按设计否决热替换）、本地安装包目录（内网 zip 目录识别安装）
 - 更新来源三态（市场 / 自定义仓库 / 未登记）、「检查更新」比对市场正式版、同 id 多副本隔离后重试
 - 更新路由按来源分流：Marketplace 来源交平台自带安装器、失败回退 IDE 插件页；设置页「更新与诊断」重排三张分组卡片：「版本与更新」「本地安装包」「诊断与维护」
 - 内测通道：在 IDE 自带插件页登记自定义插件仓库即可收到内测版
+- 安全与更新完整性：环回 Agent 会话 token 握手、MCP 只读校验拒收 MySQL 可执行注释、HTML 报告转义、更新包 sha256 校验与 Ed25519 签名、CSV/TSV 导出公式中和
 - 错误与反馈一键上报需求池
 
 详见[MCP 工具](/features/mcp)
