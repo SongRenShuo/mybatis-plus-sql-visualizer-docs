@@ -500,6 +500,16 @@ export function formatRelativeDays(iso: string, nowMs: number, locale: Locale): 
   return locale === 'en' ? `${diff} days ago` : `${diff} 天前`
 }
 
+/** 北京时间 HH:MM（与 formatDateTime 同一 UTC+8 口径，SSR/客户端一致） */
+export function formatBeijingTime(iso: string): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const local = new Date(d.getTime() + BEIJING_OFFSET_MS)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}`
+}
+
 /** 相对时间（秒/分/小时/天），每 10 秒由客户端重算 */
 export function formatRelative(iso: string, nowMs: number, locale: Locale): string {
   const d = new Date(iso)
@@ -513,6 +523,193 @@ export function formatRelative(iso: string, nowMs: number, locale: Locale): stri
   if (hour < 24) return locale === 'en' ? `${hour}h ago` : `${hour} 小时前`
   const day = Math.floor(hour / 24)
   return locale === 'en' ? `${day}d ago` : `${day} 天前`
+}
+
+/** 要点展示层：按中英文逗号切分，取前两段 ≤22 字短句，不改写接口原文、不透出百分比 */
+export function shortSegments(texts: string[], limit = 2, maxLen = 22, truncate = false): string[] {
+  const out: string[] = []
+  const long: string[] = []
+  const clip = (s: string) => `${s.slice(0, maxLen - 1)}…`
+  for (const text of texts) {
+    if (!text) continue
+    for (const piece of text.split(/[,，]/)) {
+      const seg = cleanText(piece)
+      if (!seg || NOISE_RE.test(seg) || /[0-9]\s*%/.test(seg) || out.includes(seg)) continue
+      if (seg.length <= maxLen) {
+        out.push(seg)
+        if (out.length >= limit) return out
+      } else {
+        long.push(seg)
+        if (truncate && out.length + long.length >= limit) {
+          return [...out, ...long.map(clip)].slice(0, limit)
+        }
+      }
+    }
+  }
+  if (!out.length && long.length) out.push(clip(long[0]))
+  return out.slice(0, limit)
+}
+
+export function cardShortPoints(card: ReleaseCard | null): string[] {
+  return card ? shortSegments(card.notes, 2, 22, true) : []
+}
+
+export function itemShortSummary(summary: string): string {
+  return shortSegments([summary], 2, 22, false).join(' · ')
+}
+
+/** 运行中秒表 MM:SS（超过 1 小时用 HH:MM:SS） */
+export function formatClock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec || 0))
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const r = s % 60
+  return h ? `${pad(h)}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`
+}
+
+/** 最近一次通过的检查记录；无通过记录时回落到最近一条 */
+export function lastPassRun(ci: CiSnapshot): CiRun | null {
+  return ci.recentRuns.find((r) => r.conclusion === 'success') || ci.recentRuns[0] || null
+}
+
+export interface PipelineStep {
+  name: string
+  state: 'done' | 'now' | 'todo'
+  stateLabel: string
+}
+
+const PIPELINE_NAMES = ['获取源码', '准备 JDK 环境', '缓存依赖', 'agent 子项目测试', '发布构建产物'] as const
+const STEP_SLOT_RULES: Array<[RegExp, number]> = [
+  [/checkout|检出|获取源码/i, 0],
+  [/jdk|java|环境/i, 1],
+  [/cache|缓存/i, 2],
+  [/agent|子项目/i, 3],
+  [/构建插件|静态检查|自动测试|编译|build|lint|test|verify/i, 3],
+  [/发布|上传|release|publish|artifact/i, 4]
+]
+
+/** 横向 5 步白名单节点；运行中由 ci.liveRun.currentStep 驱动当前步 */
+export function buildPipelineSteps(live: LiveRun | null): PipelineStep[] {
+  const names: string[] = [...PIPELINE_NAMES]
+  let active = -1
+  if (live) {
+    const cur = (live.currentStep?.name || '').trim()
+    active = names.indexOf(cur)
+    if (active < 0) {
+      for (const [re, idx] of STEP_SLOT_RULES) {
+        if (re.test(cur)) {
+          active = idx
+          break
+        }
+      }
+      if (active < 0) active = 3
+      if (cur) names[active] = cur
+    }
+  }
+  return names.map((name, idx) => {
+    const state = !live || active < 0 ? 'done' : idx < active ? 'done' : idx === active ? 'now' : 'todo'
+    const stateLabel = state === 'now'
+      ? live?.currentStep.total ? `${live.currentStep.done} / ${live.currentStep.total} · running` : 'running'
+      : state === 'done' ? 'done' : 'waiting'
+    return { name, state, stateLabel }
+  })
+}
+
+export interface FlowNode {
+  version: string
+  channel: 'stable' | 'beta'
+  time: string
+  role: string
+  x: number
+  y: number
+  labelX: number
+  labelY: number
+  noteX: number
+  noteY: number
+  bold: boolean
+}
+
+export interface ReleaseFlowModel {
+  nodes: FlowNode[]
+  collapsed: number
+  curve: string
+  fork: string
+  promotionNote: { x: number; y: number; text: string } | null
+  forkNote: { x: number; y: number; text: string }
+  mobileRows: Array<{ version: string; channel: 'stable' | 'beta'; line: string }>
+}
+
+/** 双轨发布流：取最近 3 个同日 recentReleases，beta.1 → beta.2 → 正式转正 + 虚线分叉 */
+export function buildReleaseFlowModel(
+  releases: RecentRelease[],
+  nowMs: number,
+  locale: Locale
+): ReleaseFlowModel {
+  const sorted = releases
+    .filter((r) => r.publishedAt && !Number.isNaN(Date.parse(r.publishedAt)))
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+  const day = sorted.length ? formatBeijingDate(sorted[0].publishedAt) : ''
+  const sameDay = day ? sorted.filter((r) => formatBeijingDate(r.publishedAt) === day) : []
+  const trio = (sameDay.length >= 2 ? sameDay : sorted).slice(0, 3).reverse()
+  const collapsed = Math.max(0, sorted.length - trio.length)
+  const xs = [330, 640, 760]
+  const stableIdx = trio.findIndex((r) => r.channel === 'stable')
+  const lastBetaIdx = trio.reduce((acc, r, i) => (r.channel === 'beta' ? i : acc), -1)
+  const roleOf = (r: RecentRelease, i: number): string => {
+    if (r.channel === 'stable') return t('flowPromoted', locale)
+    return i === lastBetaIdx && i > 0 ? t('flowBetaFinal', locale) : t('flowBetaFirst', locale)
+  }
+  const nodes: FlowNode[] = trio.map((r, i) => {
+    const x = xs[i] ?? 760
+    const isStable = r.channel === 'stable'
+    const beforeStable = stableIdx > i && r.channel === 'beta' && i === lastBetaIdx
+    return {
+      version: r.version,
+      channel: r.channel,
+      time: formatBeijingTime(r.publishedAt),
+      role: roleOf(r, i),
+      x,
+      y: isStable ? 42 : 142,
+      labelX: x,
+      labelY: isStable ? 24 : 168,
+      noteX: beforeStable ? x - 75 : isStable ? x + 140 : x,
+      noteY: isStable ? 68 : beforeStable ? 112 : 122,
+      bold: isStable
+    }
+  })
+  let curve = ''
+  let promotionNote: ReleaseFlowModel['promotionNote'] = null
+  if (stableIdx >= 0 && lastBetaIdx >= 0 && lastBetaIdx < stableIdx) {
+    const x1 = nodes[lastBetaIdx].x
+    const x2 = nodes[stableIdx].x
+    curve = `M ${x1} 142 C ${x1 + 50} 142, ${x2 - 50} 42, ${x2} 42`
+    promotionNote = {
+      x: x2 + 140,
+      y: 68,
+      text: `${nodes[stableIdx].time} · ${nodes[stableIdx].role}`
+    }
+  }
+  const forkX = stableIdx >= 0 ? nodes[stableIdx].x : 760
+  const fork = `M ${forkX} 42 C ${forkX + 60} 42, 900 142, 960 142`
+  const mobileRows = [...trio].reverse().map((r) => {
+    const idx = trio.indexOf(r)
+    const days = formatRelativeDays(r.publishedAt, nowMs, locale)
+    return {
+      version: r.version,
+      channel: r.channel,
+      line: `${days} ${nodes[idx].time} · ${nodes[idx].role}`
+    }
+  })
+  return {
+    nodes,
+    collapsed,
+    curve,
+    fork,
+    promotionNote,
+    forkNote: { x: 1000, y: 166, text: t('flowNextBeta', locale) },
+    mobileRows
+  }
 }
 
 /** 版本发布流行：纯 recentReleases，按时间倒序，同批 summary 收敛为中性文案 */
@@ -558,187 +755,131 @@ export function buildReleaseFlowRows(releases: RecentRelease[], latestStable: Re
   return rows
 }
 
-export function sameNotesText(version: string, locale: Locale): string {
-  return `${t('releaseFlowSameNotesPrefix', locale)}${version}${t('releaseFlowSameNotesSuffix', locale)}`
-}
-
 // ---------- 中英文案 ----------
 
 const MESSAGES = {
   zh: {
-    heroEyebrow: '官网公开侧 · 开发进展',
-    title: '开发实时看板',
-    lead: '看得到正在做什么、发到哪个版本、内测版走到哪一步。数据来自真实的版本发布与构建检查，每 5 分钟同步一次。',
-    changelogLink: '更新日志',
-    feedbackLink: '需求池',
-    disclaimerTitle: '路线图仅供参考，不构成发布承诺。',
-    disclaimerBody: '阶段用「规划中 / 开发中 / 内测 Beta / 已发布 / 暂停或延期」表达，不提供完成百分比或精确发布日期；时间窗为估算，可能调整。',
-    staleTitle: '数据陈旧 / 暂不可用',
-    staleUpstream: '上游采集暂未产出最新快照，当前展示上次采样结果。',
-    staleNetwork: '实时接口请求失败或超时，当前展示上次采样快照。',
-    lastSampled: '上次采样时刻',
+    titlePrefix: '开发',
+    titleAccent: '实时',
+    titleSuffix: '看板',
+    lead: '看得到正在做什么、发到哪个版本、内测版走到哪一步。',
+    live: 'LIVE',
+    staleLive: '数据陈旧',
+    staleUpstream: '上游未产出新快照',
+    staleNetwork: '实时接口请求失败',
+    syncedAt: '同步于',
+    source: 'SOURCE',
+    sourceText: 'GitHub Actions / Releases',
+    sync: 'SYNC',
+    syncDesc: '5 分钟 · 运行中 15 秒',
+    syncStaleAt: '上次采样',
     latestStable: '最新正式版',
     latestBeta: '当前内测版',
-    inProgressDirections: '正在推进的方向',
-    stageWords: '阶段词',
-    itemsUnit: '项',
-    stableBadge: 'stable',
-    betaBadge: 'beta',
-    releasedAt: '发布于',
+    buildChecks: '构建与检查',
+    stableBadge: 'STABLE',
+    betaBadge: 'BETA',
+    ciRunningPill: 'CI RUNNING',
+    ciLastPassPill: 'LAST PASS',
     ideCompat: '兼容 IDEA',
     betaHint: '预发布，稳定性不保证',
-    stageDev: '开发中',
-    stagePlan: '规划中',
-    stagePause: '暂停或延期',
-    ciTitle: '构建与检查（CI）',
-    ciMeta: '来源 GitHub Actions · 认证代理，每 5 分钟同步',
-    ciPassed: '最近构建通过',
-    ciFailed: '最近构建失败',
-    ciRunning: '构建运行中',
-    ciSummaryFallback: '最近检查',
-    ciSuccess: '成功',
-    ciFailure: '失败',
-    ciSuperseded: '已由新提交取代',
-    ciSupersededHint: '并发组取消，非失败',
-    ciCorresponding: '对应',
-    ciLiveTitle: '运行中形态',
-    ciLiveJobs: '作业完成',
-    ciLiveStep: '当前',
-    ciLiveElapsed: '已用',
-    ciLivePolling: '运行中每 15s 自动刷新',
-    ciLiveProgress: '运行进度',
-    ciDotsLabel: '最近 5 次结果',
-    ciLegendSuccess: '成功',
-    ciLegendFailure: '失败',
-    ciLegendSuperseded: '取代',
-    ciNote: 'CI 通过只代表自动检查通过，实际 IDE 运行时行为以真机验收为准；运行中步骤自绘，不嵌入 GitHub 页面或外链徽章。',
+    lastPass: '最近通过',
+    checksUnit: '条检查记录',
+    jobsDone: '作业完成',
+    current: '当前',
+    elapsed: '已用时',
+    refresh15: '15s 刷新',
+    pass: 'PASS',
+    running: 'RUNNING',
+    success: '成功',
+    failure: '失败',
+    superseded: '已被取代',
+    pipelineTitle: '构建流水线',
+    ciMetaRunning: '运行中 · 15 秒刷新',
+    ciMetaIdle: '最近检查',
     releasesTitle: '版本发布流',
-    releasesMeta: '正式版与内测版分轨展示 · 来源 GitHub Releases / JetBrains Marketplace',
-    stableRelease: '正式版',
+    releasesMeta: 'STABLE 正式轨 · BETA 内测轨',
+    collapsedReleases: '更早 {n} 个版本已收起',
+    flowBetaFirst: '首批内测验证',
+    flowBetaFinal: '最后一轮内测',
+    flowPromoted: '内测转正，正式发布',
+    flowNextBeta: '下一轮内测待启',
+    stableRelease: '正式发布',
     betaRelease: '内测 Beta',
-    releaseLink: '更新日志 →',
-    betaLink: '查看内测说明 →',
     devTitle: '当前在研',
-    devMeta: '经审核的公开主题 · 阶段词表达，不含精确排期',
-    noEta: '暂无 ETA',
-    lastUpdated: '最近更新',
-    syncNormal: '数据同步正常',
-    syncStale: '数据陈旧 / 暂不可用',
-    syncCache: '缓存 5 分钟',
-    ciChecked: 'CI 最近检查',
-    roadmapLink: '开发路线',
-    roadmapPrefix: '想看完整能力清单请前往',
-    syncRelative: '上次采样',
-    syncInterval: '每 5 分钟同步',
-    syncRunning: '运行中 15s',
-    syncIdle: '常规 300s',
-    syncStaleAt: '上次采样时刻',
-    betaLeads: '内测领先',
-    releasedBadge: '随版本发布',
-    fbTitle: '需求池联动',
-    fbInProgress: '需求池处理中',
-    fbDelivered: '近 30 天交付',
-    fbReleases: '已发版本',
-    fbCountUnit: '条',
-    fbVersionUnit: '个',
-    fbLink: '去需求池',
-    releaseFlowTime: '时间',
-    releaseFlowVersion: '版本',
-    releaseFlowPoints: '变更要点',
-    releaseFlowBeijing: '北京时间',
-    releaseFlowLatest: '最新',
-    releaseFlowSameNotesPrefix: '与 ',
-    releaseFlowSameNotesSuffix: ' 同批变更要点',
-    releaseFlowFoot: 'CI 构建状态已在上方的「构建与检查」区块展示，此处只保留版本发布事实',
-    footerLinks: '相关页面',
+    stagePlan: '规划中',
+    stageDev: '开发中',
+    stageBeta: '内测 Beta',
+    stageReleased: '已发布',
+    stagePause: '暂停或延期',
+    boardEmpty: '暂无',
+    releasedShown: '展示 1，另 {n} 条已收起',
+    releasedCollapsed: '另 {n} 条已收起',
+    pauseShort: '暂停',
+    holdTitle: '暂不立项',
+    footerDisclaimer: '路线图仅供参考，不构成发布承诺 · 暂无 ETA · CI 通过不代表真机验收',
+    sampledAt: '数据取自',
     empty: '暂无数据'
   },
   en: {
-    heroEyebrow: 'Public Dev Board · Live Progress',
-    title: 'Dev Board',
-    lead: 'See what is being built, which version shipped, and how the beta is progressing. Data comes from real release and build-check records, synced every 5 minutes.',
-    changelogLink: 'Changelog',
-    feedbackLink: 'Feedback Pool',
-    disclaimerTitle: 'The roadmap is informational only and is not a release commitment.',
-    disclaimerBody: 'Stages use words only — Planning / In Development / Beta / Released / Paused or Delayed. No completion percentages or exact release dates; time windows are estimates and may change.',
-    staleTitle: 'Stale / temporarily unavailable data',
-    staleUpstream: 'Upstream collection has not produced a newer snapshot; showing the last sampled result.',
-    staleNetwork: 'Live API request failed or timed out; showing the last sampled snapshot.',
-    lastSampled: 'Last sampled',
+    titlePrefix: 'Dev ',
+    titleAccent: 'Live',
+    titleSuffix: ' Board',
+    lead: 'See what is in progress, what shipped, and where the beta stands.',
+    live: 'LIVE',
+    staleLive: 'STALE DATA',
+    staleUpstream: 'No newer upstream snapshot',
+    staleNetwork: 'Live API request failed',
+    syncedAt: 'Synced',
+    source: 'SOURCE',
+    sourceText: 'GitHub Actions / Releases',
+    sync: 'SYNC',
+    syncDesc: '5 min · 15s while running',
+    syncStaleAt: 'Last sampled',
     latestStable: 'Latest Stable',
     latestBeta: 'Current Beta',
-    inProgressDirections: 'Directions in Progress',
-    stageWords: 'Stage words',
-    itemsUnit: 'items',
-    stableBadge: 'stable',
-    betaBadge: 'beta',
-    releasedAt: 'Released',
-    ideCompat: 'IDEA compatibility',
+    buildChecks: 'Builds & Checks',
+    stableBadge: 'STABLE',
+    betaBadge: 'BETA',
+    ciRunningPill: 'CI RUNNING',
+    ciLastPassPill: 'LAST PASS',
+    ideCompat: 'Requires IDEA',
     betaHint: 'Prerelease, stability not guaranteed',
-    stageDev: 'In Development',
-    stagePlan: 'Planning',
-    stagePause: 'Paused or Delayed',
-    ciTitle: 'Builds & Checks (CI)',
-    ciMeta: 'Source: GitHub Actions via authenticated proxy, synced every 5 minutes',
-    ciPassed: 'Latest build passed',
-    ciFailed: 'Latest build failed',
-    ciRunning: 'Build in progress',
-    ciSummaryFallback: 'Latest check',
-    ciSuccess: 'Success',
-    ciFailure: 'Failed',
-    ciSuperseded: 'Superseded by newer commit',
-    ciSupersededHint: 'Cancelled by concurrency group, not a failure',
-    ciCorresponding: 'for',
-    ciLiveTitle: 'Live run',
-    ciLiveJobs: 'jobs done',
-    ciLiveStep: 'Current',
-    ciLiveElapsed: 'Elapsed',
-    ciLivePolling: 'Auto-refresh every 15s while running',
-    ciLiveProgress: 'Progress',
-    ciDotsLabel: 'Last 5 results',
-    ciLegendSuccess: 'Success',
-    ciLegendFailure: 'Failed',
-    ciLegendSuperseded: 'Superseded',
-    ciNote: 'Passing CI only means automated checks passed; actual IDE runtime behavior is verified on real machines. Live steps are drawn locally — no GitHub iframe or external CI badge images.',
+    lastPass: 'Last pass',
+    checksUnit: 'checks',
+    jobsDone: 'Jobs complete',
+    current: 'Current',
+    elapsed: 'Elapsed',
+    refresh15: '15s refresh',
+    pass: 'PASS',
+    running: 'RUNNING',
+    success: 'Success',
+    failure: 'Failed',
+    superseded: 'Superseded',
+    pipelineTitle: 'Build Pipeline',
+    ciMetaRunning: 'Running · 15s refresh',
+    ciMetaIdle: 'Last check',
     releasesTitle: 'Release Stream',
-    releasesMeta: 'Stable and beta tracks · Source: GitHub Releases / JetBrains Marketplace',
-    stableRelease: 'Stable',
+    releasesMeta: 'STABLE track · BETA track',
+    collapsedReleases: '{n} earlier releases collapsed',
+    flowBetaFirst: 'First beta verification',
+    flowBetaFinal: 'Final beta verification',
+    flowPromoted: 'Beta promoted to stable',
+    flowNextBeta: 'Next beta pending',
+    stableRelease: 'Stable release',
     betaRelease: 'Beta',
-    releaseLink: 'Changelog →',
-    betaLink: 'Beta notes →',
     devTitle: 'In Development',
-    devMeta: 'Reviewed public topics · Stage words only, no exact schedule',
-    noEta: 'No ETA',
-    lastUpdated: 'Updated',
-    syncNormal: 'Sync healthy',
-    syncStale: 'Stale / temporarily unavailable',
-    syncCache: '5-minute cache',
-    ciChecked: 'Latest CI check',
-    roadmapLink: 'Roadmap',
-    roadmapPrefix: 'For the full capability list, see the',
-    syncRelative: 'Last sampled',
-    syncInterval: '5-minute sync',
-    syncRunning: '15s while running',
-    syncIdle: '300s regular',
-    syncStaleAt: 'Last sampled at',
-    betaLeads: 'Beta ahead',
-    releasedBadge: 'Shipped with release',
-    fbTitle: 'Feedback pool',
-    fbInProgress: 'in progress',
-    fbDelivered: 'shipped in 30d',
-    fbReleases: 'releases',
-    fbCountUnit: 'items',
-    fbVersionUnit: 'versions',
-    fbLink: 'Open pool',
-    releaseFlowTime: 'Time',
-    releaseFlowVersion: 'Version',
-    releaseFlowPoints: 'Highlights',
-    releaseFlowBeijing: 'Beijing time',
-    releaseFlowLatest: 'Latest',
-    releaseFlowSameNotesPrefix: 'Same release notes as ',
-    releaseFlowSameNotesSuffix: '',
-    releaseFlowFoot: 'CI build status is shown above in the "Builds & Checks (CI)" section; only release facts are kept here',
-    footerLinks: 'Related',
+    stagePlan: 'Planning',
+    stageDev: 'In Development',
+    stageBeta: 'Beta',
+    stageReleased: 'Released',
+    stagePause: 'Paused or Delayed',
+    boardEmpty: 'None',
+    releasedShown: '1 shown, {n} collapsed',
+    releasedCollapsed: '{n} collapsed',
+    pauseShort: 'Paused',
+    holdTitle: 'Not scheduled',
+    footerDisclaimer: 'Roadmap is informational only, not a release commitment · No ETA · CI passing does not mean real-machine acceptance',
+    sampledAt: 'Sampled',
     empty: 'No data yet'
   }
 } as const
@@ -749,12 +890,16 @@ export function t(key: MessageKey, locale: Locale): string {
   return MESSAGES[locale][key] ?? MESSAGES.zh[key]
 }
 
-/** 阶段词 → 徽章样式类 / 双语显示名 */
+export function fmt(key: MessageKey, locale: Locale, n: number): string {
+  return t(key, locale).replace('{n}', String(n))
+}
+
+/** 阶段词 → 样式类 / 双语显示名 */
 export function stageMeta(stage: string, locale: Locale): { cls: string; label: string } {
-  if (stage === '开发中') return { cls: 'dev', label: t('stageDev', locale) }
-  if (stage === '规划中') return { cls: 'plan', label: t('stagePlan', locale) }
-  if (stage === '暂停或延期') return { cls: 'pause', label: t('stagePause', locale) }
-  if (stage === '内测 Beta') return { cls: 'beta', label: t('betaRelease', locale) }
-  if (stage === '已发布') return { cls: 'stable', label: t('stableRelease', locale) }
-  return { cls: 'plan', label: stage }
+  if (stage === '开发中') return { cls: 'blue', label: t('stageDev', locale) }
+  if (stage === '规划中') return { cls: 'green', label: t('stagePlan', locale) }
+  if (stage === '暂停或延期') return { cls: 'rose', label: t('stagePause', locale) }
+  if (stage === '内测 Beta') return { cls: 'amber', label: t('stageBeta', locale) }
+  if (stage === '已发布') return { cls: 'muted', label: t('stageReleased', locale) }
+  return { cls: 'muted', label: stage }
 }
