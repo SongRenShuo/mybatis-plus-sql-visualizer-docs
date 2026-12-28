@@ -2,10 +2,14 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useDevBoard } from '../../composables/useDevBoard'
 import {
+  betaCardPoints,
   buildPipelineSteps,
   buildReleaseFlowModel,
+  buildReleaseTicks,
   cardShortPoints,
+  drawerPoints,
   fmt,
+  formatBeijingDate,
   formatBeijingTime,
   formatClock,
   formatDateTime,
@@ -13,12 +17,16 @@ import {
   formatRelative,
   formatRelativeDays,
   formatShortDateTime,
+  holdSummary,
   itemShortSummary,
   lastPassRun,
   stageMeta,
   t,
+  type CiRun,
+  type DevelopmentItem,
   type Locale,
-  type ReleaseCard
+  type ReleaseCard,
+  type ReleaseTick
 } from './devBoard'
 
 const props = withDefaults(defineProps<{ locale?: Locale }>(), { locale: 'zh' })
@@ -32,6 +40,8 @@ let clockTimer: ReturnType<typeof setInterval> | null = null
 let liveClockTimer: ReturnType<typeof setInterval> | null = null
 const clockMs = computed(() => nowMs.value || Date.parse(data.value.generatedAt) || Date.now())
 
+const liveAnchor = ref<{ elapsedSec: number; at: number } | null>(null)
+
 onMounted(() => {
   mounted.value = true
   nowMs.value = Date.now()
@@ -44,6 +54,7 @@ onMounted(() => {
       nowMs.value = Date.now()
     }, 1_000)
   }
+  window.addEventListener('keydown', onKeydown)
 })
 
 onUnmounted(() => {
@@ -51,9 +62,9 @@ onUnmounted(() => {
   if (liveClockTimer) clearInterval(liveClockTimer)
   clockTimer = null
   liveClockTimer = null
+  window.removeEventListener('keydown', onKeydown)
 })
 
-const liveAnchor = ref<{ elapsedSec: number; at: number } | null>(null)
 watch(
   () => data.value.ci.liveRun,
   (live) => {
@@ -84,10 +95,15 @@ const liveElapsedSec = computed(() => {
 })
 
 const sampledLabel = computed(() => formatDateTime(lastSampledAt.value, locale.value))
+const sampledUtc8 = computed(() => `${sampledLabel.value} UTC+8`)
 const relativeSampled = computed(() => formatRelative(lastSampledAt.value, clockMs.value, locale.value))
 const staleDetail = computed(() =>
   failureReason.value === 'upstream' ? t('staleUpstream', locale.value) : t('staleNetwork', locale.value)
 )
+
+function formatSample(iso: string): string {
+  return `${formatDateTime(iso, locale.value)} UTC+8`
+}
 
 const lastPass = computed(() => lastPassRun(data.value.ci))
 const pipelineSteps = computed(() => buildPipelineSteps(data.value.ci.liveRun))
@@ -165,13 +181,34 @@ function barWidth(durationSec: number): string {
   return `${Math.max(6, Math.round((durationSec / maxDuration.value) * 100))}%`
 }
 
-const releaseFlow = computed(() =>
-  buildReleaseFlowModel(data.value.recentReleases, clockMs.value, locale.value)
-)
+function releaseTimeLabel(tick: ReleaseTick): string {
+  return [
+    formatRelativeDays(tick.publishedAt, clockMs.value, locale.value),
+    tick.time,
+    tick.channel === 'stable' ? t('stableRelease', locale.value) : t('betaRelease', locale.value)
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 
-const releasesMeta = computed(() =>
-  `${t('releasesMeta', locale.value)} · ${fmt('collapsedReleases', locale.value, releaseFlow.value.collapsed)}`
+const releaseFlow = computed(() => buildReleaseFlowModel(data.value.recentReleases, locale.value))
+const releaseTicks = computed(() =>
+  buildReleaseTicks(data.value.recentReleases, data.value.latestStable, locale.value)
 )
+const releasesMeta = computed(() =>
+  `${t('releasesMeta', locale.value)} · ${fmt('releaseTicksMeta', locale.value, releaseTicks.value.length)}`
+)
+const selectedVersion = ref('')
+const selectedReleaseIdx = computed(() => {
+  const idx = releaseTicks.value.findIndex((r) => r.version === selectedVersion.value)
+  return idx >= 0 ? idx : Math.max(0, releaseTicks.value.length - 1)
+})
+const selectedTick = computed(() => releaseTicks.value[selectedReleaseIdx.value] || null)
+
+function selectRelease(idx: number): void {
+  const tick = releaseTicks.value[idx]
+  if (tick) selectedVersion.value = tick.version
+}
 
 const STAGE_ORDER = ['规划中', '开发中', '内测 Beta', '已发布'] as const
 const stageColumns = computed(() =>
@@ -187,6 +224,17 @@ const stageColumns = computed(() =>
 )
 const releasedHidden = computed(() => Math.max(0, stageColumns.value[3].items.length - 1))
 const holdItems = computed(() => data.value.inDevelopment.filter((item) => item.stage === '暂停或延期'))
+const visibleItems = computed(() =>
+  stageColumns.value.map((col) => (col.stage === '已发布' ? col.items.slice(0, 1) : col.items))
+)
+const drawerItems = computed<Array<{ item: DevelopmentItem; col: (typeof stageColumns.value)[number] }>>(() =>
+  stageColumns.value.flatMap((col, colIdx) =>
+    visibleItems.value[colIdx].map((item) => ({ item, col }))
+  )
+)
+function itemIndex(item: DevelopmentItem): number {
+  return drawerItems.value.findIndex((entry) => entry.item === item)
+}
 
 const devMeta = computed(() => {
   const parts = stageColumns.value.map((col) => `${col.label} ${col.items.length}`)
@@ -196,6 +244,288 @@ const devMeta = computed(() => {
   parts.push(`${t('pauseShort', locale.value)} ${holdItems.value.length}`)
   return parts.join(' · ')
 })
+
+// ---------- 全元素单击详情抽屉 ----------
+
+interface DrawerRow {
+  k: string
+  v: string
+}
+type DrawerGroup = 'release' | 'run' | 'item'
+interface DrawerDetail {
+  tag: string
+  tone: 'stable' | 'beta' | 'ci' | 'hold' | 'neutral'
+  title: string
+  rows: DrawerRow[]
+  points: string[]
+  group?: DrawerGroup
+  index?: number
+}
+
+const drawerOpen = ref(false)
+const detail = ref<DrawerDetail | null>(null)
+
+function openDetail(d: DrawerDetail): void {
+  detail.value = d
+  drawerOpen.value = true
+}
+
+function closeDetail(): void {
+  drawerOpen.value = false
+}
+
+function onKeydown(e: KeyboardEvent): void {
+  if (!drawerOpen.value) return
+  if (e.key === 'Escape') closeDetail()
+  if (e.key === 'ArrowLeft') navDetail(-1)
+  if (e.key === 'ArrowRight') navDetail(1)
+}
+
+function navDisabled(delta: number): boolean {
+  const cur = detail.value
+  if (!cur?.group || typeof cur.index !== 'number') return true
+  const len =
+    cur.group === 'release'
+      ? releaseTicks.value.length
+      : cur.group === 'run'
+        ? recentRuns.value.length
+        : drawerItems.value.length
+  return cur.index + delta < 0 || cur.index + delta >= len
+}
+
+function navDetail(delta: number): void {
+  const cur = detail.value
+  if (!cur?.group || typeof cur.index !== 'number' || navDisabled(delta)) return
+  if (cur.group === 'release') {
+    const next = cur.index + delta
+    selectRelease(next)
+    openReleaseDetail(next)
+  } else if (cur.group === 'run') {
+    openRunDetail(cur.index + delta)
+  } else {
+    openItemDetail(cur.index + delta)
+  }
+}
+
+function openReleaseDetail(idx: number): void {
+  const tick = releaseTicks.value[idx]
+  if (!tick) return
+  openDetail({
+    tag: tick.channel === 'stable' ? t('stableBadge', locale.value) : t('betaBadge', locale.value),
+    tone: tick.channel === 'stable' ? 'stable' : 'beta',
+    title: tick.version,
+    rows: [
+      { k: t('kChannel', locale.value), v: tick.channel.toUpperCase() },
+      { k: t('kTime', locale.value), v: formatSample(tick.publishedAt) },
+      { k: t('kSource', locale.value), v: t('drawerReleaseSource', locale.value) }
+    ],
+    points: tick.sameNotesAs ? [fmt('sameBatchNotes', locale.value, tick.sameNotesAs)] : drawerPoints([tick.summary], 3),
+    group: 'release',
+    index: idx
+  })
+}
+
+function onTickClick(idx: number): void {
+  selectRelease(idx)
+  openReleaseDetail(idx)
+}
+
+function onFlowNodeClick(version: string): void {
+  const idx = releaseTicks.value.findIndex((r) => r.version === version)
+  if (idx >= 0) onTickClick(idx)
+}
+
+function openStableCardDetail(): void {
+  const card = data.value.latestStable
+  if (!card) return
+  openDetail({
+    tag: t('stableBadge', locale.value),
+    tone: 'stable',
+    title: `${t('latestStable', locale.value)} · ${card.version}`,
+    rows: [
+      { k: t('kChannel', locale.value), v: card.channel.toUpperCase() },
+      { k: t('kPublished', locale.value), v: formatSample(card.publishedAt) },
+      ...(card.ideCompat ? [{ k: t('kIdeCompat', locale.value), v: card.ideCompat }] : [])
+    ],
+    points: drawerPoints(card.notes, 5)
+  })
+}
+
+function openBetaCardDetail(): void {
+  const card = data.value.latestBeta
+  if (!card) return
+  const points = betaCardPoints(card, data.value.latestStable, locale.value)
+  const collapsed = data.value.latestStable && points.length === 1 && points[0].includes(data.value.latestStable.version)
+  openDetail({
+    tag: t('betaBadge', locale.value),
+    tone: 'beta',
+    title: `${t('latestBeta', locale.value)} · ${card.version}`,
+    rows: [
+      { k: t('kChannel', locale.value), v: card.channel.toUpperCase() },
+      { k: t('kPublished', locale.value), v: formatSample(card.publishedAt) },
+      { k: t('kPolicy', locale.value), v: t('betaHint', locale.value) }
+    ],
+    points: collapsed ? points : drawerPoints(card.notes, 5)
+  })
+}
+
+function openCiCardDetail(): void {
+  const live = data.value.ci.liveRun
+  const pass = lastPass.value
+  openDetail({
+    tag: live
+      ? t('ciRunningPill', locale.value)
+      : pass?.conclusion === 'failure'
+        ? t('failure', locale.value).toUpperCase()
+        : t('pass', locale.value),
+    tone: 'ci',
+    title: t('drawerCiTitle', locale.value),
+    rows: [
+      { k: t('kState', locale.value), v: data.value.ci.state },
+      { k: t('kChecked', locale.value), v: formatSample(data.value.ci.checkedAt) },
+      { k: t('kRecent', locale.value), v: String(data.value.ci.recentRuns.length) },
+      ...(live
+        ? [
+            { k: t('kJobs', locale.value), v: `${live.doneJobs} / ${live.totalJobs}` },
+            {
+              k: t('kCurrentStep', locale.value),
+              v: `${live.currentStep.name} ${live.currentStep.done}/${live.currentStep.total}`
+            },
+            { k: t('elapsed', locale.value), v: formatClock(liveElapsedSec.value) }
+          ]
+        : pass
+          ? [
+              {
+                k: t('kLastPass', locale.value),
+                v: `${formatSample(pass.createdAt)} · ${formatDuration(pass.durationSec, locale.value) || '—'}`
+              }
+            ]
+          : []),
+      { k: t('kTtl', locale.value), v: t('drawerTtl', locale.value) }
+    ],
+    points: [t('drawerCiNote', locale.value)]
+  })
+}
+
+function openStepDetail(idx: number): void {
+  const step = pipelineSteps.value[idx]
+  if (!step) return
+  const live = data.value.ci.liveRun
+  openDetail({
+    tag: step.state === 'done' ? 'DONE' : step.state === 'now' ? 'RUNNING' : 'WAITING',
+    tone: step.state === 'now' ? 'ci' : 'neutral',
+    title: `${t('drawerStepTitle', locale.value)} · ${step.name}`,
+    rows: [
+      { k: t('kStep', locale.value), v: `${idx + 1} / ${pipelineSteps.value.length}` },
+      { k: t('kState', locale.value), v: step.stateLabel },
+      ...(live && step.state === 'now'
+        ? [
+            {
+              k: t('kCurrentStep', locale.value),
+              v: `${live.currentStep.name} ${live.currentStep.done}/${live.currentStep.total}`
+            }
+          ]
+        : []),
+      { k: t('kSource', locale.value), v: t('drawerStepSource', locale.value) }
+    ],
+    points: []
+  })
+}
+
+function openRunDetail(idx: number): void {
+  const run: CiRun | undefined = recentRuns.value[idx]
+  if (!run) return
+  openDetail({
+    tag: run.conclusion === 'success' ? t('pass', locale.value) : run.conclusion.toUpperCase(),
+    tone: run.conclusion === 'success' ? 'stable' : 'beta',
+    title: `${t('drawerRunTitle', locale.value)} · ${run.name}`,
+    rows: [
+      { k: t('kName', locale.value), v: run.name },
+      { k: t('kConclusion', locale.value), v: conclusionText(run.conclusion) },
+      { k: t('kDuration', locale.value), v: formatDuration(run.durationSec, locale.value) || '—' },
+      { k: t('kTime', locale.value), v: formatSample(run.createdAt) },
+      ...(run.releaseVersion ? [{ k: t('kRelease', locale.value), v: run.releaseVersion }] : [])
+    ],
+    points: [],
+    group: 'run',
+    index: idx
+  })
+}
+
+function openItemDetail(idx: number): void {
+  const entry = drawerItems.value[idx]
+  if (!entry) return
+  const { item, col } = entry
+  openDetail({
+    tag: col.label,
+    tone: col.stage === '内测 Beta' ? 'beta' : col.stage === '已发布' ? 'stable' : 'neutral',
+    title: item.topic,
+    rows: [
+      { k: t('kStage', locale.value), v: col.label },
+      { k: t('kWindow', locale.value), v: item.window },
+      { k: t('kUpdated', locale.value), v: formatBeijingDate(item.updatedAt) }
+    ],
+    points: drawerPoints([item.summary], 3),
+    group: 'item',
+    index: idx
+  })
+}
+
+function openColumnDetail(col: (typeof stageColumns.value)[number]): void {
+  openDetail({
+    tag: 'STAGE',
+    tone: 'neutral',
+    title: `${t('drawerStageTitle', locale.value)} · ${col.label}`,
+    rows: [
+      { k: t('kItems', locale.value), v: String(col.items.length) },
+      { k: t('kSource', locale.value), v: t('drawerRoadmapSource', locale.value) },
+      { k: t('kPolicy', locale.value), v: t('drawerStagePolicy', locale.value) }
+    ],
+    points: []
+  })
+}
+
+function openHoldDetail(item: DevelopmentItem): void {
+  const meta = stageMeta(item.stage, locale.value)
+  openDetail({
+    tag: meta.label,
+    tone: 'hold',
+    title: `${item.topic} · ${t('holdTitle', locale.value)}`,
+    rows: [
+      { k: t('kStage', locale.value), v: meta.label },
+      { k: t('kUpdated', locale.value), v: formatBeijingDate(item.updatedAt) }
+    ],
+    points: drawerPoints([item.summary], 3)
+  })
+}
+
+function openLiveDetail(): void {
+  openDetail({
+    tag: stale.value ? t('staleLive', locale.value) : t('live', locale.value),
+    tone: stale.value ? 'beta' : 'stable',
+    title: t('drawerLiveTitle', locale.value),
+    rows: [
+      { k: t('kState', locale.value), v: stale.value ? t('staleLive', locale.value) : t('live', locale.value) },
+      { k: t('kTtl', locale.value), v: t('drawerTtl', locale.value) },
+      { k: t('kLastSampled', locale.value), v: sampledUtc8.value },
+      ...(stale.value ? [{ k: t('kStale', locale.value), v: staleDetail.value }] : [])
+    ],
+    points: []
+  })
+}
+
+function openFooterDetail(): void {
+  openDetail({
+    tag: 'POLICY',
+    tone: 'neutral',
+    title: t('drawerFooterTitle', locale.value),
+    rows: [
+      { k: t('kPolicy', locale.value), v: t('footerDisclaimer', locale.value) },
+      { k: t('kLastSampled', locale.value), v: sampledUtc8.value }
+    ],
+    points: []
+  })
+}
 </script>
 
 <template>
@@ -209,16 +539,26 @@ const devMeta = computed(() => {
           <p class="db-lead">{{ t('lead', locale) }}</p>
         </div>
         <div class="db-hero-meta">
-          <span class="db-live" :class="{ stale }"><i aria-hidden="true"></i>{{ stale ? t('staleLive', locale) : t('live', locale) }}</span>
-          <span>{{ t('syncedAt', locale) }} <b>{{ relativeSampled }}</b></span>
-          <span v-if="stale" class="db-stale-msg">{{ staleDetail }} · {{ t('syncStaleAt', locale) }} {{ sampledLabel }}</span>
-          <span><b>{{ t('source', locale) }}</b> {{ t('sourceText', locale) }}</span>
-          <span><b>{{ t('sync', locale) }}</b> {{ t('syncDesc', locale) }}</span>
+          <div class="db-hero-row">
+            <span
+              class="db-live db-click"
+              :class="{ stale }"
+              role="button"
+              tabindex="0"
+              @click="openLiveDetail"
+            ><i aria-hidden="true"></i>{{ stale ? t('staleLive', locale) : t('live', locale) }}</span>
+            <span>{{ t('syncedAt', locale) }} <b>{{ relativeSampled }}</b></span>
+          </div>
+          <div class="db-hero-row">
+            <span><b>{{ t('source', locale) }}</b> {{ t('sourceText', locale) }}</span>
+            <span><b>{{ t('sync', locale) }}</b> {{ t('syncDesc', locale) }}</span>
+          </div>
+          <div v-if="stale" class="db-hero-row db-stale-msg">{{ staleDetail }} · {{ t('syncStaleAt', locale) }} {{ sampledLabel }}</div>
         </div>
       </div>
 
       <div class="db-cards">
-        <div class="db-panel db-card">
+        <div class="db-panel db-card db-click" role="button" tabindex="0" @click="openStableCardDetail">
           <div class="db-card-k">
             <span class="db-dot g" aria-hidden="true"></span>{{ t('latestStable', locale) }}
             <span class="db-pill stable">{{ t('stableBadge', locale) }}</span>
@@ -229,18 +569,18 @@ const devMeta = computed(() => {
             <li v-for="(pt, idx) in cardShortPoints(data.latestStable)" :key="`stable-pt-${idx}`">{{ pt }}</li>
           </ul>
         </div>
-        <div class="db-panel db-card">
+        <div class="db-panel db-card db-click" role="button" tabindex="0" @click="openBetaCardDetail">
           <div class="db-card-k">
             <span class="db-dot a" aria-hidden="true"></span>{{ t('latestBeta', locale) }}
             <span class="db-pill beta">{{ t('betaBadge', locale) }}</span>
           </div>
           <div class="db-card-big">{{ data.latestBeta?.version || t('empty', locale) }}</div>
           <div class="db-card-sub">{{ releaseSub(data.latestBeta) }}</div>
-          <ul v-if="cardShortPoints(data.latestBeta).length" class="db-card-pts">
-            <li v-for="(pt, idx) in cardShortPoints(data.latestBeta)" :key="`beta-pt-${idx}`">{{ pt }}</li>
+          <ul v-if="betaCardPoints(data.latestBeta, data.latestStable, locale).length" class="db-card-pts">
+            <li v-for="(pt, idx) in betaCardPoints(data.latestBeta, data.latestStable, locale)" :key="`beta-pt-${idx}`">{{ pt }}</li>
           </ul>
         </div>
-        <div class="db-panel db-card">
+        <div class="db-panel db-card db-click" role="button" tabindex="0" @click="openCiCardDetail">
           <div class="db-card-k">
             <span class="db-dot b" aria-hidden="true"></span>{{ t('buildChecks', locale) }}
             <span class="db-pill ci">{{ data.ci.liveRun ? t('ciRunningPill', locale) : t('ciLastPassPill', locale) }}</span>
@@ -267,16 +607,27 @@ const devMeta = computed(() => {
             <div
               v-for="(step, idx) in pipelineSteps"
               :key="`step-${idx}`"
-              class="db-step-node"
+              class="db-step-node db-click"
               :class="step.state"
+              role="button"
+              tabindex="0"
+              @click="openStepDetail(idx)"
             >
               <div class="db-circ">{{ step.state === 'done' ? '✓' : '' }}</div>
               <div class="db-nm">{{ step.name }}</div>
+              <div class="db-short">{{ ['源码', 'JDK', '缓存', '测试', '发布'][idx] }}</div>
               <div class="db-st">{{ step.stateLabel }}</div>
             </div>
           </div>
           <div class="db-runs">
-            <div v-for="(run, idx) in recentRuns" :key="`run-${idx}-${run.createdAt}`" class="db-run">
+            <div
+              v-for="(run, idx) in recentRuns"
+              :key="`run-${idx}-${run.createdAt}`"
+              class="db-run db-click"
+              role="button"
+              tabindex="0"
+              @click="openRunDetail(idx)"
+            >
               <span class="db-run-nm">{{ run.name }}</span>
               <span
                 class="db-run-tag"
@@ -300,18 +651,23 @@ const devMeta = computed(() => {
         <div class="db-panel db-flow">
           <svg
             class="db-flow-svg"
-            viewBox="0 0 1180 184"
+            viewBox="0 0 980 184"
             preserveAspectRatio="xMidYMid meet"
             role="img"
             :aria-label="t('releasesTitle', locale)"
           >
             <text x="22" y="46" class="db-lbl" fill="var(--green)">STABLE</text>
             <text x="22" y="146" class="db-lbl" fill="var(--amber)">BETA</text>
-            <line x1="104" y1="42" x2="1150" y2="42" stroke="var(--green-line)" stroke-width="1.2" />
-            <line x1="104" y1="142" x2="1150" y2="142" stroke="var(--amber-line)" stroke-width="1.2" />
+            <line x1="104" y1="42" x2="950" y2="42" stroke="var(--green-line)" stroke-width="1.2" />
+            <line x1="104" y1="142" x2="950" y2="142" stroke="var(--amber-line)" stroke-width="1.2" />
             <path v-if="releaseFlow.curve" :d="releaseFlow.curve" fill="none" stroke="var(--amber)" stroke-width="1.8" />
             <path :d="releaseFlow.fork" fill="none" stroke="var(--amber-line)" stroke-width="1.4" stroke-dasharray="4 4" />
-            <template v-for="node in releaseFlow.nodes" :key="node.version">
+            <g
+              v-for="node in releaseFlow.nodes"
+              :key="`flow-${node.version}`"
+              class="db-flow-node"
+              @click="onFlowNodeClick(node.version)"
+            >
               <circle
                 :cx="node.x"
                 :cy="node.y"
@@ -329,14 +685,14 @@ const devMeta = computed(() => {
                 fill="var(--ink)"
               >{{ node.version }}</text>
               <text
-                v-if="!node.bold"
+                v-if="node.note"
                 :x="node.noteX"
                 :y="node.noteY"
                 text-anchor="middle"
                 class="db-flow-note"
                 fill="var(--muted)"
-              >{{ node.time }} · {{ node.role }}</text>
-            </template>
+              >{{ node.note }}</text>
+            </g>
             <text
               v-if="releaseFlow.promotionNote"
               :x="releaseFlow.promotionNote.x"
@@ -346,6 +702,7 @@ const devMeta = computed(() => {
               fill="var(--green)"
             >{{ releaseFlow.promotionNote.text }}</text>
             <text
+              v-if="releaseFlow.forkNote"
               :x="releaseFlow.forkNote.x"
               :y="releaseFlow.forkNote.y"
               text-anchor="middle"
@@ -353,14 +710,27 @@ const devMeta = computed(() => {
               fill="var(--faint)"
             >{{ releaseFlow.forkNote.text }}</text>
           </svg>
-          <div class="db-mobile-flow">
-            <div v-for="row in releaseFlow.mobileRows" :key="row.version" class="db-mf-row">
-              <span class="db-mf-dot" :class="row.channel === 'stable' ? 'st' : 'bt'" aria-hidden="true"></span>
-              <div>
-                <div class="db-mf-v">{{ row.version }}</div>
-                <div class="db-mf-n">{{ row.line }}</div>
-              </div>
-            </div>
+          <div class="db-release-strip">
+            <button
+              v-for="(tick, idx) in releaseTicks"
+              :key="`tick-${tick.version}`"
+              type="button"
+              class="db-rs-node"
+              :class="{ stable: tick.channel === 'stable', on: idx === selectedReleaseIdx }"
+              @click="onTickClick(idx)"
+            >{{ tick.short }}<span class="db-rs-d">{{ tick.time }}</span></button>
+          </div>
+          <div
+            v-if="selectedTick"
+            class="db-release-detail db-click"
+            role="button"
+            tabindex="0"
+            @click="openReleaseDetail(selectedReleaseIdx)"
+          >
+            <span class="db-rd-v">{{ selectedTick.version }}</span>
+            <span class="db-rd-st">{{ selectedTick.channel.toUpperCase() }}</span>
+            <span class="db-rd-tm">{{ releaseTimeLabel(selectedTick) }}</span>
+            <span class="db-rd-p">{{ selectedTick.points.join('；') }}</span>
           </div>
         </div>
       </section>
@@ -377,10 +747,17 @@ const devMeta = computed(() => {
             class="db-col"
           >
             <div class="db-rail" :class="col.cls"></div>
-            <div class="db-cap">{{ col.label }}<span>{{ col.items.length }}</span></div>
+            <div class="db-cap db-click" role="button" tabindex="0" @click="openColumnDetail(col)">{{ col.label }}<span>{{ col.items.length }}</span></div>
             <div class="db-col-body">
               <template v-if="col.stage === '已发布'">
-                <div v-for="(item, idx) in col.items.slice(0, 1)" :key="`rel-${idx}`" class="db-item">
+                <div
+                  v-for="(item, idx) in visibleItems[colIdx]"
+                  :key="`rel-${idx}`"
+                  class="db-item db-click"
+                  role="button"
+                  tabindex="0"
+                  @click="openItemDetail(itemIndex(item))"
+                >
                   <div class="db-item-t">{{ item.topic }}</div>
                   <div v-if="itemShortSummary(item.summary)" class="db-item-d">{{ itemShortSummary(item.summary) }}</div>
                 </div>
@@ -388,7 +765,14 @@ const devMeta = computed(() => {
                 <div v-if="!col.items.length" class="db-empty">{{ t('boardEmpty', locale) }}</div>
               </template>
               <template v-else>
-                <div v-for="(item, idx) in col.items" :key="`col-${colIdx}-${idx}`" class="db-item">
+                <div
+                  v-for="(item, idx) in visibleItems[colIdx]"
+                  :key="`col-${colIdx}-${idx}`"
+                  class="db-item db-click"
+                  role="button"
+                  tabindex="0"
+                  @click="openItemDetail(itemIndex(item))"
+                >
                   <div class="db-item-t">{{ item.topic }}</div>
                   <div v-if="itemShortSummary(item.summary)" class="db-item-d">{{ itemShortSummary(item.summary) }}</div>
                 </div>
@@ -397,20 +781,46 @@ const devMeta = computed(() => {
             </div>
           </div>
         </div>
-        <div v-if="holdItems.length" class="db-hold">
+        <div v-if="holdItems.length" class="db-hold db-click" role="button" tabindex="0" @click="openHoldDetail(holdItems[0])">
           <span class="db-pill hold">{{ t('holdTitle', locale) }}</span>
           <template v-for="(item, idx) in holdItems" :key="`hold-${idx}`">
             <b>{{ item.topic }}</b>
-            <span v-if="itemShortSummary(item.summary)">· {{ itemShortSummary(item.summary) }}</span>
+            <span v-if="holdSummary(item.summary)">· {{ holdSummary(item.summary) }}</span>
           </template>
         </div>
       </section>
 
       <div class="db-foot">
-        <span>{{ t('footerDisclaimer', locale) }}</span>
+        <span class="db-click" role="button" tabindex="0" @click="openFooterDetail">{{ t('footerDisclaimer', locale) }}</span>
         <span>{{ t('sampledAt', locale) }} {{ sampledLabel }}</span>
       </div>
     </div>
+
+    <div class="db-drawer-mask" :class="{ on: drawerOpen }" @click="closeDetail"></div>
+    <aside class="db-drawer" :class="{ on: drawerOpen }" aria-label="详情">
+      <div class="db-dh">
+        <span v-if="detail" class="db-pill" :class="detail.tone">{{ detail.tag }}</span>
+        <b>{{ detail?.title || '' }}</b>
+        <button type="button" @click="closeDetail">{{ t('drawerClose', locale) }}</button>
+      </div>
+      <div class="db-dmeta">
+        <span>{{ t('drawerSampled', locale) }} {{ sampledUtc8 }}</span>
+        <span> · {{ t('drawerEndpoint', locale) }}</span>
+      </div>
+      <div class="db-db">
+        <div v-for="(row, idx) in detail?.rows || []" :key="`row-${idx}`" class="db-drow">
+          <span class="db-dk">{{ row.k }}</span>
+          <span class="db-dv">{{ row.v }}</span>
+        </div>
+        <ul v-if="detail?.points.length" class="db-dlist">
+          <li v-for="(pt, idx) in detail.points" :key="`pt-${idx}`">{{ pt }}</li>
+        </ul>
+        <div v-if="detail?.group" class="db-dnav">
+          <button type="button" :disabled="navDisabled(-1)" @click="navDetail(-1)">{{ t('drawerPrev', locale) }}</button>
+          <button type="button" :disabled="navDisabled(1)" @click="navDetail(1)">{{ t('drawerNext', locale) }}</button>
+        </div>
+      </div>
+    </aside>
   </div>
 </template>
 
@@ -422,8 +832,8 @@ const devMeta = computed(() => {
   --line: #d8e1e4;
   --line-soft: #e8eef0;
   --ink: #152527;
-  --muted: #566e70;
-  --faint: #8aa0a1;
+  --muted: #52696b;
+  --faint: #687f81;
   --green: #0f9a6e;
   --green-soft: rgba(15, 154, 110, 0.08);
   --green-line: rgba(15, 154, 110, 0.48);
@@ -437,6 +847,7 @@ const devMeta = computed(() => {
   --rose-soft: rgba(192, 101, 114, 0.08);
   --sup-bar: #9db9cf;
   --grid: rgba(20, 40, 45, 0.06);
+  --drawer-mask: rgba(15, 30, 35, 0.08);
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   min-height: calc(100vh - var(--vp-nav-height, 64px));
@@ -473,6 +884,7 @@ const devMeta = computed(() => {
   --rose-soft: rgba(229, 139, 150, 0.1);
   --sup-bar: #4a6a80;
   --grid: rgba(255, 255, 255, 0.042);
+  --drawer-mask: rgba(0, 0, 0, 0.22);
 }
 .dev-board * { box-sizing: border-box; }
 @media (max-width: 959px) {
@@ -511,11 +923,11 @@ const devMeta = computed(() => {
   color: var(--faint);
   line-height: 1.8;
   display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
 }
+.db-hero-row { display: flex; align-items: center; gap: 10px; }
 .db-hero-meta b { color: var(--muted); font-weight: 600; }
 .db-stale-msg { color: var(--amber); }
 .db-live {
@@ -535,6 +947,8 @@ const devMeta = computed(() => {
 .db-live.stale i { background: var(--amber); }
 
 .db-panel { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.db-click { cursor: pointer; }
+.db-card:hover, .db-item:hover, .db-hold:hover, .db-cap:hover, .db-release-detail:hover { border-color: var(--green-line); }
 .db-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 32px; }
 .db-card { padding: 18px 20px; display: flex; flex-direction: column; min-width: 0; }
 .db-card-k {
@@ -556,10 +970,14 @@ const devMeta = computed(() => {
   padding: 1px 6px;
   border-radius: 3px;
   white-space: nowrap;
+  color: var(--green);
+  border: 1px solid var(--green-line);
+  background: var(--green-soft);
 }
-.db-pill.stable { color: var(--green); border: 1px solid var(--green-line); background: var(--green-soft); }
-.db-pill.beta { color: var(--amber); border: 1px solid var(--amber-line); background: var(--amber-soft); }
-.db-pill.ci { color: var(--blue); border: 1px solid var(--blue-line); background: var(--blue-soft); }
+.db-pill.stable { color: var(--green); border-color: var(--green-line); background: var(--green-soft); }
+.db-pill.beta { color: var(--amber); border-color: var(--amber-line); background: var(--amber-soft); }
+.db-pill.ci { color: var(--blue); border-color: var(--blue-line); background: var(--blue-soft); }
+.db-pill.hold { color: var(--rose); border-color: var(--rose); background: var(--rose-soft); }
 .db-card-big {
   font-family: var(--mono);
   font-size: 36px;
@@ -639,10 +1057,12 @@ const devMeta = computed(() => {
   color: var(--faint);
 }
 .db-step-node.done .db-circ { border-color: var(--green-line); color: var(--green); background: var(--green-soft); }
-.db-step-node.now .db-circ { border: 2px solid var(--blue); color: var(--blue); background: var(--blue-soft); outline: 2px solid var(--blue-soft); }
-.db-nm { font-size: 11px; color: var(--ink); overflow-wrap: anywhere; }
+.db-step-node.now .db-circ { border: 2px solid var(--blue); color: var(--blue); background: var(--blue-soft); }
+.db-step-node:hover .db-circ { border-color: var(--blue-line); }
+.db-nm { font-size: 11px; color: var(--ink); white-space: nowrap; }
+.db-short { display: none; font-size: 11px; color: var(--ink); white-space: nowrap; }
 .db-st { font-family: var(--mono); font-size: 9.5px; color: var(--faint); margin-top: 2px; }
-.db-step-node.now .st, .db-step-node.now .db-st { color: var(--blue); }
+.db-step-node.now .db-st { color: var(--blue); }
 
 .db-runs { border-top: 1px solid var(--line-soft); padding-top: 11px; display: grid; gap: 9px; }
 .db-run {
@@ -666,6 +1086,7 @@ const devMeta = computed(() => {
 .db-run-track { height: 8px; background: var(--line-soft); border-radius: 3px; overflow: hidden; }
 .db-run-track > i { display: block; height: 100%; background: var(--green); opacity: 0.75; }
 .db-run-track > i.sup { background: var(--sup-bar); opacity: 1; }
+.db-run:hover .db-run-track > i { opacity: 1; }
 .db-run-dur, .db-run-date {
   font-family: var(--mono);
   color: var(--muted);
@@ -677,12 +1098,61 @@ const devMeta = computed(() => {
 
 .db-flow { padding: 8px 24px 14px; }
 .db-flow-svg { width: 100%; height: auto; display: block; }
+.db-flow-node { cursor: pointer; }
 .db-flow-txt { font-family: var(--mono); font-size: 11px; }
 .db-lbl { font-family: var(--mono); font-size: 10px; letter-spacing: 0.5px; }
 .db-flow-note { font-size: 10px; }
-.db-mobile-flow { display: none; }
+.db-release-strip {
+  display: flex;
+  border-top: 1px solid var(--line-soft);
+  padding: 10px 0 2px;
+  overflow-x: auto;
+}
+.db-rs-node {
+  flex: 1 0 82px;
+  position: relative;
+  text-align: center;
+  padding: 9px 4px 6px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.db-rs-node::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--line); }
+.db-rs-node::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -3.5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1.5px solid var(--amber);
+}
+.db-rs-node.stable::after { border-color: var(--green); }
+.db-rs-node.on { color: var(--ink); font-weight: 700; }
+.db-rs-node.on::before { height: 2px; background: var(--green); }
+.db-rs-node:hover { color: var(--ink); }
+.db-rs-d { display: block; font-size: 9px; color: var(--faint); margin-top: 2px; font-weight: 400; }
+.db-release-detail {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line-soft);
+  padding: 11px 2px 2px;
+  font-size: 11.5px;
+}
+.db-rd-v { font-family: var(--mono); font-weight: 700; font-size: 13px; }
+.db-rd-st, .db-rd-tm { font-family: var(--mono); font-size: 10px; color: var(--faint); }
+.db-rd-p { color: var(--muted); }
 
-.db-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.db-board { display: grid; grid-template-columns: 2fr 0.75fr 0.75fr 1.15fr; gap: 12px; align-items: start; }
 .db-col { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: hidden; min-width: 0; }
 .db-cap {
   padding: 11px 14px;
@@ -724,7 +1194,7 @@ const devMeta = computed(() => {
   background: var(--panel);
 }
 .db-hold b { color: var(--ink); font-weight: 600; }
-.db-pill.hold { color: var(--rose); border: 1px solid var(--rose); background: var(--rose-soft); }
+.db-pill.hold { color: var(--rose); border-color: var(--rose); background: var(--rose-soft); }
 
 .db-foot {
   border-top: 1px solid var(--line);
@@ -737,31 +1207,93 @@ const devMeta = computed(() => {
   color: var(--faint);
 }
 
+.db-drawer-mask {
+  position: fixed;
+  inset: 0;
+  background: var(--drawer-mask);
+  z-index: 100;
+  display: none;
+}
+.db-drawer-mask.on { display: block; }
+.db-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 380px;
+  max-width: 100%;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  z-index: 101;
+  transform: translateX(100%);
+  transition: transform 0.16s ease;
+  display: flex;
+  flex-direction: column;
+}
+.db-drawer.on { transform: translateX(0); }
+.db-dh { padding: 15px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 9px; }
+.db-dh b { font-size: 14px; flex: 1; overflow-wrap: anywhere; }
+.db-dh button {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  padding: 3px 9px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.db-dmeta {
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--line-soft);
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--faint);
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  white-space: nowrap;
+}
+.db-db { padding: 14px 18px; overflow-y: auto; flex: 1; }
+.db-drow {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line-soft);
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 10px;
+  font-size: 11.5px;
+}
+.db-dk { color: var(--faint); font-family: var(--mono); font-size: 10px; }
+.db-dv { color: var(--ink); line-height: 1.6; overflow-wrap: anywhere; }
+.db-dlist { margin: 10px 0 0; padding-left: 16px; color: var(--muted); font-size: 11.5px; line-height: 1.7; }
+.db-dnav { margin-top: 16px; padding-top: 11px; border-top: 1px solid var(--line); display: flex; gap: 8px; }
+.db-dnav button {
+  flex: 1;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--muted);
+  padding: 6px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+}
+.db-dnav button:hover:not(:disabled) { border-color: var(--green-line); color: var(--ink); }
+.db-dnav button:disabled { opacity: 0.45; cursor: default; }
+
 @media (max-width: 860px) {
   .db-wrap { padding: 22px 16px 36px; }
   .db-title { font-size: 27px !important; }
-  .db-hero-meta { text-align: left; justify-content: flex-start; }
+  .db-hero-meta { text-align: left; align-items: flex-start; }
   .db-cards { grid-template-columns: 1fr; }
+  .db-card-big { font-size: 29px; letter-spacing: -1px; }
   .db-card-pts { font-size: 11px; }
+  .db-nm { display: none; }
+  .db-short { display: block; }
   .db-run { grid-template-columns: minmax(0, 1fr) 56px 86px; }
   .db-run-track, .db-run-date { display: none; }
-  .db-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .db-flow-svg { display: none; }
-  .db-mobile-flow { display: block; padding: 12px 16px 16px; }
-  .db-mf-row {
-    display: grid;
-    grid-template-columns: 14px minmax(0, 1fr);
-    gap: 10px;
-    align-items: start;
-    padding: 7px 0;
-    border-bottom: 1px dashed var(--line-soft);
-  }
-  .db-mf-row:last-child { border-bottom: 0; }
-  .db-mf-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 4px; }
-  .db-mf-dot.st { background: var(--green); border: 1px solid var(--green); }
-  .db-mf-dot.bt { background: var(--amber); border: 1px solid var(--amber); }
-  .db-mf-v { font-family: var(--mono); font-size: 11.5px; }
-  .db-mf-n { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .db-rs-node { flex: 0 0 88px; }
+  .db-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 480px) {
   .db-wrap { padding-left: 16px; padding-right: 16px; }
