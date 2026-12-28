@@ -139,4 +139,12 @@ GET /api/v1/admin/dev-board   ──ADMIN_TOKEN_SECRET──▶  admin/src/views
 
 ## 七、执行与授权
 
-2026-12-28 18:04 用户明确授权：三条独立 lane 并行实施 → 各车道门禁与反向验证 → 复核合流 → 部署 Worker / 管理台 Pages / 文档站 Pages → 生产复验 → 本地提交并 push 两仓远端（官网仓 Gitee + GitHub，后台仓 Gitee）。插件主仓 `update/update.json` 全程只读、不改不推。实施记录随完成回填本节。
+2026-12-28 18:04 用户明确授权：三条独立 lane 并行实施 → 各车道门禁与反向验证 → 复核合流 → 部署 Worker / 管理台 Pages / 文档站 Pages → 生产复验 → 本地提交并 push 两仓远端（官网仓 Gitee + GitHub，后台仓 Gitee）。插件主仓 `update/update.json` 全程只读、不改不推。
+
+### 实施记录（2026-12-28 18:07–18:3x）
+
+- **三条 lane（仓外独立 worktree）**：后台 Worker `lane/devboard-worker` 提交 `2d67b42`（`src/services/dev-board-sync.ts` 1216 行 + `modules/admin/board.ts` + `tests/dev-board.test.ts` 15 项，反向探针精确 2 红）；管理台 UI `lane/devboard-ui` 提交 `48a9c6d`；官网公开页 `lane/devboard-docs` 提交 `6390c9a`。均以 `--no-ff` 合流到各自 master（admin `35b37cf` / `22d8834`，docs `8d40f59`），lane 工作树与分支随后清理。
+- **主控复核抓到并修掉的两处集成缺陷**：① `ea267f2` 后台前端 `visibility`/`targetWindow` 与 Worker `visible`/`window` 字段映射不一致（否则可见性开关静默失效），并让 `isVisibleItem` 兼容后端 `visibility:'public'` 字符串；② `d80a736` Cloudflare Workers 的 `globalThis.fetch` 直接赋值后调用触发 `Illegal invocation`，改为 `globalThis.fetch.bind(globalThis)`，并输出每路采集失败明细便于排障。两处均为「本地 mock 测试全绿、真机才暴露」的典型。
+- **合流后门禁**：admin `typecheck` / `typecheck:tests` / `lint` / `test`（107 文件 1164 例全绿）/ `check:doc`（34 迁移全登记）+ `admin npm run build`（2481 modules）；docs `npm run build` 全绿（70 URL / `xhtml:link` 210 / image 92 / 异常 0 / `fact-*` 100/100）。构建同步数据 `0109084`（版本徽章 `2026.12.28`、下载事实卡 2347）。
+- **生产部署（反代先行）**：admin Pages `0dd2a755.sql-visualizer-admin.pages.dev` → admin Worker `78876e7f-8483-4007-be90-1ced296a313a`（5 条 cron 表达式不变）→ docs Pages `0acd2db5.sql-visualizer-docs.pages.dev`。
+- **生产复验**：`/api/health` 200；`/api/v1/public/dev-board` 经官网透传 200，公开载荷严格 7 键白名单、禁用词 0 命中；`/api/v1/admin/dev-board` 未授权 401；中英 `/about/dev-board` 与 admin Pages `/dev-board` 均 200；ego 浏览器线上截图视觉与静态预览一致。首次 cron 暴露 `Illegal invocation` 并已修复重部署，待下一轮 5 分钟 cron 写回真实快照后完成最终数据复验。
