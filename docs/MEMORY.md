@@ -29,10 +29,11 @@ update-rule: 新增/归档文档时同步更新本索引，与 docs/ 目录保�
 
 ## 开发计划（docs/开发计划/）
 
-> 命名 `{日期}-{时分}-{主题}-开发计划.md`，按时间倒序。全量 102 篇（2026-12-28 实测），关键锚点：
+> 命名 `{日期}-{时分}-{主题}-开发计划.md`，按时间倒序。全量 103 篇（2026-12-29 实测），关键锚点：
 
 | 文档 | 用途 |
 |------|------|
+| [20261229-0240-T-CommentLinkRender-需求池与悬赏评论链接与最小Markdown渲染-开发计划.md](./开发计划/20261229-0240-T-CommentLinkRender-需求池与悬赏评论链接与最小Markdown渲染-开发计划.md) | **立项（2026-12-29 02:40）· 三仓并行实施**：需求池与悬赏评论/正文统一走「escape-first + 白名单」纯函数渲染器——URL 自动链接 + `[text](url)` + 行内 code + 围栏代码块 + `**加粗**` + 已有 `## 标题`/换行；href 仅 http/https。渲染点：docs `FeedbackDetail.vue` 正文/评论/回复 + `BountyLookup.vue` 沟通记录；admin `PostDetailDrawer.vue` 评论/回复 + `BountyDetailDrawer.vue` 沟通记录；jvtools-home `feedback/index.html` 正文/评论/回复。不引第三方 Markdown 解析器、不做图片/表格/原始 HTML |
 | [20261228-1721-T-DevProgressBoard-官网与管理后台项目开发实时看板-开发计划.md](./开发计划/20261228-1721-T-DevProgressBoard-官网与管理后台项目开发实时看板-开发计划.md) | **已拍板、实施中（18:04 用户令开工/测试/部署复验/推送远端）**：官网 `/about/dev-board` + 管理后台 `/dev-board` 实时看板（配套[调研报告](./调研报告/20261228-1721-项目开发实时看板大厂机制与双端可行性-调研报告.md)、静态预览 `tmp/preview-dev-board/index.html`）。单一真源在后台 D1/KV，官网经 `functions/api/v1/[[path]].ts` 透传消费 `GET /api/v1/public/dev-board`；Worker cron 5min 拉 GitHub Releases + Actions runs/jobs/steps + Gitee + Marketplace + 只读 `update.json`；CI 面板并入 P0（运行中动效由官方 API 自绘、15s 提频、`cancelled`→「已由新提交取代」、CI≠真机验收）；在研按 A 方案人工审核 + 自动校核；P1 RSS 与持久化、P2 webhook；不做百分比/精确 ETA/内部编号/分支名 |
 | [20261226-0205-官网更新日志残留已删除版本2026.12.24根因分析与修复-开发计划.md](./开发计划/20261226-0205-官网更新日志残留已删除版本2026.12.24根因分析与修复-开发计划.md) | **🟡 插件仓侧已实施并双端推送（02:16，`161326e9`）·待用户同步 Marketplace 后台 notes**：官网更新日志仍显示已删除版本 2026.12.24 的根因定位与修复计划。**源头在插件仓** `gradle/plugin-change-notes.html` 第 9–15 行 `<h2>v2026.12.24</h2>` 块未删（12.25 沿用其 4 条文案却保留旧块，注入 `plugin.xml` 并上传 Marketplace 成为累计 notes）；放大器＝文档站 `scripts/changelog-core.mjs` `buildEntries()` 无条件补全 + `mergeEntries()` 静态兜底。主线方案 B（删插件仓 12.24 块 + 用户同步 Marketplace 后台 notes，官网实时消失、无需部署文档站）；方案 C 刷新 `plugin-version.json`/部署已明确否决；方案 A 文档站排除集仅备案 |
 | [20261224-1515-文档站同步插件v2026.12.24-开发计划.md](./开发计划/20261224-1515-文档站同步插件v2026.12.24-开发计划.md) | **已实施并部署（2026-12-24）**：第二十轮插件功能同步，插件主分支 v2026.12.12 → v2026.12.24（跨 12.16 / 12.18 / 12.21 / 12.24 四版）。全站 MCP 计数 11→12（含 `sqlv_index_stats` 占位返回 `unsupported` 与统一 JSON 信封 / 小写错误码）、日志按显示模式复制与启动类筛选、慢查询网络归因、三卡更新与诊断、多值输入与集合展开、注入片段注释与模板上下文；§2 红线、§3 源码锚点、§6 实施记录 |
