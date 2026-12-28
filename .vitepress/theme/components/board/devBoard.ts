@@ -73,6 +73,13 @@ export interface CiSnapshot {
   liveRun: LiveRun | null
 }
 
+/** 需求池聚合数字（仅纯计数，不暴露具体标题） */
+export interface FbSummary {
+  inProgress: number | null
+  shipped30d: number | null
+  releaseCount: number | null
+}
+
 export interface DevBoardPayload {
   generatedAt: string
   stale: boolean
@@ -81,6 +88,7 @@ export interface DevBoardPayload {
   inDevelopment: DevelopmentItem[]
   recentReleases: RecentRelease[]
   ci: CiSnapshot
+  fbSummary: FbSummary | null
 }
 
 const MARKETPLACE_URL = 'https://plugins.jetbrains.com/plugin/33633-mybatis-sql-visualizer'
@@ -216,7 +224,8 @@ export const FALLBACK_SNAPSHOT: DevBoardPayload = {
         { name: 'agenttest 汇总', state: 'pending' }
       ]
     }
-  }
+  },
+  fbSummary: null
 }
 
 // ---------- 防御性白名单归一化（接口多给/少给字段都不崩，且绝不透传敏感字段） ----------
@@ -229,6 +238,70 @@ const obj = (v: unknown): Record<string, unknown> =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const strList = (v: unknown): string[] => arr(v).filter((s): s is string => typeof s === 'string' && s.trim() !== '').slice(0, 20)
+
+const HTML_TAG_RE = /<[^>]*>/g
+const NOISE_RE = /^(本版变更|更新日志|变更记录|版本说明|release notes?|changelog|changes?)[:：\s]*$/i
+
+/** 清掉上游 HTML 摘要残片与实体，绝不把标签文本渲染到页面上 */
+export function cleanText(raw: string): string {
+  if (!raw) return ''
+  return raw
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(HTML_TAG_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s\-•*·]+|[\s\-•*·]+$/g, '')
+    .trim()
+}
+
+/** 最多取 2 条真实变更要点；兼容 "<ul><li>...</li>" 旧摘要与纯文本数组 */
+function cleanPoints(raw: unknown): string[] {
+  const out: string[] = []
+  for (const entry of arr(raw)) {
+    if (typeof entry !== 'string') continue
+    const pieces = /<li/i.test(entry) ? entry.split(/<li[^>]*>/i) : [entry]
+    for (const piece of pieces) {
+      const line = cleanText(piece)
+      if (!line || NOISE_RE.test(line)) continue
+      if (!out.includes(line)) out.push(line)
+      if (out.length >= 2) return out
+    }
+  }
+  return out
+}
+
+function positiveInt(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null
+}
+
+function pickCount(o: Record<string, unknown>, keys: readonly string[]): number | null {
+  for (const k of keys) {
+    const n = positiveInt(o[k])
+    if (n !== null) return n
+  }
+  return null
+}
+
+/**
+ * 需求池聚合摘要：兼容多种上游字段名与数组长度计数；
+ * 字段缺失返回 null，前端隐藏整块或只渲染存在的聚合项，不编造数字。
+ */
+function normalizeFbSummary(raw: unknown): FbSummary | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const o = raw as Record<string, unknown>
+  const inProgress = pickCount(o, ['inProgress', 'inProgressCount', 'processing', 'active'])
+  const shipped30d = pickCount(o, ['shipped30d', 'shippedLogs30d', 'delivered30d', 'completed30d', 'shipped', 'delivered'])
+  let releaseCount = pickCount(o, ['releaseCount', 'releases30d', 'shippedReleases', 'publishedVersions'])
+  if (releaseCount === null) {
+    const versions = o.releaseVersions
+    if (Array.isArray(versions)) releaseCount = versions.length
+    else releaseCount = pickCount(o, ['releaseVersionsCount'])
+  }
+  if (inProgress === null && shipped30d === null && releaseCount === null) return null
+  return { inProgress, shipped30d, releaseCount }
+}
 
 /** 只放行站内路径与本域/官方 https 链接，杜绝 javascript: 等注入 */
 export function safeHref(value: unknown): string {
@@ -251,8 +324,8 @@ function normalizeReleaseCard(raw: unknown): ReleaseCard | null {
     version: str(o.version),
     publishedAt: str(o.publishedAt),
     channel: str(o.channel),
-    ideCompat: str(o.ideCompat) || undefined,
-    notes: strList(o.notes),
+    ideCompat: cleanText(str(o.ideCompat)) || undefined,
+    notes: cleanPoints(o.notes),
     marketplaceUrl: safeHref(o.marketplaceUrl) || undefined,
     releaseUrl: safeHref(o.releaseUrl) || undefined
   }
@@ -281,14 +354,15 @@ function normalizeRecentReleases(raw: unknown): RecentRelease[] {
     .slice(0, 12)
     .map((item) => {
       const o = obj(item)
-      const notes = strList(o.notes)
-      const summary = str(o.summary)
+      const notes = cleanPoints(o.notes)
+      const summary = cleanText(str(o.summary))
+      const extras = summary && !notes.some((n) => n.includes(summary)) ? cleanPoints([summary]) : []
       return {
         version: str(o.version),
         channel: str(o.channel) === 'beta' ? 'beta' : 'stable',
         publishedAt: str(o.publishedAt),
         summary,
-        notes: notes.length ? notes : summary ? [summary] : [],
+        notes: [...notes, ...extras].slice(0, 2),
         releaseUrl: safeHref(o.releaseUrl) || undefined,
         marketplaceUrl: safeHref(o.marketplaceUrl) || undefined
       }
@@ -334,7 +408,7 @@ function normalizeCi(raw: unknown): CiSnapshot {
     state: CI_STATES.includes(str(o.state) as CiState) ? (str(o.state) as CiState) : 'success',
     checkedAt: str(o.checkedAt),
     recentRuns: arr(o.recentRuns)
-      .slice(0, 3)
+      .slice(0, 8)
       .map((item) => {
         const ro = obj(item)
         return {
@@ -362,7 +436,8 @@ export function normalizeDevBoard(raw: unknown): DevBoardPayload {
     latestBeta: normalizeReleaseCard(o.latestBeta),
     inDevelopment: normalizeDevelopment(o.inDevelopment),
     recentReleases: normalizeRecentReleases(o.recentReleases),
-    ci
+    ci,
+    fbSummary: normalizeFbSummary(o.fbSummary)
   }
 }
 
@@ -393,6 +468,44 @@ export function formatDuration(sec: number, locale: Locale): string {
   const s = sec % 60
   if (!s) return locale === 'en' ? `${m}m` : `${m} 分钟`
   return locale === 'en' ? `${m}m${s}s` : `${m} 分 ${s} 秒`
+}
+
+const DAY_MS = 86_400_000
+const BEIJING_OFFSET_MS = 8 * 3600_000
+
+/** UTC ISO → 北京时间绝对日期 YYYY-MM-DD（SSR 与客户端一致） */
+export function formatBeijingDate(iso: string): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const local = new Date(d.getTime() + BEIJING_OFFSET_MS)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}`
+}
+
+/** 相对天数（按北京日历日），用于版本发布日期旁标注 */
+export function formatRelativeDays(iso: string, nowMs: number, locale: Locale): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const diff = Math.floor((nowMs + BEIJING_OFFSET_MS) / DAY_MS) - Math.floor((d.getTime() + BEIJING_OFFSET_MS) / DAY_MS)
+  if (diff <= 0) return locale === 'en' ? 'today' : '今天'
+  if (diff === 1) return locale === 'en' ? '1 day ago' : '1 天前'
+  return locale === 'en' ? `${diff} days ago` : `${diff} 天前`
+}
+
+/** 相对时间（秒/分/小时/天），每 10 秒由客户端重算 */
+export function formatRelative(iso: string, nowMs: number, locale: Locale): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const sec = Math.max(0, Math.floor((nowMs - d.getTime()) / 1000))
+  if (sec < 5) return locale === 'en' ? 'just now' : '刚刚'
+  if (sec < 60) return locale === 'en' ? `${sec}s ago` : `${sec} 秒前`
+  const min = Math.floor(sec / 60)
+  if (min < 60) return locale === 'en' ? `${min}m ago` : `${min} 分钟前`
+  const hour = Math.floor(min / 60)
+  if (hour < 24) return locale === 'en' ? `${hour}h ago` : `${hour} 小时前`
+  const day = Math.floor(hour / 24)
+  return locale === 'en' ? `${day}d ago` : `${day} 天前`
 }
 
 // ---------- 中英文案 ----------
@@ -439,7 +552,12 @@ const MESSAGES = {
     ciLiveStep: '当前',
     ciLiveElapsed: '已用',
     ciLivePolling: '运行中每 15s 自动刷新',
-    ciNote: 'CI 通过只代表自动检查通过，实际 IDE 运行时行为以真机验收为准；公开侧不展示分支名、commit 与内部任务号。运行中步骤动效由官方 API 的 jobs.steps 自绘，不嵌入 GitHub 页面或外链徽章。',
+    ciLiveProgress: '运行进度',
+    ciDotsLabel: '最近 5 次结果',
+    ciLegendSuccess: '成功',
+    ciLegendFailure: '失败',
+    ciLegendSuperseded: '取代',
+    ciNote: 'CI 通过只代表自动检查通过，实际 IDE 运行时行为以真机验收为准；运行中步骤自绘，不嵌入 GitHub 页面或外链徽章。',
     releasesTitle: '版本发布流',
     releasesMeta: '正式版与内测版分轨展示 · 来源 GitHub Releases / JetBrains Marketplace',
     stableRelease: '正式版',
@@ -447,7 +565,7 @@ const MESSAGES = {
     releaseLink: '更新日志 →',
     betaLink: '查看内测说明 →',
     devTitle: '当前在研',
-    devMeta: '经审核的公开主题 · 不暴露内部任务号、分支或未发布版本号',
+    devMeta: '经审核的公开主题 · 阶段词表达，不含精确排期',
     noEta: '暂无 ETA',
     lastUpdated: '最近更新',
     syncNormal: '数据同步正常',
@@ -456,6 +574,27 @@ const MESSAGES = {
     ciChecked: 'CI 最近检查',
     roadmapLink: '开发路线',
     roadmapPrefix: '想看完整能力清单请前往',
+    syncRelative: '上次采样',
+    syncInterval: '每 5 分钟同步',
+    syncRunning: '运行中 15s',
+    syncIdle: '常规 300s',
+    syncStaleAt: '上次采样时刻',
+    betaLeads: '内测领先',
+    releasedBadge: '随版本发布',
+    fbTitle: '需求池联动',
+    fbInProgress: '需求池处理中',
+    fbDelivered: '近 30 天交付',
+    fbReleases: '已发版本',
+    fbCountUnit: '条',
+    fbVersionUnit: '个',
+    fbLink: '去需求池',
+    timelineFilterAll: '全部',
+    timelineFilterRelease: '版本',
+    timelineFilterCi: 'CI',
+    timelineKindRelease: '版本',
+    timelineKindCi: '构建',
+    timelineMeta: '发布与构建按时间倒序合并 · 可筛选',
+    footerLinks: '相关页面',
     empty: '暂无数据'
   },
   en: {
@@ -499,7 +638,12 @@ const MESSAGES = {
     ciLiveStep: 'Current',
     ciLiveElapsed: 'Elapsed',
     ciLivePolling: 'Auto-refresh every 15s while running',
-    ciNote: 'Passing CI only means automated checks passed; actual IDE runtime behavior is verified on real machines. Branch names, commits and internal task IDs are not exposed publicly. The live step animation is drawn from the official API jobs.steps — no GitHub iframe or external CI badge images.',
+    ciLiveProgress: 'Progress',
+    ciDotsLabel: 'Last 5 results',
+    ciLegendSuccess: 'Success',
+    ciLegendFailure: 'Failed',
+    ciLegendSuperseded: 'Superseded',
+    ciNote: 'Passing CI only means automated checks passed; actual IDE runtime behavior is verified on real machines. Live steps are drawn locally — no GitHub iframe or external CI badge images.',
     releasesTitle: 'Release Stream',
     releasesMeta: 'Stable and beta tracks · Source: GitHub Releases / JetBrains Marketplace',
     stableRelease: 'Stable',
@@ -507,7 +651,7 @@ const MESSAGES = {
     releaseLink: 'Changelog →',
     betaLink: 'Beta notes →',
     devTitle: 'In Development',
-    devMeta: 'Reviewed public topics · No internal task IDs, branches or unreleased version numbers',
+    devMeta: 'Reviewed public topics · Stage words only, no exact schedule',
     noEta: 'No ETA',
     lastUpdated: 'Updated',
     syncNormal: 'Sync healthy',
@@ -516,6 +660,27 @@ const MESSAGES = {
     ciChecked: 'Latest CI check',
     roadmapLink: 'Roadmap',
     roadmapPrefix: 'For the full capability list, see the',
+    syncRelative: 'Last sampled',
+    syncInterval: '5-minute sync',
+    syncRunning: '15s while running',
+    syncIdle: '300s regular',
+    syncStaleAt: 'Last sampled at',
+    betaLeads: 'Beta ahead',
+    releasedBadge: 'Shipped with release',
+    fbTitle: 'Feedback pool',
+    fbInProgress: 'in progress',
+    fbDelivered: 'shipped in 30d',
+    fbReleases: 'releases',
+    fbCountUnit: 'items',
+    fbVersionUnit: 'versions',
+    fbLink: 'Open pool',
+    timelineFilterAll: 'All',
+    timelineFilterRelease: 'Releases',
+    timelineFilterCi: 'CI',
+    timelineKindRelease: 'Release',
+    timelineKindCi: 'Build',
+    timelineMeta: 'Releases and builds merged in reverse time order · filterable',
+    footerLinks: 'Related',
     empty: 'No data yet'
   }
 } as const
