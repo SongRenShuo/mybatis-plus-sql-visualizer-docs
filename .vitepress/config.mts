@@ -561,6 +561,7 @@ export default defineConfig({
           { text: '使用指南', link: '/guide/getting-started' },
           { text: '需求池', link: '/about/feedback' },
           { text: 'Bug 悬赏', link: '/about/bounty' },
+          { text: '开发实时看板', link: '/about/dev-board' },
           { text: '关于', link: '/about/' }
         ],
         sidebar: {
@@ -604,6 +605,7 @@ export default defineConfig({
               { text: '作者 & 联系', link: '/about/' },
               { text: '更新日志', link: '/about/changelog' },
               { text: '开发路线', link: '/about/roadmap' },
+              { text: '开发实时看板', link: '/about/dev-board' },
               { text: '需求反馈池', link: '/about/feedback' },
               { text: 'Bug 悬赏', link: '/about/bounty' },
               { text: '友情推荐', link: '/about/friends' },
@@ -657,6 +659,7 @@ export default defineConfig({
           { text: 'Guide', link: '/en/guide/getting-started' },
           { text: 'Feedback', link: '/en/about/feedback' },
           { text: 'Bug Bounty', link: '/en/about/bounty' },
+          { text: 'Dev Board', link: '/en/about/dev-board' },
           { text: 'About', link: '/en/about/' }
         ],
         sidebar: {
@@ -700,6 +703,7 @@ export default defineConfig({
               { text: 'Author & Contact', link: '/en/about/' },
               { text: 'Changelog', link: '/en/about/changelog' },
               { text: 'Roadmap', link: '/en/about/roadmap' },
+              { text: 'Dev Board', link: '/en/about/dev-board' },
               { text: 'Feedback Pool', link: '/en/about/feedback' },
               { text: 'Bug Bounty', link: '/en/about/bounty' },
               { text: 'Friend Recommendations', link: '/en/about/friends' },
