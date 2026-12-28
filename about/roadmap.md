@@ -7,6 +7,8 @@ description: "MyBatis SQL Visualizer 的开发路线：规划中的 MPJ fill 关
 
 插件能力的完成情况与下一步方向。逐项能力说明见[功能详解](/features/wrapper-preview)，每个版本的完整更新明细见[更新日志](./changelog)。
 
+> 想看实时版本与构建状态，请前往[开发实时看板](/about/dev-board)；本页保留静态能力全景。
+
 ## 规划中
 
 | 方向 | 说明 |

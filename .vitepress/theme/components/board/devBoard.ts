@@ -1,0 +1,531 @@
+/**
+ * 官网公开侧「开发实时看板」契约与静态兜底快照。
+ *
+ * 字段严格遵循 T-DevProgressBoard 计划 §3.1 公开载荷白名单；
+ * 首屏 SSR 使用 FALLBACK_SNAPSHOT（不含分支名、commit、内部任务号、百分比、ETA），
+ * 客户端挂载后由 GET /api/v1/public/dev-board 覆盖。
+ */
+
+export type Locale = 'zh' | 'en'
+export type CiState = 'success' | 'failure' | 'in_progress'
+export type RunConclusion = 'success' | 'failure' | 'superseded'
+export type StageWord = '规划中' | '开发中' | '内测 Beta' | '已发布' | '暂停或延期'
+
+export interface ReleaseCard {
+  version: string
+  publishedAt: string
+  channel: string
+  ideCompat?: string
+  notes: string[]
+  marketplaceUrl?: string
+  releaseUrl?: string
+}
+
+export interface DevelopmentItem {
+  topic: string
+  stage: string
+  summary: string
+  window: string
+  updatedAt: string
+}
+
+export interface RecentRelease {
+  version: string
+  channel: 'stable' | 'beta'
+  publishedAt: string
+  summary: string
+  notes: string[]
+  releaseUrl?: string
+  marketplaceUrl?: string
+}
+
+export interface LiveStep {
+  name: string
+  state: 'done' | 'running' | 'pending'
+}
+
+export interface LiveRun {
+  name: string
+  doneJobs: number
+  totalJobs: number
+  currentStep: {
+    name: string
+    done: number
+    total: number
+  }
+  elapsedSec: number
+  pollingSec: number
+  steps?: LiveStep[]
+}
+
+export interface CiRun {
+  name: string
+  conclusion: RunConclusion
+  durationSec: number
+  createdAt: string
+  releaseVersion?: string
+}
+
+export interface CiSnapshot {
+  state: CiState
+  checkedAt: string
+  recentRuns: CiRun[]
+  liveRun: LiveRun | null
+}
+
+export interface DevBoardPayload {
+  generatedAt: string
+  stale: boolean
+  latestStable: ReleaseCard | null
+  latestBeta: ReleaseCard | null
+  inDevelopment: DevelopmentItem[]
+  recentReleases: RecentRelease[]
+  ci: CiSnapshot
+}
+
+const MARKETPLACE_URL = 'https://plugins.jetbrains.com/plugin/33633-mybatis-sql-visualizer'
+const RELEASE_TAG_BASE = 'https://github.com/SongRenShuo/mybatis-plus-sql-visualizer/releases/tag/'
+
+/** 静态兜底快照：对齐效果预览「官网公开侧」首屏，仅含可公开字段 */
+export const FALLBACK_SNAPSHOT: DevBoardPayload = {
+  generatedAt: '2026-12-28T09:25:00Z',
+  stale: false,
+  latestStable: {
+    version: '2026.12.28',
+    publishedAt: '2026-12-28T08:00:00Z',
+    channel: 'stable',
+    ideCompat: '243-263',
+    notes: [
+      '调用处跳转退出竞品让位门，与预览图标并列显示',
+      '平台日志捕获机制吸收，兼容 243 / 253 / 263',
+      '15 项用户可感改进（新功能 2 / 修复 13）'
+    ],
+    marketplaceUrl: MARKETPLACE_URL,
+    releaseUrl: RELEASE_TAG_BASE + '2026.12.28'
+  },
+  latestBeta: {
+    version: '2026.12.28-beta.2',
+    publishedAt: '2026-12-28T08:20:00Z',
+    channel: 'beta',
+    notes: ['正式版发布前的最后一轮内测验证'],
+    releaseUrl: RELEASE_TAG_BASE + '2026.12.28-beta.2'
+  },
+  inDevelopment: [
+    {
+      topic: 'MPJ fill 关联填充渲染',
+      stage: '开发中',
+      summary: '支持关联填充结果的 SQL 预览与参数还原',
+      window: '暂无 ETA',
+      updatedAt: '2026-12-28T08:00:00Z'
+    },
+    {
+      topic: 'JPA 派生查询长尾形态',
+      stage: '开发中',
+      summary: '收尾剩余派生查询形态与边界用例',
+      window: '暂无 ETA',
+      updatedAt: '2026-12-26T08:00:00Z'
+    },
+    {
+      topic: '其他 ORM 支持第二批',
+      stage: '规划中',
+      summary: 'jOOQ / Jimmer / Fluent MyBatis / dbVisitor 调研矩阵已备',
+      window: '暂无 ETA',
+      updatedAt: '2026-12-20T08:00:00Z'
+    },
+    {
+      topic: '大型 Wrapper 链解析性能',
+      stage: '规划中',
+      summary: '长链解析与日志渲染性能持续优化',
+      window: '暂无 ETA',
+      updatedAt: '2026-12-18T08:00:00Z'
+    },
+    {
+      topic: 'MyBatis-Flex 支持',
+      stage: '暂停或延期',
+      summary: '调研暂缓，视生态需求再评估',
+      window: '暂无 ETA',
+      updatedAt: '2026-12-10T08:00:00Z'
+    }
+  ],
+  recentReleases: [
+    {
+      version: '2026.12.28',
+      channel: 'stable',
+      publishedAt: '2026-12-28T08:00:00Z',
+      summary: '调用处跳转退出竞品让位门；平台日志捕获机制吸收；15 项用户可感改进（新功能 2 / 修复 13）',
+      notes: [
+        '调用处跳转退出竞品让位门，与预览图标并列显示',
+        '平台日志捕获机制吸收，兼容 243 / 253 / 263',
+        '15 项用户可感改进（新功能 2 / 修复 13）'
+      ],
+      releaseUrl: RELEASE_TAG_BASE + '2026.12.28'
+    },
+    {
+      version: '2026.12.28-beta.2',
+      channel: 'beta',
+      publishedAt: '2026-12-28T08:20:00Z',
+      summary: '正式版发布前的最后一轮内测验证',
+      notes: ['正式版发布前的最后一轮内测验证'],
+      releaseUrl: RELEASE_TAG_BASE + '2026.12.28-beta.2'
+    },
+    {
+      version: '2026.12.28-beta.1',
+      channel: 'beta',
+      publishedAt: '2026-12-28T06:40:00Z',
+      summary: '控制台日志捕获吸收与跨版本兼容首批验证',
+      notes: ['控制台日志捕获吸收与跨版本兼容首批验证'],
+      releaseUrl: RELEASE_TAG_BASE + '2026.12.28-beta.1'
+    }
+  ],
+  ci: {
+    state: 'in_progress',
+    checkedAt: '2026-12-28T09:25:00Z',
+    recentRuns: [
+      {
+        name: '插件 CI（release）',
+        conclusion: 'success',
+        durationSec: 672,
+        createdAt: '2026-12-28T08:43:00Z',
+        releaseVersion: '2026.12.28'
+      },
+      {
+        name: '推送测试（自动）',
+        conclusion: 'success',
+        durationSec: 660,
+        createdAt: '2026-12-28T09:00:00Z'
+      },
+      {
+        name: '推送测试（自动）',
+        conclusion: 'superseded',
+        durationSec: 0,
+        createdAt: '2026-12-28T08:10:00Z'
+      }
+    ],
+    liveRun: {
+      name: '插件 CI（gate）',
+      doneJobs: 8,
+      totalJobs: 18,
+      currentStep: { name: 'agent 子项目测试', done: 3, total: 13 },
+      elapsedSec: 252,
+      pollingSec: 15,
+      steps: [
+        { name: '检出目标分支', state: 'done' },
+        { name: '安装 JDK 17', state: 'done' },
+        { name: '配置 Gradle 缓存', state: 'done' },
+        { name: 'agent 子项目测试', state: 'running' },
+        { name: 'agenttest 汇总', state: 'pending' }
+      ]
+    }
+  }
+}
+
+// ---------- 防御性白名单归一化（接口多给/少给字段都不崩，且绝不透传敏感字段） ----------
+
+const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback)
+const num = (v: unknown, fallback = 0): number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : fallback
+const bool = (v: unknown, fallback = false): boolean => (typeof v === 'boolean' ? v : fallback)
+const obj = (v: unknown): Record<string, unknown> =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+const strList = (v: unknown): string[] => arr(v).filter((s): s is string => typeof s === 'string' && s.trim() !== '').slice(0, 20)
+
+/** 只放行站内路径与本域/官方 https 链接，杜绝 javascript: 等注入 */
+export function safeHref(value: unknown): string {
+  const raw = str(value).trim()
+  if (!raw) return ''
+  if (raw.startsWith('/') && !raw.startsWith('//')) return raw
+  try {
+    const url = new URL(raw)
+    if (url.protocol !== 'https:') return ''
+    return url.href
+  } catch {
+    return ''
+  }
+}
+
+function normalizeReleaseCard(raw: unknown): ReleaseCard | null {
+  const o = obj(raw)
+  if (!str(o.version).trim()) return null
+  return {
+    version: str(o.version),
+    publishedAt: str(o.publishedAt),
+    channel: str(o.channel),
+    ideCompat: str(o.ideCompat) || undefined,
+    notes: strList(o.notes),
+    marketplaceUrl: safeHref(o.marketplaceUrl) || undefined,
+    releaseUrl: safeHref(o.releaseUrl) || undefined
+  }
+}
+
+const STAGES: readonly string[] = ['规划中', '开发中', '内测 Beta', '已发布', '暂停或延期']
+
+function normalizeDevelopment(raw: unknown): DevelopmentItem[] {
+  return arr(raw)
+    .slice(0, 30)
+    .map((item) => {
+      const o = obj(item)
+      return {
+        topic: str(o.topic),
+        stage: STAGES.includes(str(o.stage)) ? str(o.stage) : '规划中',
+        summary: str(o.summary),
+        window: str(o.window) || '暂无 ETA',
+        updatedAt: str(o.updatedAt)
+      }
+    })
+    .filter((item) => item.topic.trim() !== '')
+}
+
+function normalizeRecentReleases(raw: unknown): RecentRelease[] {
+  return arr(raw)
+    .slice(0, 12)
+    .map((item) => {
+      const o = obj(item)
+      const notes = strList(o.notes)
+      const summary = str(o.summary)
+      return {
+        version: str(o.version),
+        channel: str(o.channel) === 'beta' ? 'beta' : 'stable',
+        publishedAt: str(o.publishedAt),
+        summary,
+        notes: notes.length ? notes : summary ? [summary] : [],
+        releaseUrl: safeHref(o.releaseUrl) || undefined,
+        marketplaceUrl: safeHref(o.marketplaceUrl) || undefined
+      }
+    })
+    .filter((item) => item.version.trim() !== '')
+}
+
+const CI_STATES: readonly CiState[] = ['success', 'failure', 'in_progress']
+const CONCLUSIONS: readonly RunConclusion[] = ['success', 'failure', 'superseded']
+
+function normalizeLiveRun(raw: unknown): LiveRun | null {
+  const o = obj(raw)
+  if (!str(o.name).trim()) return null
+  const step = obj(o.currentStep)
+  const rawSteps = arr(o.steps)
+    .map((s) => {
+      const so = obj(s)
+      const state = so.state
+      return {
+        name: str(so.name),
+        state: (state === 'done' || state === 'running' || state === 'pending' ? state : 'pending') as LiveStep['state']
+      }
+    })
+    .filter((s) => s.name.trim() !== '')
+  return {
+    name: str(o.name),
+    doneJobs: num(o.doneJobs),
+    totalJobs: num(o.totalJobs),
+    currentStep: {
+      name: str(step.name),
+      done: num(step.done),
+      total: num(step.total)
+    },
+    elapsedSec: num(o.elapsedSec),
+    pollingSec: num(o.pollingSec, 15) || 15,
+    steps: rawSteps.length ? rawSteps.slice(0, 12) : undefined
+  }
+}
+
+function normalizeCi(raw: unknown): CiSnapshot {
+  const o = obj(raw)
+  return {
+    state: CI_STATES.includes(str(o.state) as CiState) ? (str(o.state) as CiState) : 'success',
+    checkedAt: str(o.checkedAt),
+    recentRuns: arr(o.recentRuns)
+      .slice(0, 3)
+      .map((item) => {
+        const ro = obj(item)
+        return {
+          name: str(ro.name),
+          conclusion: CONCLUSIONS.includes(str(ro.conclusion) as RunConclusion)
+            ? (str(ro.conclusion) as RunConclusion)
+            : 'superseded',
+          durationSec: num(ro.durationSec),
+          createdAt: str(ro.createdAt),
+          releaseVersion: str(ro.releaseVersion) || undefined
+        }
+      })
+      .filter((run) => run.name.trim() !== ''),
+    liveRun: normalizeLiveRun(o.liveRun)
+  }
+}
+
+export function normalizeDevBoard(raw: unknown): DevBoardPayload {
+  const o = obj(raw)
+  const ci = normalizeCi(o.ci)
+  return {
+    generatedAt: str(o.generatedAt),
+    stale: bool(o.stale),
+    latestStable: normalizeReleaseCard(o.latestStable),
+    latestBeta: normalizeReleaseCard(o.latestBeta),
+    inDevelopment: normalizeDevelopment(o.inDevelopment),
+    recentReleases: normalizeRecentReleases(o.recentReleases),
+    ci
+  }
+}
+
+// ---------- 展示工具 ----------
+
+export function formatDateTime(iso: string, locale: Locale): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  // 固定 UTC+8 展示，避免 SSR 构建机与客户端时区不同导致水合不一致
+  const local = new Date(d.getTime() + 8 * 3600_000)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const date = `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}`
+  const time = `${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}`
+  return `${date} ${time}`
+}
+
+export function formatShortDateTime(iso: string, locale: Locale): string {
+  if (!iso) return '—'
+  const full = formatDateTime(iso, locale)
+  return full.length >= 10 ? full.slice(5) : full
+}
+
+export function formatDuration(sec: number, locale: Locale): string {
+  if (!sec || sec <= 0) return ''
+  if (sec < 60) return locale === 'en' ? `${sec}s` : `${sec} 秒`
+  const m = Math.floor(sec / 60)
+  const s = sec % 60
+  if (!s) return locale === 'en' ? `${m}m` : `${m} 分钟`
+  return locale === 'en' ? `${m}m${s}s` : `${m} 分 ${s} 秒`
+}
+
+// ---------- 中英文案 ----------
+
+const MESSAGES = {
+  zh: {
+    title: '开发实时看板',
+    lead: '看得到正在做什么、发到哪个版本、内测版走到哪一步。数据来自真实的版本发布与构建检查，每 5 分钟同步一次。',
+    disclaimerTitle: '路线图仅供参考，不构成发布承诺。',
+    disclaimerBody: '阶段用「规划中 / 开发中 / 内测 Beta / 已发布 / 暂停或延期」表达，不提供完成百分比或精确发布日期；时间窗为估算，可能调整。',
+    staleTitle: '数据陈旧 / 暂不可用',
+    staleUpstream: '上游采集暂未产出最新快照，当前展示上次采样结果。',
+    staleNetwork: '实时接口请求失败或超时，当前展示上次采样快照。',
+    lastSampled: '上次采样时刻',
+    latestStable: '最新正式版',
+    latestBeta: '当前内测版',
+    inProgressDirections: '正在推进的方向',
+    stageWords: '阶段词',
+    itemsUnit: '项',
+    stableBadge: 'stable',
+    betaBadge: 'beta',
+    releasedAt: '发布于',
+    ideCompat: '兼容 IDEA',
+    betaHint: '预发布，稳定性不保证',
+    stageDev: '开发中',
+    stagePlan: '规划中',
+    stagePause: '暂停或延期',
+    ciTitle: '构建与检查（CI）',
+    ciMeta: '来源 GitHub Actions · 认证代理，每 5 分钟同步',
+    ciPassed: '最近构建通过',
+    ciFailed: '最近构建失败',
+    ciRunning: '构建运行中',
+    ciSummaryFallback: '最近检查',
+    ciSuccess: '成功',
+    ciFailure: '失败',
+    ciSuperseded: '已由新提交取代',
+    ciSupersededHint: '并发组取消，非失败',
+    ciCorresponding: '对应',
+    ciLiveTitle: '运行中形态',
+    ciLiveJobs: '作业完成',
+    ciLiveStep: '当前',
+    ciLiveElapsed: '已用',
+    ciLivePolling: '运行中每 15s 自动刷新',
+    ciNote: 'CI 通过只代表自动检查通过，实际 IDE 运行时行为以真机验收为准；公开侧不展示分支名、commit 与内部任务号。运行中步骤动效由官方 API 的 jobs.steps 自绘，不嵌入 GitHub 页面或外链徽章。',
+    releasesTitle: '版本发布流',
+    releasesMeta: '正式版与内测版分轨展示 · 来源 GitHub Releases / JetBrains Marketplace',
+    stableRelease: '正式版',
+    betaRelease: '内测 Beta',
+    releaseLink: '更新日志 →',
+    betaLink: '查看内测说明 →',
+    devTitle: '当前在研',
+    devMeta: '经审核的公开主题 · 不暴露内部任务号、分支或未发布版本号',
+    noEta: '暂无 ETA',
+    lastUpdated: '最近更新',
+    syncNormal: '数据同步正常',
+    syncStale: '数据陈旧 / 暂不可用',
+    syncCache: '缓存 5 分钟',
+    ciChecked: 'CI 最近检查',
+    roadmapLink: '开发路线',
+    roadmapPrefix: '想看完整能力清单请前往',
+    empty: '暂无数据'
+  },
+  en: {
+    title: 'Dev Board',
+    lead: 'See what is being built, which version shipped, and how the beta is progressing. Data comes from real release and build-check records, synced every 5 minutes.',
+    disclaimerTitle: 'The roadmap is informational only and is not a release commitment.',
+    disclaimerBody: 'Stages use words only — Planning / In Development / Beta / Released / Paused or Delayed. No completion percentages or exact release dates; time windows are estimates and may change.',
+    staleTitle: 'Stale / temporarily unavailable data',
+    staleUpstream: 'Upstream collection has not produced a newer snapshot; showing the last sampled result.',
+    staleNetwork: 'Live API request failed or timed out; showing the last sampled snapshot.',
+    lastSampled: 'Last sampled',
+    latestStable: 'Latest Stable',
+    latestBeta: 'Current Beta',
+    inProgressDirections: 'Directions in Progress',
+    stageWords: 'Stage words',
+    itemsUnit: 'items',
+    stableBadge: 'stable',
+    betaBadge: 'beta',
+    releasedAt: 'Released',
+    ideCompat: 'IDEA compatibility',
+    betaHint: 'Prerelease, stability not guaranteed',
+    stageDev: 'In Development',
+    stagePlan: 'Planning',
+    stagePause: 'Paused or Delayed',
+    ciTitle: 'Builds & Checks (CI)',
+    ciMeta: 'Source: GitHub Actions via authenticated proxy, synced every 5 minutes',
+    ciPassed: 'Latest build passed',
+    ciFailed: 'Latest build failed',
+    ciRunning: 'Build in progress',
+    ciSummaryFallback: 'Latest check',
+    ciSuccess: 'Success',
+    ciFailure: 'Failed',
+    ciSuperseded: 'Superseded by newer commit',
+    ciSupersededHint: 'Cancelled by concurrency group, not a failure',
+    ciCorresponding: 'for',
+    ciLiveTitle: 'Live run',
+    ciLiveJobs: 'jobs done',
+    ciLiveStep: 'Current',
+    ciLiveElapsed: 'Elapsed',
+    ciLivePolling: 'Auto-refresh every 15s while running',
+    ciNote: 'Passing CI only means automated checks passed; actual IDE runtime behavior is verified on real machines. Branch names, commits and internal task IDs are not exposed publicly. The live step animation is drawn from the official API jobs.steps — no GitHub iframe or external CI badge images.',
+    releasesTitle: 'Release Stream',
+    releasesMeta: 'Stable and beta tracks · Source: GitHub Releases / JetBrains Marketplace',
+    stableRelease: 'Stable',
+    betaRelease: 'Beta',
+    releaseLink: 'Changelog →',
+    betaLink: 'Beta notes →',
+    devTitle: 'In Development',
+    devMeta: 'Reviewed public topics · No internal task IDs, branches or unreleased version numbers',
+    noEta: 'No ETA',
+    lastUpdated: 'Updated',
+    syncNormal: 'Sync healthy',
+    syncStale: 'Stale / temporarily unavailable',
+    syncCache: '5-minute cache',
+    ciChecked: 'Latest CI check',
+    roadmapLink: 'Roadmap',
+    roadmapPrefix: 'For the full capability list, see the',
+    empty: 'No data yet'
+  }
+} as const
+
+export type MessageKey = keyof typeof MESSAGES.zh
+
+export function t(key: MessageKey, locale: Locale): string {
+  return MESSAGES[locale][key] || MESSAGES.zh[key]
+}
+
+/** 阶段词 → 徽章样式类 / 双语显示名 */
+export function stageMeta(stage: string, locale: Locale): { cls: string; label: string } {
+  if (stage === '开发中') return { cls: 'dev', label: t('stageDev', locale) }
+  if (stage === '规划中') return { cls: 'plan', label: t('stagePlan', locale) }
+  if (stage === '暂停或延期') return { cls: 'pause', label: t('stagePause', locale) }
+  if (stage === '内测 Beta') return { cls: 'beta', label: t('betaRelease', locale) }
+  if (stage === '已发布') return { cls: 'stable', label: t('stableRelease', locale) }
+  return { cls: 'plan', label: stage }
+}
