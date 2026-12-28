@@ -2,13 +2,14 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useDevBoard } from '../../composables/useDevBoard'
 import {
+  buildReleaseFlowRows,
   formatBeijingDate,
   formatDateTime,
   formatDuration,
   formatRelative,
   formatRelativeDays,
   formatShortDateTime,
-  safeHref,
+  sameNotesText,
   stageMeta,
   t,
   type Locale,
@@ -192,10 +193,6 @@ function dotTitle(run: { name: string; conclusion: string; createdAt: string }):
   return parts.join(' · ')
 }
 
-function releaseHref(item: { releaseUrl?: string; marketplaceUrl?: string }): string {
-  return safeHref(item.releaseUrl || item.marketplaceUrl)
-}
-
 function displaySteps(live: LiveRun): LiveStep[] {
   if (live.steps?.length) return live.steps
   const steps: LiveStep[] = []
@@ -221,75 +218,8 @@ function displaySteps(live: LiveRun): LiveStep[] {
   return steps
 }
 
-/** 统一事件流：recentReleases 与 ci.recentRuns 按时间倒序合并，纯前端筛选 */
-type TimelineKind = 'all' | 'release' | 'ci'
-const timelineFilter = ref<TimelineKind>('all')
-const filterOptions = computed<Array<{ value: TimelineKind; label: string }>>(() => [
-  { value: 'all', label: t('timelineFilterAll', locale.value) },
-  { value: 'release', label: t('timelineFilterRelease', locale.value) },
-  { value: 'ci', label: t('timelineFilterCi', locale.value) }
-])
-
-interface TimelineEvent {
-  key: string
-  kind: 'release' | 'ci'
-  at: string
-  title: string
-  badgeText: string
-  badgeCls: string
-  dotCls: string
-  meta: string
-  points: string[]
-  href: string
-  linkText: string
-}
-
-const timelineEvents = computed<TimelineEvent[]>(() => {
-  const zh = locale.value === 'zh'
-  const events: TimelineEvent[] = []
-  data.value.recentReleases.forEach((rel, idx) => {
-    if (!rel.publishedAt || Number.isNaN(Date.parse(rel.publishedAt))) return
-    const date = formatBeijingDate(rel.publishedAt)
-    const days = formatRelativeDays(rel.publishedAt, clockMs.value, locale.value)
-    events.push({
-      key: `rel-${rel.version}-${idx}`,
-      kind: 'release',
-      at: rel.publishedAt,
-      title: rel.version,
-      badgeText: rel.channel === 'beta' ? t('betaRelease', locale.value) : t('stableRelease', locale.value),
-      badgeCls: rel.channel === 'beta' ? 'beta' : 'stable',
-      dotCls: rel.channel === 'beta' ? 'beta' : 'stable',
-      meta: days ? `${date} · ${days}` : date,
-      points: rel.notes.slice(0, 2),
-      href: releaseHref(rel),
-      linkText: rel.channel === 'beta' ? t('betaLink', locale.value) : t('releaseLink', locale.value)
-    })
-  })
-  data.value.ci.recentRuns.forEach((run, idx) => {
-    if (!run.createdAt || Number.isNaN(Date.parse(run.createdAt))) return
-    const parts = [formatShortDateTime(run.createdAt, locale.value)]
-    const rel = formatRelative(run.createdAt, clockMs.value, locale.value)
-    if (rel) parts.push(rel)
-    events.push({
-      key: `ci-${idx}-${run.createdAt}`,
-      kind: 'ci',
-      at: run.createdAt,
-      title: `${t('timelineKindCi', locale.value)} · ${run.name}`,
-      badgeText: runConclusionText(run.conclusion),
-      badgeCls: run.conclusion === 'success' ? 'ok' : run.conclusion === 'failure' ? 'fail' : 'cancel',
-      dotCls: conclusionClass(run.conclusion),
-      meta: parts.join(' · '),
-      points: [],
-      href: '',
-      linkText: ''
-    })
-  })
-  return events.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
-})
-
-const filteredEvents = computed(() =>
-  timelineEvents.value.filter((ev) => timelineFilter.value === 'all' || ev.kind === timelineFilter.value)
-)
+/** 版本发布流：仅 recentReleases，同批 summary 收敛，CI 事件不混入 */
+const releaseFlowRows = computed(() => buildReleaseFlowRows(data.value.recentReleases, data.value.latestStable))
 </script>
 
 <template>
@@ -456,48 +386,51 @@ const filteredEvents = computed(() =>
       </div>
     </section>
 
-    <!-- 版本发布流 + CI 事件合并为可筛选的倒序时间线 -->
+    <!-- 版本发布流：方案 A 紧凑变更日志表，仅 recentReleases，CI 事件不混入 -->
     <section class="db-section">
       <div class="db-sec-head">
         <h2>{{ t('releasesTitle', locale) }}</h2>
-        <span class="db-meta">{{ t('timelineMeta', locale) }}</span>
+        <span class="db-meta">{{ t('releasesMeta', locale) }}</span>
       </div>
-      <div class="db-filter" role="group" :aria-label="t('releasesTitle', locale)">
-        <button
-          v-for="opt in filterOptions"
-          :key="opt.value"
-          type="button"
-          class="db-filter-btn"
-          :class="{ active: timelineFilter === opt.value }"
-          :aria-pressed="timelineFilter === opt.value"
-          @click="timelineFilter = opt.value"
-        >{{ opt.label }}</button>
-      </div>
-      <div class="db-timeline">
-        <div
-          v-for="ev in filteredEvents"
-          :key="ev.key"
-          class="db-tl-item"
-          :class="ev.dotCls"
-        >
-          <div class="db-tl-top">
-            <span class="db-tl-ver">{{ ev.title }}</span>
-            <span class="db-badge" :class="ev.badgeCls">{{ ev.badgeText }}</span>
-            <span class="db-tl-date">{{ ev.meta }}</span>
-          </div>
-          <ul v-if="ev.points.length" class="db-tl-notes">
-            <li v-for="(note, nIdx) in ev.points" :key="`${ev.key}-note-${nIdx}`">{{ note }}</li>
-          </ul>
-          <a
-            v-if="ev.href"
-            class="db-tl-link"
-            :href="ev.href"
-            target="_blank"
-            rel="noopener noreferrer"
-          >{{ ev.linkText }}</a>
+      <div class="db-rf-table" role="table" :aria-label="t('releasesTitle', locale)">
+        <div class="db-rf-head" role="row">
+          <div role="columnheader">{{ t('releaseFlowTime', locale) }}</div>
+          <div role="columnheader">{{ t('releaseFlowVersion', locale) }}</div>
+          <div role="columnheader">{{ t('releaseFlowPoints', locale) }}</div>
         </div>
-        <p v-if="!filteredEvents.length" class="db-empty">{{ t('empty', locale) }}</p>
+        <div
+          v-for="row in releaseFlowRows"
+          :key="`rf-${row.version}-${row.publishedAt}`"
+          class="db-rf-row"
+          :class="{ featured: row.featured }"
+          role="row"
+        >
+          <div
+            class="db-rf-date db-rf-mono"
+            role="cell"
+            :title="`${t('releaseFlowBeijing', locale)} ${formatDateTime(row.publishedAt, locale)}`"
+          >{{ formatShortDateTime(row.publishedAt, locale) }}<span class="db-rf-rel">{{ formatRelativeDays(row.publishedAt, clockMs, locale) }}</span></div>
+          <div class="db-rf-ver" role="cell">
+            <div class="db-rf-ver-line db-rf-mono">
+              <span>{{ row.version }}</span>
+              <span v-if="row.featured" class="db-rf-tag latest">{{ t('releaseFlowLatest', locale) }}</span>
+            </div>
+            <div class="db-rf-tags">
+              <span class="db-rf-tag" :class="row.channel === 'beta' ? 'beta' : 'stable'">
+                {{ row.channel === 'beta' ? t('betaRelease', locale) : t('stableRelease', locale) }}
+              </span>
+            </div>
+          </div>
+          <div class="db-rf-pts" role="cell">
+            <ul v-if="row.points.length" class="db-rf-list">
+              <li v-for="(note, nIdx) in row.points" :key="`${row.version}-note-${nIdx}`">{{ note }}</li>
+            </ul>
+            <span v-else class="db-rf-dup">{{ sameNotesText(row.sameNotesAs, locale) }}</span>
+          </div>
+        </div>
       </div>
+      <p v-if="!releaseFlowRows.length" class="db-empty">{{ t('empty', locale) }}</p>
+      <p class="db-rf-foot">{{ t('releaseFlowFoot', locale) }}</p>
     </section>
 
     <section class="db-section">
@@ -931,60 +864,71 @@ const filteredEvents = computed(() =>
   50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-accent) 0%, transparent); }
 }
 
-/* 可筛选统一时间线 */
-.db-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-.db-filter-btn {
-  appearance: none;
+/* 版本发布流：方案 A 紧凑变更日志表（1px 细线 / 4px 圆角 / 低饱和灰阶） */
+.db-rf-table {
   border: 1px solid var(--ui-border);
-  border-radius: 5px;
-  padding: 3px 11px;
+  border-radius: 4px;
   background: var(--ui-surface);
-  color: var(--ui-fg-muted);
-  font-size: 12px;
-  line-height: 1.6;
-  cursor: pointer;
-}
-.db-filter-btn:hover { color: var(--ui-fg); border-color: var(--ui-border-strong); }
-.db-filter-btn.active {
-  background: var(--ui-accent-soft);
-  border-color: var(--ui-accent);
-  color: var(--ui-accent);
-  font-weight: 600;
-}
-
-.db-timeline {
-  border-left: 2px solid var(--ui-border);
-  margin-left: 7px;
-  padding-left: 20px;
+  overflow: hidden;
   min-width: 0;
 }
-.db-tl-item { position: relative; padding: 0 0 14px; min-width: 0; }
-.db-tl-item:last-child { padding-bottom: 0; }
-.db-tl-item::before {
-  content: "";
-  position: absolute;
-  left: -27px;
-  top: 5px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #22c55e;
-  box-shadow: 0 0 0 3px var(--ui-surface);
+.db-rf-head, .db-rf-row {
+  display: grid;
+  grid-template-columns: 132px 210px minmax(0, 1fr);
+  align-items: start;
 }
-.db-tl-item.beta::before { background: #f59e0b; }
-.db-tl-item.failure::before { background: #ef4444; }
-.db-tl-item.superseded::before { background: #9ca3af; }
-.db-tl-top { display: flex; align-items: center; gap: 7px 9px; flex-wrap: wrap; }
-.db-tl-ver { font-weight: 700; font-size: 14px; color: var(--ui-fg); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.db-tl-date { font-size: 11px; color: var(--ui-fg-muted); }
-.db-tl-notes {
-  margin: 5px 0 0 !important;
-  padding-left: 17px !important;
-  color: var(--ui-fg-soft);
-  font-size: 12px;
-  line-height: 1.6;
+.db-rf-head {
+  background: var(--ui-surface-muted);
+  border-bottom: 1px solid var(--ui-border);
+  color: var(--ui-fg-muted);
+  font-size: 11.5px;
+}
+.db-rf-head > div { padding: 8px 12px; }
+.db-rf-row { border-bottom: 1px solid var(--ui-border); }
+.db-rf-row:last-child { border-bottom: 0; }
+.db-rf-row.featured {
+  background: color-mix(in srgb, var(--ui-accent) 7%, var(--ui-surface));
+  box-shadow: inset 2px 0 0 var(--ui-accent);
+}
+.db-rf-row > div { padding: 10px 12px; min-width: 0; }
+.db-rf-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.db-rf-date { color: var(--ui-fg-soft); font-size: 12px; white-space: nowrap; }
+.db-rf-rel { display: block; color: var(--ui-fg-muted); font-size: 11px; }
+.db-rf-ver-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ui-fg);
   overflow-wrap: anywhere;
 }
+.db-rf-tags { margin-top: 4px; display: flex; gap: 5px; flex-wrap: wrap; }
+.db-rf-tag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 3px;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+.db-rf-tag.stable { background: var(--db-green-bg); color: var(--db-green-fg); }
+.db-rf-tag.beta { background: var(--db-amber-bg); color: var(--db-amber-fg); }
+.db-rf-tag.latest { background: var(--ui-accent); color: #fff; }
+.db-rf-list {
+  margin: 0 !important;
+  padding-left: 16px !important;
+  color: var(--ui-fg-soft);
+  font-size: 12.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.db-rf-list li + li { margin-top: 2px; }
+.db-rf-dup { color: var(--ui-fg-muted); font-size: 12px; overflow-wrap: anywhere; }
+.db-rf-foot { margin: 9px 0 0 !important; font-size: 11.5px; color: var(--ui-fg-muted); }
+
 .db-tl-link { color: var(--ui-accent); font-size: 12px; text-decoration: none; display: inline-block; margin-top: 4px; }
 .db-tl-link:hover { text-decoration: underline; }
 .db-empty { color: var(--ui-fg-muted); font-size: 12px; margin: 6px 0 0 !important; }
@@ -1054,11 +998,18 @@ const filteredEvents = computed(() =>
   .db-ci-row { gap: 5px 8px; padding: 7px 9px; }
   .db-ci-nm, .db-ci-tm { margin-left: 0; min-width: 0; }
   .db-ci-live { padding: 9px 10px; }
-  .db-timeline { margin-left: 4px; padding-left: 17px; }
-  .db-tl-item::before { left: -24px; }
+  .db-rf-head, .db-rf-row { grid-template-columns: 120px 180px minmax(0, 1fr); }
   .db-dev-grid { grid-template-columns: 1fr; gap: 9px; }
   .db-dev-card { padding: 11px 13px; }
   .db-dots-legend { margin-left: 0; }
+}
+
+@media (max-width: 760px) {
+  .db-rf-head { display: none; }
+  .db-rf-row { grid-template-columns: minmax(0, 1fr); }
+  .db-rf-row > div { padding: 7px 12px; }
+  .db-rf-date { white-space: normal; }
+  .db-rf-rel { display: inline; margin-left: 8px; }
 }
 
 @media (max-width: 480px) {
@@ -1073,7 +1024,6 @@ const filteredEvents = computed(() =>
   /* 窄屏取消步骤间连接线，避免折行时行尾残留悬空短线 */
   .db-step-line { display: none; }
   .db-ci-dots { gap: 5px 8px; }
-  .db-tl-date { flex-basis: 100%; }
   .db-fb-bar .db-tl-link { margin-left: 0; }
 }
 
