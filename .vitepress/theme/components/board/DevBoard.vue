@@ -308,7 +308,7 @@ function displaySteps(live: LiveRun): LiveStep[] {
 .db-ci-sub { font-size: 12px; color: #6b7280; }
 .db-ci-rows { display: grid; gap: 8px; }
 .db-ci-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; padding: 8px 12px; background: #f9fafb; border-radius: 6px; }
-.db-ci-nm { font-weight: 600; color: #1f2937; min-width: 150px; }
+.db-ci-nm { font-weight: 600; color: #1f2937; min-width: 150px; overflow-wrap: anywhere; }
 .db-ci-st { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 4px; background: #f1f5f9; color: #64748b; }
 .db-ci-st.ok { background: #e8f8ee; color: #1a7f37; }
 .db-ci-st.fail { background: #fef2f2; color: #b91c1c; }
@@ -322,7 +322,7 @@ function displaySteps(live: LiveRun): LiveStep[] {
 @keyframes db-spin { to { transform: rotate(360deg); } }
 @keyframes db-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .db-steps { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 11px; color: #64748b; }
-.db-step { display: inline-flex; align-items: center; gap: 5px; background: #fff; border: 1px solid #e2e8f0; border-radius: 5px; padding: 3px 8px; }
+.db-step { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; background: #fff; border: 1px solid #e2e8f0; border-radius: 5px; padding: 3px 8px; }
 .db-step.done { border-color: #bbf7d0; color: #15803d; background: #f0fdf4; }
 .db-step.now { border-color: #93c5fd; color: #1d4ed8; background: #eff6ff; font-weight: 600; }
 .db-step.todo { border-color: #e2e8f0; color: #64748b; }
@@ -341,7 +341,7 @@ function displaySteps(live: LiveRun): LiveStep[] {
 .db-dev-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
 .db-dev-card { border: 1px solid #e5e7eb; border-radius: 9px; padding: 16px 18px; }
 .db-dev-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.db-dev-name { font-weight: 600; font-size: 14px; }
+.db-dev-name { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
 .db-dev-desc { color: #6b7280; font-size: 13px; margin: 8px 0 12px !important; line-height: 1.5; }
 .db-dev-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #86909c; border-top: 1px dashed #eef0f4; padding-top: 9px; }
 .db-empty { color: #86909c; font-size: 13px; margin: 8px 0 0 !important; }
@@ -350,8 +350,46 @@ function displaySteps(live: LiveRun): LiveStep[] {
 .db-sync-dot.stale { background: #f59e0b; }
 
 @media (max-width: 860px) {
-  .db-cards { grid-template-columns: 1fr; }
-  .db-dev-grid { grid-template-columns: 1fr; }
-  .db-ci-tm, .db-live-meta { margin-left: 0; }
+  .dev-board { padding: 0 20px; }
+  .db-title { font-size: 26px !important; }
+  .db-lead { font-size: 14px; margin-bottom: 18px !important; }
+  .db-disclaimer, .db-stale { padding: 10px 12px; font-size: 12px; }
+  .db-cards { grid-template-columns: 1fr; gap: 10px; margin: 18px 0 24px; }
+  .db-card { padding: 14px 16px; }
+  .db-card-k { flex-wrap: wrap; }
+  .db-card-v { font-size: 21px; margin: 8px 0 4px; }
+  .db-section { margin-bottom: 26px; }
+  .db-sec-head { gap: 4px; margin-bottom: 12px; }
+  .db-sec-head h2 { font-size: 18px !important; }
+  .db-ci-box { padding: 12px 14px; }
+  .db-ci-row { gap: 6px 10px; padding: 8px 10px; font-size: 12px; }
+  .db-ci-nm, .db-live-meta { margin-left: 0; }
+  .db-ci-nm { min-width: 0; }
+  .db-ci-live { padding: 10px 12px; }
+  .db-live-head { gap: 6px 9px; }
+  .db-steps { gap: 6px 5px; }
+  .db-timeline { margin-left: 4px; padding-left: 18px; }
+  .db-tl-item::before { left: -25px; }
+  .db-dev-grid { grid-template-columns: 1fr; gap: 10px; }
+  .db-dev-card { padding: 12px 14px; }
+  .db-dev-top { flex-wrap: wrap; }
+  .db-sync-bar { gap: 4px 8px; padding: 9px 12px; }
+}
+
+@media (max-width: 480px) {
+  .dev-board { padding: 0 14px; }
+  .db-title { font-size: 24px !important; }
+  .db-lead { font-size: 13px; margin-bottom: 16px !important; }
+  .db-card { padding: 12px 14px; }
+  .db-card-v { font-size: 20px; }
+  .db-ci-top { gap: 6px 10px; margin-bottom: 10px; }
+  .db-ci-state { font-size: 13px; padding: 3px 10px; }
+  .db-live-head { font-size: 12px; }
+  .db-live-meta { flex-basis: 100%; }
+  .db-step { padding: 3px 7px; }
+  /* 窄屏取消步骤间连接线，避免折行时行尾残留悬空短线 */
+  .db-step-line { display: none; }
+  .db-tl-notes { font-size: 12px; }
+  .db-dev-foot { flex-wrap: wrap; }
 }
 </style>
