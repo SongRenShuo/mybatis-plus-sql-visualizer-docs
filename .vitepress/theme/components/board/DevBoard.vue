@@ -104,7 +104,7 @@ const staleDetail = computed(() =>
 )
 
 const lastPass = computed(() => lastPassRun(data.value.ci))
-const pipelineSteps = computed(() => buildPipelineSteps(data.value.ci.liveRun))
+const pipelineSteps = computed(() => buildPipelineSteps(data.value.ci.liveRun, locale.value))
 const recentRuns = computed(() => data.value.ci.recentRuns.slice(0, 3))
 const maxDuration = computed(() => Math.max(1, ...recentRuns.value.map((r) => r.durationSec || 0)))
 
@@ -422,7 +422,7 @@ function openStepDetail(idx: number): void {
     rows: [
       { k: t('kStep', locale.value), v: `${idx + 1} / ${pipelineSteps.value.length}` },
       { k: t('kState', locale.value), v: step.stateLabel },
-      ...(live && step.state === 'now'
+      ...(live && step.state === 'now' && live.currentStep.name
         ? [
             {
               k: t('kCurrentStep', locale.value),
@@ -607,20 +607,22 @@ function openFooterDetail(): void {
           <span class="db-meta">{{ ciMeta }}</span>
         </div>
         <div class="db-panel db-pipe">
-          <div class="db-steps">
-            <div
-              v-for="(step, idx) in pipelineSteps"
-              :key="`step-${idx}`"
-              class="db-step-node db-click"
-              :class="step.state"
-              role="button"
-              tabindex="0"
-              @click="openStepDetail(idx)"
-            >
-              <div class="db-circ">{{ step.state === 'done' ? '✓' : '' }}</div>
-              <div class="db-nm">{{ step.name }}</div>
-              <div class="db-short">{{ ['源码', 'JDK', '缓存', '测试', '发布'][idx] }}</div>
-              <div class="db-st">{{ step.stateLabel }}</div>
+          <div v-if="pipelineSteps.length" class="db-steps-scroll">
+            <div class="db-steps" :class="{ many: pipelineSteps.length > 5 }">
+              <div
+                v-for="(step, idx) in pipelineSteps"
+                :key="`step-${step.name}-${idx}`"
+                class="db-step-node db-click"
+                :class="step.state"
+                role="button"
+                tabindex="0"
+                @click="openStepDetail(idx)"
+              >
+                <div class="db-circ">{{ step.state === 'done' ? '✓' : '' }}</div>
+                <div class="db-nm">{{ step.name }}</div>
+                <div class="db-short">{{ step.shortName }}</div>
+                <div class="db-st">{{ step.stateLabel }}</div>
+              </div>
             </div>
           </div>
           <div class="db-ci-sum">
@@ -1049,9 +1051,12 @@ function openFooterDetail(): void {
 .db-meta { font-family: var(--mono); font-size: 10px; color: var(--faint); overflow-wrap: anywhere; }
 
 .db-pipe { padding: 24px 26px 18px; }
-.db-steps { display: flex; align-items: flex-start; justify-content: space-between; position: relative; margin-bottom: 24px; }
+.db-steps-scroll { overflow-x: auto; margin-bottom: 24px; }
+.db-steps { display: flex; align-items: flex-start; justify-content: space-between; position: relative; min-width: 100%; width: max-content; }
 .db-steps::before { content: ""; position: absolute; left: 10%; right: 10%; top: 10px; height: 1px; background: var(--line); }
 .db-step-node { position: relative; z-index: 1; text-align: center; flex: 1; min-width: 0; }
+.db-steps.many .db-step-node { flex: 0 0 116px; }
+.db-steps.many::before { left: 58px; right: 58px; }
 .db-circ {
   width: 21px;
   height: 21px;
@@ -1307,7 +1312,9 @@ function openFooterDetail(): void {
   .db-card-big { font-size: 29px; letter-spacing: -1px; }
   .db-card-pts { font-size: 11px; }
   .db-nm { display: none; }
-  .db-short { display: block; }
+  .db-short { display: block; white-space: nowrap; }
+  .db-steps.many .db-step-node { flex: 0 0 64px; }
+  .db-steps.many::before { left: 32px; right: 32px; }
   .db-run { grid-template-columns: minmax(0, 1fr) 56px 86px; }
   .db-run-track, .db-run-date { display: none; }
   .db-flow-svg { display: none; }
