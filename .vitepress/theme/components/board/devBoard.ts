@@ -515,6 +515,53 @@ export function formatRelative(iso: string, nowMs: number, locale: Locale): stri
   return locale === 'en' ? `${day}d ago` : `${day} 天前`
 }
 
+/** 版本发布流行：纯 recentReleases，按时间倒序，同批 summary 收敛为中性文案 */
+export interface ReleaseFlowRow {
+  version: string
+  channel: 'stable' | 'beta'
+  publishedAt: string
+  points: string[]
+  sameNotesAs: string
+  featured: boolean
+}
+
+export function buildReleaseFlowRows(releases: RecentRelease[], latestStable: ReleaseCard | null): ReleaseFlowRow[] {
+  const sorted = [...releases]
+    .filter((r) => r.publishedAt && !Number.isNaN(Date.parse(r.publishedAt)))
+    .sort((a, b) => {
+      const baseA = a.version.split('-')[0]
+      const baseB = b.version.split('-')[0]
+      // 同批版本正式版在前，避免上游时间抖动把正式版压到内测之后
+      if (baseA === baseB && a.channel !== b.channel) return a.channel === 'stable' ? -1 : 1
+      return Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
+    })
+
+  const rows: ReleaseFlowRow[] = []
+  let prevSummary = ''
+  let distinctVersion = ''
+  for (const rel of sorted) {
+    const summaryKey = cleanText(rel.summary)
+    const isDup = Boolean(summaryKey) && summaryKey === prevSummary && Boolean(distinctVersion)
+    if (!isDup) distinctVersion = rel.version
+    const sourceNotes = latestStable && rel.version === latestStable.version ? latestStable.notes : rel.notes
+    const points = isDup ? [] : sourceNotes.filter(Boolean).slice(0, 2)
+    rows.push({
+      version: rel.version,
+      channel: rel.channel,
+      publishedAt: rel.publishedAt,
+      points,
+      sameNotesAs: isDup ? distinctVersion : '',
+      featured: rel.channel === 'stable' && Boolean(latestStable && rel.version === latestStable.version)
+    })
+    if (summaryKey) prevSummary = summaryKey
+  }
+  return rows
+}
+
+export function sameNotesText(version: string, locale: Locale): string {
+  return `${t('releaseFlowSameNotesPrefix', locale)}${version}${t('releaseFlowSameNotesSuffix', locale)}`
+}
+
 // ---------- 中英文案 ----------
 
 const MESSAGES = {
@@ -595,12 +642,14 @@ const MESSAGES = {
     fbCountUnit: '条',
     fbVersionUnit: '个',
     fbLink: '去需求池',
-    timelineFilterAll: '全部',
-    timelineFilterRelease: '版本',
-    timelineFilterCi: 'CI',
-    timelineKindRelease: '版本',
-    timelineKindCi: '构建',
-    timelineMeta: '发布与构建按时间倒序合并 · 可筛选',
+    releaseFlowTime: '时间',
+    releaseFlowVersion: '版本',
+    releaseFlowPoints: '变更要点',
+    releaseFlowBeijing: '北京时间',
+    releaseFlowLatest: '最新',
+    releaseFlowSameNotesPrefix: '与 ',
+    releaseFlowSameNotesSuffix: ' 同批变更要点',
+    releaseFlowFoot: 'CI 构建状态已在上方的「构建与检查」区块展示，此处只保留版本发布事实',
     footerLinks: '相关页面',
     empty: '暂无数据'
   },
@@ -681,12 +730,14 @@ const MESSAGES = {
     fbCountUnit: 'items',
     fbVersionUnit: 'versions',
     fbLink: 'Open pool',
-    timelineFilterAll: 'All',
-    timelineFilterRelease: 'Releases',
-    timelineFilterCi: 'CI',
-    timelineKindRelease: 'Release',
-    timelineKindCi: 'Build',
-    timelineMeta: 'Releases and builds merged in reverse time order · filterable',
+    releaseFlowTime: 'Time',
+    releaseFlowVersion: 'Version',
+    releaseFlowPoints: 'Highlights',
+    releaseFlowBeijing: 'Beijing time',
+    releaseFlowLatest: 'Latest',
+    releaseFlowSameNotesPrefix: 'Same release notes as ',
+    releaseFlowSameNotesSuffix: '',
+    releaseFlowFoot: 'CI build status is shown above in the "Builds & Checks (CI)" section; only release facts are kept here',
     footerLinks: 'Related',
     empty: 'No data yet'
   }
@@ -695,7 +746,7 @@ const MESSAGES = {
 export type MessageKey = keyof typeof MESSAGES.zh
 
 export function t(key: MessageKey, locale: Locale): string {
-  return MESSAGES[locale][key] || MESSAGES.zh[key]
+  return MESSAGES[locale][key] ?? MESSAGES.zh[key]
 }
 
 /** 阶段词 → 徽章样式类 / 双语显示名 */
