@@ -399,8 +399,11 @@ export function formatDuration(sec: number, locale: Locale): string {
 
 const MESSAGES = {
   zh: {
+    heroEyebrow: '官网公开侧 · 开发进展',
     title: '开发实时看板',
     lead: '看得到正在做什么、发到哪个版本、内测版走到哪一步。数据来自真实的版本发布与构建检查，每 5 分钟同步一次。',
+    changelogLink: '更新日志',
+    feedbackLink: '需求池',
     disclaimerTitle: '路线图仅供参考，不构成发布承诺。',
     disclaimerBody: '阶段用「规划中 / 开发中 / 内测 Beta / 已发布 / 暂停或延期」表达，不提供完成百分比或精确发布日期；时间窗为估算，可能调整。',
     staleTitle: '数据陈旧 / 暂不可用',
@@ -456,8 +459,11 @@ const MESSAGES = {
     empty: '暂无数据'
   },
   en: {
+    heroEyebrow: 'Public Dev Board · Live Progress',
     title: 'Dev Board',
     lead: 'See what is being built, which version shipped, and how the beta is progressing. Data comes from real release and build-check records, synced every 5 minutes.',
+    changelogLink: 'Changelog',
+    feedbackLink: 'Feedback Pool',
     disclaimerTitle: 'The roadmap is informational only and is not a release commitment.',
     disclaimerBody: 'Stages use words only — Planning / In Development / Beta / Released / Paused or Delayed. No completion percentages or exact release dates; time windows are estimates and may change.',
     staleTitle: 'Stale / temporarily unavailable data',
