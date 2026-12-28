@@ -4,22 +4,24 @@ import { useDevBoard } from '../../composables/useDevBoard'
 import {
   betaCardPoints,
   buildPipelineSteps,
+  buildPipelineSummary,
   buildReleaseFlowModel,
   buildReleaseTicks,
   cardShortPoints,
+  ciStateText,
   drawerPoints,
   fmt,
   formatBeijingDate,
-  formatBeijingTime,
   formatClock,
   formatDateTime,
   formatDuration,
+  formatEventTime,
   formatRelative,
-  formatRelativeDays,
   formatShortDateTime,
   holdSummary,
   itemShortSummary,
   lastPassRun,
+  runDetailPoints,
   stageMeta,
   t,
   type CiRun,
@@ -101,10 +103,6 @@ const staleDetail = computed(() =>
   failureReason.value === 'upstream' ? t('staleUpstream', locale.value) : t('staleNetwork', locale.value)
 )
 
-function formatSample(iso: string): string {
-  return `${formatDateTime(iso, locale.value)} UTC+8`
-}
-
 const lastPass = computed(() => lastPassRun(data.value.ci))
 const pipelineSteps = computed(() => buildPipelineSteps(data.value.ci.liveRun))
 const recentRuns = computed(() => data.value.ci.recentRuns.slice(0, 3))
@@ -126,7 +124,7 @@ const ciSub = computed(() => {
   }
   const parts: string[] = []
   if (lastPass.value?.createdAt) {
-    parts.push(`${t('lastPass', locale.value)} ${formatBeijingTime(lastPass.value.createdAt)}`)
+    parts.push(`${t('lastPass', locale.value)} ${formatEventTime(lastPass.value.createdAt, clockMs.value, locale.value)}`)
   }
   if (data.value.ci.recentRuns.length) {
     parts.push(`${data.value.ci.recentRuns.length} ${t('checksUnit', locale.value)}`)
@@ -151,17 +149,17 @@ const ciMeta = computed(() => {
   const name = live?.name || lastPass.value?.name || ''
   const tail = live
     ? t('ciMetaRunning', locale.value)
-    : `${t('ciMetaIdle', locale.value)} ${formatBeijingTime(data.value.ci.checkedAt)}`
+    : `${t('ciMetaIdle', locale.value)} ${formatEventTime(data.value.ci.checkedAt, clockMs.value, locale.value)}`
   return [name, tail].filter(Boolean).join(' · ')
 })
 
+const pipelineSummary = computed(() =>
+  buildPipelineSummary(data.value.ci, liveElapsedSec.value, locale.value)
+)
+
 function releaseSub(card: ReleaseCard | null): string {
   if (!card) return ''
-  const head = card.publishedAt
-    ? [formatRelativeDays(card.publishedAt, clockMs.value, locale.value), formatBeijingTime(card.publishedAt)]
-        .filter(Boolean)
-        .join(' ')
-    : ''
+  const head = card.publishedAt ? formatEventTime(card.publishedAt, clockMs.value, locale.value) : ''
   const tail = card.ideCompat
     ? `${t('ideCompat', locale.value)} ${card.ideCompat}`
     : card.channel === 'beta'
@@ -183,8 +181,7 @@ function barWidth(durationSec: number): string {
 
 function releaseTimeLabel(tick: ReleaseTick): string {
   return [
-    formatRelativeDays(tick.publishedAt, clockMs.value, locale.value),
-    tick.time,
+    formatEventTime(tick.publishedAt, clockMs.value, locale.value),
     tick.channel === 'stable' ? t('stableRelease', locale.value) : t('betaRelease', locale.value)
   ]
     .filter(Boolean)
@@ -260,6 +257,7 @@ interface DrawerDetail {
   points: string[]
   group?: DrawerGroup
   index?: number
+  liveElapsed?: boolean
 }
 
 const drawerOpen = ref(false)
@@ -273,6 +271,14 @@ function openDetail(d: DrawerDetail): void {
 function closeDetail(): void {
   drawerOpen.value = false
 }
+
+watch(liveElapsedSec, (sec) => {
+  const d = detail.value
+  if (!d?.liveElapsed) return
+  const key = t('elapsed', locale.value)
+  const row = d.rows.find((r) => r.k === key)
+  if (row) row.v = `${formatClock(sec)} · ${t('refresh15', locale.value)}`
+})
 
 function onKeydown(e: KeyboardEvent): void {
   if (!drawerOpen.value) return
@@ -316,7 +322,7 @@ function openReleaseDetail(idx: number): void {
     title: tick.version,
     rows: [
       { k: t('kChannel', locale.value), v: tick.channel.toUpperCase() },
-      { k: t('kTime', locale.value), v: formatSample(tick.publishedAt) },
+      { k: t('kTime', locale.value), v: formatEventTime(tick.publishedAt, clockMs.value, locale.value) },
       { k: t('kSource', locale.value), v: t('drawerReleaseSource', locale.value) }
     ],
     points: tick.sameNotesAs ? [fmt('sameBatchNotes', locale.value, tick.sameNotesAs)] : drawerPoints([tick.summary], 3),
@@ -344,7 +350,7 @@ function openStableCardDetail(): void {
     title: `${t('latestStable', locale.value)} · ${card.version}`,
     rows: [
       { k: t('kChannel', locale.value), v: card.channel.toUpperCase() },
-      { k: t('kPublished', locale.value), v: formatSample(card.publishedAt) },
+      { k: t('kPublished', locale.value), v: formatEventTime(card.publishedAt, clockMs.value, locale.value) },
       ...(card.ideCompat ? [{ k: t('kIdeCompat', locale.value), v: card.ideCompat }] : [])
     ],
     points: drawerPoints(card.notes, 5)
@@ -362,7 +368,7 @@ function openBetaCardDetail(): void {
     title: `${t('latestBeta', locale.value)} · ${card.version}`,
     rows: [
       { k: t('kChannel', locale.value), v: card.channel.toUpperCase() },
-      { k: t('kPublished', locale.value), v: formatSample(card.publishedAt) },
+      { k: t('kPublished', locale.value), v: formatEventTime(card.publishedAt, clockMs.value, locale.value) },
       { k: t('kPolicy', locale.value), v: t('betaHint', locale.value) }
     ],
     points: collapsed ? points : drawerPoints(card.notes, 5)
@@ -372,6 +378,9 @@ function openBetaCardDetail(): void {
 function openCiCardDetail(): void {
   const live = data.value.ci.liveRun
   const pass = lastPass.value
+  const lastPassValue = pass?.createdAt
+    ? `${formatEventTime(pass.createdAt, clockMs.value, locale.value)} · ${formatDuration(pass.durationSec, locale.value) || '—'}`
+    : ''
   openDetail({
     tag: live
       ? t('ciRunningPill', locale.value)
@@ -381,9 +390,8 @@ function openCiCardDetail(): void {
     tone: 'ci',
     title: t('drawerCiTitle', locale.value),
     rows: [
-      { k: t('kState', locale.value), v: data.value.ci.state },
-      { k: t('kChecked', locale.value), v: formatSample(data.value.ci.checkedAt) },
-      { k: t('kRecent', locale.value), v: String(data.value.ci.recentRuns.length) },
+      { k: t('kState', locale.value), v: ciStateText(live ? 'in_progress' : data.value.ci.state, locale.value) },
+      { k: t('kChecked', locale.value), v: formatEventTime(data.value.ci.checkedAt, clockMs.value, locale.value) },
       ...(live
         ? [
             { k: t('kJobs', locale.value), v: `${live.doneJobs} / ${live.totalJobs}` },
@@ -391,19 +399,15 @@ function openCiCardDetail(): void {
               k: t('kCurrentStep', locale.value),
               v: `${live.currentStep.name} ${live.currentStep.done}/${live.currentStep.total}`
             },
-            { k: t('elapsed', locale.value), v: formatClock(liveElapsedSec.value) }
+            { k: t('elapsed', locale.value), v: `${formatClock(liveElapsedSec.value)} · ${t('refresh15', locale.value)}` }
           ]
-        : pass
-          ? [
-              {
-                k: t('kLastPass', locale.value),
-                v: `${formatSample(pass.createdAt)} · ${formatDuration(pass.durationSec, locale.value) || '—'}`
-              }
-            ]
-          : []),
+        : []),
+      ...(lastPassValue ? [{ k: t('kLastPass', locale.value), v: lastPassValue }] : []),
+      { k: t('kRecent', locale.value), v: String(data.value.ci.recentRuns.length) },
       { k: t('kTtl', locale.value), v: t('drawerTtl', locale.value) }
     ],
-    points: [t('drawerCiNote', locale.value)]
+    points: [t('drawerCiBoost', locale.value), t('drawerCiNote', locale.value)],
+    liveElapsed: Boolean(live)
   })
 }
 
@@ -436,17 +440,17 @@ function openRunDetail(idx: number): void {
   const run: CiRun | undefined = recentRuns.value[idx]
   if (!run) return
   openDetail({
-    tag: run.conclusion === 'success' ? t('pass', locale.value) : run.conclusion.toUpperCase(),
+    tag: run.conclusion === 'success' ? t('pass', locale.value) : run.conclusion === 'failure' ? 'FAIL' : 'SUPERSEDED',
     tone: run.conclusion === 'success' ? 'stable' : 'beta',
     title: `${t('drawerRunTitle', locale.value)} · ${run.name}`,
     rows: [
       { k: t('kName', locale.value), v: run.name },
-      { k: t('kConclusion', locale.value), v: conclusionText(run.conclusion) },
+      { k: t('kConclusion', locale.value), v: ciStateText(run.conclusion, locale.value) },
       { k: t('kDuration', locale.value), v: formatDuration(run.durationSec, locale.value) || '—' },
-      { k: t('kTime', locale.value), v: formatSample(run.createdAt) },
+      { k: t('kTime', locale.value), v: formatEventTime(run.createdAt, clockMs.value, locale.value) },
       ...(run.releaseVersion ? [{ k: t('kRelease', locale.value), v: run.releaseVersion }] : [])
     ],
-    points: [],
+    points: runDetailPoints(run, data.value.ci, locale.value),
     group: 'run',
     index: idx
   })
@@ -618,6 +622,10 @@ function openFooterDetail(): void {
               <div class="db-short">{{ ['源码', 'JDK', '缓存', '测试', '发布'][idx] }}</div>
               <div class="db-st">{{ step.stateLabel }}</div>
             </div>
+          </div>
+          <div class="db-ci-sum">
+            <span>{{ pipelineSummary.recent }}</span>
+            <span v-if="pipelineSummary.live">{{ pipelineSummary.live }}</span>
           </div>
           <div class="db-runs">
             <div
@@ -1064,6 +1072,17 @@ function openFooterDetail(): void {
 .db-st { font-family: var(--mono); font-size: 9.5px; color: var(--faint); margin-top: 2px; }
 .db-step-node.now .db-st { color: var(--blue); }
 
+.db-ci-sum {
+  border-top: 1px solid var(--line-soft);
+  padding: 9px 0 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 .db-runs { border-top: 1px solid var(--line-soft); padding-top: 11px; display: grid; gap: 9px; }
 .db-run {
   display: grid;

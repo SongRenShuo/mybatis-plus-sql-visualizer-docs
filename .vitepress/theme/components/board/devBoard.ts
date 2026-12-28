@@ -510,6 +510,93 @@ export function formatBeijingTime(iso: string): string {
   return `${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}`
 }
 
+/** 事件时间统一短格式：今天/昨天 HH:MM，更早 MM-DD HH:MM · N 天前；采样点请保留 formatDateTime + UTC+8 */
+export function formatEventTime(iso: string, nowMs: number, locale: Locale): string {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  const time = formatBeijingTime(iso)
+  const diff = Math.floor((nowMs + BEIJING_OFFSET_MS) / DAY_MS) - Math.floor((d.getTime() + BEIJING_OFFSET_MS) / DAY_MS)
+  if (diff <= 0) return locale === 'en' ? `Today ${time}` : `今天 ${time}`
+  if (diff === 1) return locale === 'en' ? `Yesterday ${time}` : `昨天 ${time}`
+  return `${formatShortDateTime(iso, locale)} · ${formatRelativeDays(iso, nowMs, locale)}`
+}
+
+/** CI 状态/运行结论 → 中文或英文展示词（不透出 in_progress 等内部枚举） */
+export function ciStateText(state: string, locale: Locale): string {
+  if (state === 'in_progress') return t('stateRunning', locale)
+  if (state === 'success') return t('success', locale)
+  if (state === 'failure') return t('failure', locale)
+  if (state === 'superseded') return t('superseded', locale)
+  return state
+}
+
+/** 运行记录抽屉要点：仅由真实 recentRuns 字段计算，无依据时给中性提示，不编造 */
+export function runDetailPoints(run: CiRun, ci: CiSnapshot, locale: Locale): string[] {
+  const points: string[] = []
+  if (run.conclusion === 'success') {
+    if (run.releaseVersion) points.push(fmt('runPointPass', locale, run.releaseVersion))
+    const runTs = Date.parse(run.createdAt)
+    const earlier = ci.recentRuns.filter(
+      (other) =>
+        other !== run &&
+        other.conclusion === 'success' &&
+        other.durationSec > 0 &&
+        Number.isFinite(Date.parse(other.createdAt)) &&
+        Date.parse(other.createdAt) < runTs
+    )
+    const sameVersion = run.releaseVersion
+      ? earlier.find((other) => other.releaseVersion === run.releaseVersion)
+      : undefined
+    const prev = sameVersion || earlier[0]
+    if (prev && run.durationSec > 0) {
+      const diff = Math.abs(run.durationSec - prev.durationSec)
+      const dur = formatDuration(diff, locale)
+      if (diff === 0) points.push(t('runPointSame', locale))
+      else if (run.durationSec < prev.durationSec) points.push(fmt('runPointFaster', locale, dur))
+      else points.push(fmt('runPointSlower', locale, dur))
+    }
+  } else if (run.conclusion === 'superseded') {
+    points.push(t('runPointSuperseded', locale), t('runPointSupersededNext', locale))
+  }
+  if (!points.length) points.push(t('runPointNeutral', locale))
+  return points.slice(0, 2)
+}
+
+/** 构建流水线区块的紧凑真实统计：全部来自 ci.recentRuns 与 ci.liveRun */
+export function buildPipelineSummary(ci: CiSnapshot, elapsedSec: number, locale: Locale): { recent: string; live: string } {
+  const runs = ci.recentRuns
+  const recent = runs.length
+    ? [
+        fmt('ciSummaryHead', locale, runs.length),
+        fmt('ciSummarySuccess', locale, runs.filter((r) => r.conclusion === 'success').length),
+        ...(runs.some((r) => r.conclusion === 'superseded')
+          ? [fmt('ciSummarySuperseded', locale, runs.filter((r) => r.conclusion === 'superseded').length)]
+          : []),
+        ...(runs.some((r) => r.conclusion === 'failure')
+          ? [fmt('ciSummaryFailure', locale, runs.filter((r) => r.conclusion === 'failure').length)]
+          : []),
+        ...(() => {
+          const durations = runs.map((r) => r.durationSec || 0).filter((s) => s > 0)
+          if (!durations.length) return []
+          const avg = Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
+          return [fmt('ciSummaryAvg', locale, formatDuration(avg, locale))]
+        })()
+      ].join(' · ')
+    : t('empty', locale)
+  const live = ci.liveRun
+  const liveText = live
+    ? [
+        fmt('ciSummaryLive', locale, `${live.doneJobs}/${live.totalJobs}`),
+        ...(live.currentStep.name
+          ? [`${t('current', locale)} ${live.currentStep.name} ${live.currentStep.done}/${live.currentStep.total}`]
+          : []),
+        `${t('elapsed', locale)} ${formatClock(elapsedSec)}`
+      ].join(' · ')
+    : ''
+  return { recent, live: liveText }
+}
+
 /** 相对时间（秒/分/小时/天），每 10 秒由客户端重算 */
 export function formatRelative(iso: string, nowMs: number, locale: Locale): string {
   const d = new Date(iso)
@@ -877,7 +964,22 @@ const MESSAGES = {
     drawerStageTitle: '阶段说明',
     drawerStepTitle: '流水线',
     drawerRunTitle: '运行记录',
-    drawerCiNote: 'CI 通过代表自动检查通过，实际 IDE 行为以真机验收为准',
+    drawerCiNote: 'CI 通过代表自动检查通过，不代表真机验收，实际 IDE 行为以真机验收为准',
+    drawerCiBoost: '运行中自动提频到 15 秒，完成后回落 5 分钟',
+    stateRunning: '运行中',
+    ciSummaryHead: '最近 {n} 次：',
+    ciSummarySuccess: '成功 {n}',
+    ciSummarySuperseded: '已被取代 {n}',
+    ciSummaryFailure: '失败 {n}',
+    ciSummaryAvg: '平均 {n}',
+    ciSummaryLive: '运行中 {n} 作业（15s 刷新）',
+    runPointPass: '检查通过，关联版本 {n}',
+    runPointFaster: '比上一次成功运行快 {n}',
+    runPointSlower: '比上一次成功运行慢 {n}',
+    runPointSame: '与上一次成功运行耗时相同',
+    runPointSuperseded: '并发组被新提交顶掉的旧轮，不是失败',
+    runPointSupersededNext: '无需处理，以最新一轮结果为准',
+    runPointNeutral: '结论来自 GitHub Actions，非真机验收',
     drawerStagePolicy: '阶段以词表达，不提供百分比与精确 ETA',
     drawerStepSource: 'GitHub Actions jobs.steps（白名单中文摘要）',
     drawerReleaseSource: 'GitHub Releases / Gitee 镜像',
@@ -982,7 +1084,22 @@ const MESSAGES = {
     drawerStageTitle: 'Stage',
     drawerStepTitle: 'Pipeline',
     drawerRunTitle: 'Run record',
-    drawerCiNote: 'CI passing means automated checks passed; actual IDE behavior requires real-machine acceptance',
+    drawerCiNote: 'CI passing means automated checks passed, not real-machine acceptance; actual IDE behavior requires real-machine acceptance',
+    drawerCiBoost: 'Polls every 15s while running, back to 5 min once finished',
+    stateRunning: 'Running',
+    ciSummaryHead: 'Last {n} runs:',
+    ciSummarySuccess: 'Success {n}',
+    ciSummarySuperseded: 'Superseded {n}',
+    ciSummaryFailure: 'Failed {n}',
+    ciSummaryAvg: 'Avg {n}',
+    ciSummaryLive: 'Running {n} jobs (15s refresh)',
+    runPointPass: 'Checks passed, linked version {n}',
+    runPointFaster: '{n} faster than the previous successful run',
+    runPointSlower: '{n} slower than the previous successful run',
+    runPointSame: 'Same duration as the previous successful run',
+    runPointSuperseded: 'Older run replaced by a newer commit in the concurrency group, not a failure',
+    runPointSupersededNext: 'No action needed; follow the latest run',
+    runPointNeutral: 'Conclusion comes from GitHub Actions, not real-machine acceptance',
     drawerStagePolicy: 'Stages are words, no percentages or precise ETA',
     drawerStepSource: 'GitHub Actions jobs.steps (whitelisted summaries)',
     drawerReleaseSource: 'GitHub Releases / Gitee mirror',
