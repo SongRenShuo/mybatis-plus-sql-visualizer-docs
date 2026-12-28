@@ -41,7 +41,7 @@ export interface RecentRelease {
 
 export interface LiveStep {
   name: string
-  state: 'done' | 'running' | 'pending'
+  state: 'done' | 'in_progress' | 'waiting'
 }
 
 export interface LiveRun {
@@ -224,11 +224,11 @@ export const FALLBACK_SNAPSHOT: DevBoardPayload = {
       elapsedSec: 252,
       pollingSec: 15,
       steps: [
-        { name: '检出目标分支', state: 'done' },
-        { name: '安装 JDK 17', state: 'done' },
-        { name: '配置 Gradle 缓存', state: 'done' },
-        { name: 'agent 子项目测试', state: 'running' },
-        { name: 'agenttest 汇总', state: 'pending' }
+        { name: '获取源码', state: 'done' },
+        { name: '准备 JDK 环境', state: 'done' },
+        { name: '缓存依赖', state: 'done' },
+        { name: 'agent 子项目测试', state: 'in_progress' },
+        { name: '自动测试', state: 'waiting' }
       ]
     }
   },
@@ -390,7 +390,11 @@ function normalizeLiveRun(raw: unknown): LiveRun | null {
       const state = so.state
       return {
         name: str(so.name),
-        state: (state === 'done' || state === 'running' || state === 'pending' ? state : 'pending') as LiveStep['state']
+        state: (state === 'done'
+          ? 'done'
+          : state === 'in_progress' || state === 'running'
+            ? 'in_progress'
+            : 'waiting') as LiveStep['state']
       }
     })
     .filter((s) => s.name.trim() !== '')
@@ -405,7 +409,7 @@ function normalizeLiveRun(raw: unknown): LiveRun | null {
     },
     elapsedSec: num(o.elapsedSec),
     pollingSec: num(o.pollingSec, 15) || 15,
-    steps: rawSteps.length ? rawSteps.slice(0, 12) : undefined
+    steps: rawSteps.length ? rawSteps.slice(0, 8) : undefined
   }
 }
 
@@ -680,44 +684,41 @@ export function lastPassRun(ci: CiSnapshot): CiRun | null {
 
 export interface PipelineStep {
   name: string
+  shortName: string
   state: 'done' | 'now' | 'todo'
   stateLabel: string
 }
 
-const PIPELINE_NAMES = ['获取源码', '准备 JDK 环境', '缓存依赖', 'agent 子项目测试', '发布构建产物'] as const
-const STEP_SLOT_RULES: Array<[RegExp, number]> = [
-  [/checkout|检出|获取源码/i, 0],
-  [/jdk|java|环境/i, 1],
-  [/cache|缓存/i, 2],
-  [/agent|子项目/i, 3],
-  [/构建插件|静态检查|自动测试|编译|build|lint|test|verify/i, 3],
-  [/发布|上传|release|publish|artifact/i, 4]
-]
+/** 手机端两字短名映射：白名单原文 → 不折行短名；未命中则原样展示 */
+export const STEP_SHORT_NAMES: Record<string, string> = {
+  获取源码: '源码',
+  '准备 JDK 环境': 'JDK',
+  缓存依赖: '缓存',
+  自动测试: '测试',
+  'agent 子项目测试': '测试',
+  构建插件: '构建',
+  静态检查: '检查',
+  发布构建产物: '发布',
+  自动检查: '检查',
+  上传构建产物: '上传'
+}
 
-/** 横向 5 步白名单节点；运行中由 ci.liveRun.currentStep 驱动当前步 */
-export function buildPipelineSteps(live: LiveRun | null): PipelineStep[] {
-  const names: string[] = [...PIPELINE_NAMES]
-  let active = -1
-  if (live) {
-    const cur = (live.currentStep?.name || '').trim()
-    active = names.indexOf(cur)
-    if (active < 0) {
-      for (const [re, idx] of STEP_SLOT_RULES) {
-        if (re.test(cur)) {
-          active = idx
-          break
-        }
-      }
-      if (active < 0) active = 3
-      if (cur) names[active] = cur
-    }
-  }
-  return names.map((name, idx) => {
-    const state = !live || active < 0 ? 'done' : idx < active ? 'done' : idx === active ? 'now' : 'todo'
-    const stateLabel = state === 'now'
-      ? live?.currentStep.total ? `${live.currentStep.done} / ${live.currentStep.total} · running` : 'running'
-      : state === 'done' ? 'done' : 'waiting'
-    return { name, state, stateLabel }
+export function shortStepName(name: string): string {
+  return STEP_SHORT_NAMES[name] || name
+}
+
+/** 步骤条完全由 ci.liveRun.steps 驱动；steps 缺失或为空返回空数组（前端隐藏步骤条） */
+export function buildPipelineSteps(live: LiveRun | null, locale: Locale = 'zh'): PipelineStep[] {
+  if (!live?.steps?.length) return []
+  return live.steps.map((step) => {
+    const state = step.state === 'done' ? 'done' : step.state === 'in_progress' ? 'now' : 'todo'
+    const stateLabel =
+      state === 'done'
+        ? t('stepDone', locale)
+        : state === 'now'
+          ? t('stepRunning', locale)
+          : t('stepWaiting', locale)
+    return { name: step.name, shortName: shortStepName(step.name), state, stateLabel }
   })
 }
 
@@ -967,6 +968,9 @@ const MESSAGES = {
     drawerCiNote: 'CI 通过代表自动检查通过，不代表真机验收，实际 IDE 行为以真机验收为准',
     drawerCiBoost: '运行中自动提频到 15 秒，完成后回落 5 分钟',
     stateRunning: '运行中',
+    stepDone: '已完成',
+    stepRunning: '运行中',
+    stepWaiting: '待执行',
     ciSummaryHead: '最近 {n} 次：',
     ciSummarySuccess: '成功 {n}',
     ciSummarySuperseded: '已被取代 {n}',
@@ -1087,6 +1091,9 @@ const MESSAGES = {
     drawerCiNote: 'CI passing means automated checks passed, not real-machine acceptance; actual IDE behavior requires real-machine acceptance',
     drawerCiBoost: 'Polls every 15s while running, back to 5 min once finished',
     stateRunning: 'Running',
+    stepDone: 'Done',
+    stepRunning: 'Running',
+    stepWaiting: 'Waiting',
     ciSummaryHead: 'Last {n} runs:',
     ciSummarySuccess: 'Success {n}',
     ciSummarySuperseded: 'Superseded {n}',
