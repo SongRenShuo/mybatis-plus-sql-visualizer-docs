@@ -21,6 +21,7 @@ import {
   holdSummary,
   itemShortSummary,
   lastPassRun,
+  pipelineIdleText,
   runDetailPoints,
   stageMeta,
   t,
@@ -105,7 +106,8 @@ const staleDetail = computed(() =>
 
 const lastPass = computed(() => lastPassRun(data.value.ci))
 const pipelineSteps = computed(() => buildPipelineSteps(data.value.ci.liveRun, locale.value))
-const recentRuns = computed(() => data.value.ci.recentRuns.slice(0, 3))
+const idleLine = computed(() => pipelineIdleText(data.value.ci, clockMs.value, locale.value))
+const recentRuns = computed(() => data.value.ci.recentRuns.slice(0, 5))
 const maxDuration = computed(() => Math.max(1, ...recentRuns.value.map((r) => r.durationSec || 0)))
 
 const ciBig = computed(() => {
@@ -625,6 +627,13 @@ function openFooterDetail(): void {
               </div>
             </div>
           </div>
+          <div
+            v-else-if="!data.ci.liveRun"
+            class="db-idle-line db-click"
+            role="button"
+            tabindex="0"
+            @click="openCiCardDetail"
+          ><i aria-hidden="true"></i>{{ idleLine }}</div>
           <div class="db-ci-sum">
             <span>{{ pipelineSummary.recent }}</span>
             <span v-if="pipelineSummary.live">{{ pipelineSummary.live }}</span>
@@ -1076,6 +1085,19 @@ function openFooterDetail(): void {
 .db-short { display: none; font-size: 11px; color: var(--ink); white-space: nowrap; }
 .db-st { font-family: var(--mono); font-size: 9.5px; color: var(--faint); margin-top: 2px; }
 .db-step-node.now .db-st { color: var(--blue); }
+.db-idle-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-top: 1px solid var(--line-soft);
+  padding: 10px 0 2px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+.db-idle-line i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); flex: 0 0 auto; }
+.db-idle-line:hover { color: var(--ink); }
 
 .db-ci-sum {
   border-top: 1px solid var(--line-soft);
@@ -1318,7 +1340,14 @@ function openFooterDetail(): void {
   .db-run { grid-template-columns: minmax(0, 1fr) 56px 86px; }
   .db-run-track, .db-run-date { display: none; }
   .db-flow-svg { display: none; }
-  .db-rs-node { flex: 0 0 88px; }
+  .db-release-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    overflow: visible;
+    gap: 0;
+  }
+  .db-rs-node { flex: none; min-width: 0; padding: 9px 2px 6px; }
+  .db-rs-node::before { display: none; }
   .db-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 480px) {

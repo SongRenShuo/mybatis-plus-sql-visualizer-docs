@@ -927,6 +927,7 @@ const MESSAGES = {
     failure: '失败',
     superseded: '已被取代',
     pipelineTitle: '构建流水线',
+    pipelineIdleLine: '当前无运行中流水线 · 最近检查 {time} · {name}{conclusion}',
     ciMetaRunning: '运行中 · 15 秒刷新',
     ciMetaIdle: '最近检查',
     releasesTitle: '版本发布流',
@@ -1050,6 +1051,7 @@ const MESSAGES = {
     failure: 'Failed',
     superseded: 'Superseded',
     pipelineTitle: 'Build Pipeline',
+    pipelineIdleLine: 'No pipeline running · Last check {time} · {name} {conclusion}',
     ciMetaRunning: 'Running · 15s refresh',
     ciMetaIdle: 'Last check',
     releasesTitle: 'Release Stream',
@@ -1145,8 +1147,24 @@ export function t(key: MessageKey, locale: Locale): string {
   return MESSAGES[locale][key] ?? MESSAGES.zh[key]
 }
 
-export function fmt(key: MessageKey, locale: Locale, n: number | string): string {
+export function fmt(
+  key: MessageKey,
+  locale: Locale,
+  n: number | string | Record<string, number | string>
+): string {
+  if (typeof n === 'object') {
+    return t(key, locale).replace(/\{(\w+)\}/g, (m, k) => (k in n ? String(n[k]) : m))
+  }
   return t(key, locale).replace('{n}', String(n))
+}
+
+/** 空闲态明确状态行：时间与结论全部来自 ci.checkedAt 与最近一次真实运行，不画假步骤 */
+export function pipelineIdleText(ci: CiSnapshot, clockMs: number, locale: Locale): string {
+  const pass = lastPassRun(ci)
+  const time = formatEventTime(ci.checkedAt, clockMs, locale)
+  const name = pass?.name || ''
+  const conclusion = ciStateText(pass ? pass.conclusion : ci.state, locale)
+  return fmt('pipelineIdleLine', locale, { time, name, conclusion }).replace(/\s+/g, ' ').trim()
 }
 
 /** 阶段词 → 样式类 / 双语显示名 */
