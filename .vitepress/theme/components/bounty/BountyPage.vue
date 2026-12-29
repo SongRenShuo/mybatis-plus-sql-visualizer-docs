@@ -114,6 +114,9 @@
                     decoding="async"
                   />
                 </button>
+                <span v-if="item.proofBatch" class="ticket-batch-badge">
+                  {{ t('cases.proof.batchBadge', locale, { n: item.proofBatch.itemCount, amount: formatMoney(item.proofBatch.totalAmount) }) }}
+                </span>
                 <span v-if="item.paidStatus === 'paid' && item.paidMonth" class="ticket-month">
                   {{ t('cases.paidMonth', locale, { month: item.paidMonth }) }}
                 </span>
@@ -157,7 +160,7 @@
       @open-post="selectedPost = $event"
     />
 
-    <!-- 打款凭证大图查看：Esc / 点遮罩关闭，关闭后可键盘回到原缩略图 -->
+    <!-- 打款凭证大图查看：Esc / 点遮罩关闭，关闭后可键盘回到原缩略图；同批多凭证可左右切换 -->
     <UiModal
       v-if="activeProofUrl"
       :title="t('cases.proof.title', locale)"
@@ -166,11 +169,41 @@
       @close="closeProof"
     >
       <div class="proof-viewer" @click.stop>
-        <img
-          class="proof-viewer-img"
-          :src="activeProofUrl"
-          :alt="t('cases.proof.alt', locale)"
-        />
+        <div class="proof-viewer-stage">
+          <button
+            v-if="activeProofUrls.length > 1"
+            type="button"
+            class="proof-viewer-nav"
+            :aria-label="t('cases.proof.prev', locale)"
+            @click="switchProof(-1)"
+          >
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12.5 4.5 7 10l5.5 5.5" />
+            </svg>
+          </button>
+          <img
+            class="proof-viewer-img"
+            :class="{ 'is-switchable': activeProofUrls.length > 1 }"
+            :src="activeProofUrl"
+            :alt="t('cases.proof.alt', locale)"
+            :title="activeProofUrls.length > 1 ? t('cases.proof.next', locale) : undefined"
+            @click="activeProofUrls.length > 1 && switchProof(1)"
+          />
+          <button
+            v-if="activeProofUrls.length > 1"
+            type="button"
+            class="proof-viewer-nav"
+            :aria-label="t('cases.proof.next', locale)"
+            @click="switchProof(1)"
+          >
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7.5 4.5 13 10l-5.5 5.5" />
+            </svg>
+          </button>
+        </div>
+        <p v-if="activeProofUrls.length > 1" class="proof-viewer-counter" aria-live="polite">
+          {{ t('cases.proof.counter', locale, { current: activeProofIndex + 1, total: activeProofUrls.length }) }}
+        </p>
         <p class="proof-viewer-note">{{ t('cases.proof.note', locale) }}</p>
       </div>
     </UiModal>
@@ -283,6 +316,15 @@ function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && selectedPost.value) {
     selectedPost.value = null
   }
+  if (activeProofUrls.value.length > 1) {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault()
+      switchProof(-1)
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      switchProof(1)
+    }
+  }
 }
 
 watch(selectedPost, (postNo) => {
@@ -297,18 +339,30 @@ watch(selectedPost, (postNo) => {
   }
 })
 
-// 打款凭证大图查看；只展示后端 proofUrl，不拼接任何猜测路径
-const activeProofUrl = ref('')
+// 打款凭证大图查看；只展示后端给出的站内相对路径，不拼接任何猜测路径
+const activeProofUrls = ref<string[]>([])
+const activeProofIndex = ref(0)
+const activeProofUrl = computed(() => activeProofUrls.value[activeProofIndex.value] || '')
 let proofTrigger: HTMLElement | null = null
+
+function switchProof(delta: number) {
+  const total = activeProofUrls.value.length
+  if (total <= 1) return
+  activeProofIndex.value = (activeProofIndex.value + delta + total) % total
+}
 
 function openProof(item: PublicCase, event: Event) {
   if (!item.proofUrl) return
+  const urls = item.proofUrls.length ? item.proofUrls : [item.proofUrl]
   proofTrigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
-  activeProofUrl.value = item.proofUrl
+  activeProofUrls.value = urls
+  // 按后端 id ASC 顺序从第 1 张开始查看
+  activeProofIndex.value = 0
 }
 
 async function closeProof() {
-  activeProofUrl.value = ''
+  activeProofUrls.value = []
+  activeProofIndex.value = 0
   const trigger = proofTrigger
   proofTrigger = null
   await nextTick()
@@ -377,6 +431,10 @@ interface PublicCase {
   rewardAmount: number | null
   /** 已人工审核通过的脱敏打款凭证路径；旧后端或缺字段按 null 兜底 */
   proofUrl: string | null
+  /** 同批全部已审核凭证 URL（按 id ASC）；非批次等同 proofUrl ? [proofUrl] : [] */
+  proofUrls: string[]
+  /** 仅合并批次（itemCount >= 2）时输出，totalAmount 单位分；否则 null */
+  proofBatch: { totalAmount: number; itemCount: number } | null
 }
 
 const PAID_STATUSES: PaidStatus[] = ['paid', 'no_reward', 'none']
@@ -407,7 +465,17 @@ function showAmount(item: PublicCase): boolean {
   return item.paidStatus === 'paid' && item.rewardAmount !== null && item.rewardAmount > 0
 }
 
-/** 案例归一化：缺 publicCases 按 [] 兜底整块隐藏；缺 paidStatus/paidMonth/rewardAmount/proofUrl 按 none/null 兜底 */
+/** 仅接受后端给出的站内相对路径，拒绝外链与协议相对地址；不拼接任何猜测 URL */
+function isSiteRelativeUrl(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.startsWith('/') &&
+    !value.startsWith('//') &&
+    !value.startsWith('/\\')
+  )
+}
+
+/** 案例归一化：缺 publicCases 按 [] 兜底整块隐藏；缺字段按 none/null/[] 兜底 */
 function normalizePublicCases(raw: unknown): PublicCase[] {
   if (!Array.isArray(raw)) return []
   return raw
@@ -426,10 +494,26 @@ function normalizePublicCases(raw: unknown): PublicCase[] {
         row.rewardAmount >= 0
           ? row.rewardAmount
           : null
-      // 仅接受后端给出的站内相对路径，避免外部/协议相对地址混入；不拼接任何猜测 URL
-      const proofUrl =
-        typeof row.proofUrl === 'string' && row.proofUrl.startsWith('/') && !row.proofUrl.startsWith('//')
-          ? row.proofUrl
+      const latestProof = isSiteRelativeUrl(row.proofUrl) ? row.proofUrl : null
+      const proofUrls = Array.from(
+        new Set((Array.isArray(row.proofUrls) ? row.proofUrls : []).filter(isSiteRelativeUrl)),
+      )
+      const proofUrl = latestProof || proofUrls[0] || null
+      const allProofUrls = proofUrls.length ? proofUrls : (proofUrl ? [proofUrl] : [])
+      const rawBatch =
+        row.proofBatch && typeof row.proofBatch === 'object'
+          ? (row.proofBatch as Record<string, unknown>)
+          : null
+      const proofBatch =
+        rawBatch &&
+        proofUrl &&
+        typeof rawBatch.totalAmount === 'number' &&
+        Number.isInteger(rawBatch.totalAmount) &&
+        rawBatch.totalAmount > 0 &&
+        typeof rawBatch.itemCount === 'number' &&
+        Number.isInteger(rawBatch.itemCount) &&
+        rawBatch.itemCount >= 2
+          ? { totalAmount: rawBatch.totalAmount, itemCount: rawBatch.itemCount }
           : null
       return {
         postNo: typeof row.postNo === 'string' ? row.postNo : '',
@@ -443,6 +527,8 @@ function normalizePublicCases(raw: unknown): PublicCase[] {
         paidMonth,
         rewardAmount,
         proofUrl,
+        proofUrls: allProofUrls,
+        proofBatch,
       }
     })
     .filter((row) => row.postNo && row.title)
@@ -850,9 +936,33 @@ const flowColumns = computed(() => {
 
 .ticket-footer-left {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 10px;
   min-width: 0;
+}
+
+/* 合并批次轻量角标：仅 proofBatch 存在时展示，跟随 --ui-* token，不遮挡印章/金额/标题 */
+.ticket-batch-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--ui-accent) 35%, var(--ui-border));
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ticket-footer.has-proof .ticket-batch-badge {
+  align-self: center;
 }
 
 .ticket-footer.has-proof .ticket-footer-left {
@@ -929,8 +1039,49 @@ const flowColumns = computed(() => {
   min-width: 0;
 }
 
+.proof-viewer-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.proof-viewer-nav {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  padding: 0;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 50%;
+  background: var(--ui-surface-muted);
+  color: var(--ui-fg);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.proof-viewer-nav:hover {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+
+.proof-viewer-nav:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+.proof-viewer-nav svg {
+  width: 18px;
+  height: 18px;
+}
+
 .proof-viewer-img {
   display: block;
+  min-width: 0;
   max-width: min(90vw, 720px, 100%);
   max-height: 85vh;
   width: auto;
@@ -940,6 +1091,20 @@ const flowColumns = computed(() => {
   border-radius: 6px;
   background: var(--ui-surface-muted);
   box-shadow: var(--ui-shadow-md);
+}
+
+.proof-viewer-img.is-switchable {
+  cursor: pointer;
+}
+
+.proof-viewer-counter {
+  margin: 0;
+  font-family: var(--vp-font-family-mono, monospace);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  color: var(--ui-fg-soft);
 }
 
 .proof-viewer-note {
@@ -1025,7 +1190,8 @@ const flowColumns = computed(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .case-ticket,
-  .ticket-proof {
+  .ticket-proof,
+  .proof-viewer-nav {
     transition: none;
   }
 

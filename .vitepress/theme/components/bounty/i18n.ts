@@ -125,6 +125,10 @@ const messages = {
     'cases.proof.close': '关闭',
     'cases.proof.alt': '打款凭证缩略图（已脱敏）',
     'cases.proof.note': '仅展示人工审核通过的脱敏打款截图，不含收款账号与交易单号。',
+    'cases.proof.batchBadge': '同批 {n} 项合并发放 · {amount}',
+    'cases.proof.prev': '上一张凭证',
+    'cases.proof.next': '下一张凭证',
+    'cases.proof.counter': '{current} / {total}',
     'cases.aria.proof': '查看 {postNo} 的打款凭证（已脱敏）',
     // 需求帖四态（与后端 PostStatus 数值一致，避免英文页混入后端中文 statusLabel）
     'cases.status.1': '待审核',
@@ -410,6 +414,10 @@ const messages = {
     'cases.proof.close': 'Close',
     'cases.proof.alt': 'Redacted payout proof thumbnail',
     'cases.proof.note': 'Only manually reviewed, redacted payout screenshots are shown; no payout account or transaction ID is included.',
+    'cases.proof.batchBadge': '{n} items paid in one batch · {amount}',
+    'cases.proof.prev': 'Previous proof',
+    'cases.proof.next': 'Next proof',
+    'cases.proof.counter': '{current} / {total}',
     'cases.aria.proof': 'View redacted payout proof for {postNo}',
     // Feedback post statuses (match backend PostStatus values; never render Chinese labels on the English site)
     'cases.status.1': 'Pending',
