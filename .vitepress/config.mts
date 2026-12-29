@@ -605,9 +605,6 @@ export default defineConfig({
               { text: '作者 & 联系', link: '/about/' },
               { text: '更新日志', link: '/about/changelog' },
               { text: '开发路线', link: '/about/roadmap' },
-              { text: '开发实时看板', link: '/about/dev-board' },
-              { text: '需求反馈池', link: '/about/feedback' },
-              { text: 'Bug 悬赏', link: '/about/bounty' },
               { text: '友情推荐', link: '/about/friends' },
               { text: '支持与赞助', link: '/about/support' },
               { text: '隐私说明', link: '/about/privacy' }
@@ -703,9 +700,6 @@ export default defineConfig({
               { text: 'Author & Contact', link: '/en/about/' },
               { text: 'Changelog', link: '/en/about/changelog' },
               { text: 'Roadmap', link: '/en/about/roadmap' },
-              { text: 'Dev Board', link: '/en/about/dev-board' },
-              { text: 'Feedback Pool', link: '/en/about/feedback' },
-              { text: 'Bug Bounty', link: '/en/about/bounty' },
               { text: 'Friend Recommendations', link: '/en/about/friends' },
               { text: 'Support & Sponsor', link: '/en/about/support' },
               { text: 'Privacy', link: '/en/about/privacy' }

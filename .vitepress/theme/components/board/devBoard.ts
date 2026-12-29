@@ -44,6 +44,24 @@ export interface LiveStep {
   state: 'done' | 'in_progress' | 'waiting'
 }
 
+/** 后端 lane 契约 PublicCiJob：白名单作业字段，逐字段重建，不透传任何额外属性 */
+export type JobState = 'done' | 'in_progress' | 'waiting' | 'failure'
+export type JobStepState = 'done' | 'in_progress' | 'waiting'
+
+export interface PublicJobStep {
+  name: string
+  state: JobStepState
+}
+
+export interface PublicCiJob {
+  name: string
+  state: JobState
+  durationSec: number
+  stepDone: number
+  stepTotal: number
+  steps: PublicJobStep[]
+}
+
 export interface LiveRun {
   name: string
   doneJobs: number
@@ -56,6 +74,7 @@ export interface LiveRun {
   elapsedSec: number
   pollingSec: number
   steps?: LiveStep[]
+  jobs?: PublicCiJob[]
 }
 
 export interface CiRun {
@@ -64,6 +83,7 @@ export interface CiRun {
   durationSec: number
   createdAt: string
   releaseVersion?: string
+  jobs?: PublicCiJob[]
 }
 
 export interface CiSnapshot {
@@ -379,6 +399,41 @@ function normalizeRecentReleases(raw: unknown): RecentRelease[] {
 
 const CI_STATES: readonly CiState[] = ['success', 'failure', 'in_progress']
 const CONCLUSIONS: readonly RunConclusion[] = ['success', 'failure', 'superseded']
+const JOB_STATES: readonly JobState[] = ['done', 'in_progress', 'waiting', 'failure']
+const JOB_STEP_STATES: readonly JobStepState[] = ['done', 'in_progress', 'waiting']
+
+function normalizeJobSteps(raw: unknown): PublicJobStep[] {
+  return arr(raw)
+    .slice(0, 20)
+    .map((s) => {
+      const so = obj(s)
+      const state = so.state
+      return {
+        name: str(so.name),
+        state: JOB_STEP_STATES.includes(state as JobStepState) ? (state as JobStepState) : 'waiting'
+      }
+    })
+    .filter((s) => s.name.trim() !== '')
+}
+
+function normalizeJobs(raw: unknown): PublicCiJob[] | undefined {
+  const jobs = arr(raw)
+    .slice(0, 24)
+    .map((j) => {
+      const jo = obj(j)
+      const state = jo.state
+      return {
+        name: str(jo.name),
+        state: JOB_STATES.includes(state as JobState) ? (state as JobState) : 'waiting',
+        durationSec: num(jo.durationSec),
+        stepDone: num(jo.stepDone),
+        stepTotal: num(jo.stepTotal),
+        steps: normalizeJobSteps(jo.steps)
+      }
+    })
+    .filter((j) => j.name.trim() !== '')
+  return jobs.length ? jobs : undefined
+}
 
 function normalizeLiveRun(raw: unknown): LiveRun | null {
   const o = obj(raw)
@@ -409,7 +464,8 @@ function normalizeLiveRun(raw: unknown): LiveRun | null {
     },
     elapsedSec: num(o.elapsedSec),
     pollingSec: num(o.pollingSec, 15) || 15,
-    steps: rawSteps.length ? rawSteps.slice(0, 8) : undefined
+    steps: rawSteps.length ? rawSteps.slice(0, 8) : undefined,
+    jobs: normalizeJobs(o.jobs)
   }
 }
 
@@ -429,7 +485,8 @@ function normalizeCi(raw: unknown): CiSnapshot {
             : 'superseded',
           durationSec: num(ro.durationSec),
           createdAt: str(ro.createdAt),
-          releaseVersion: str(ro.releaseVersion) || undefined
+          releaseVersion: str(ro.releaseVersion) || undefined,
+          jobs: normalizeJobs(ro.jobs)
         }
       })
       .filter((run) => run.name.trim() !== ''),
@@ -533,6 +590,27 @@ export function ciStateText(state: string, locale: Locale): string {
   if (state === 'failure') return t('failure', locale)
   if (state === 'superseded') return t('superseded', locale)
   return state
+}
+
+/** PublicCiJob.state → 中文或英文展示词（不透出内部枚举） */
+export function jobStateText(state: JobState, locale: Locale): string {
+  if (state === 'done') return t('jobDone', locale)
+  if (state === 'failure') return t('failure', locale)
+  if (state === 'in_progress') return t('stateRunning', locale)
+  return t('stepWaiting', locale)
+}
+
+/** 结论堆叠条：按真实 recentRuns 比例分配成功/失败/已被取代宽度，仅用于图形宽度，不展示百分比 */
+export function buildConclusionMix(runs: CiRun[]): { success: number; failure: number; superseded: number; total: number } {
+  const total = runs.length
+  if (!total) return { success: 0, failure: 0, superseded: 0, total: 0 }
+  const count = (c: RunConclusion) => runs.filter((r) => r.conclusion === c).length
+  return {
+    success: (count('success') / total) * 100,
+    failure: (count('failure') / total) * 100,
+    superseded: (count('superseded') / total) * 100,
+    total
+  }
 }
 
 /** 运行记录抽屉要点：仅由真实 recentRuns 字段计算，无依据时给中性提示，不编造 */
@@ -972,6 +1050,12 @@ const MESSAGES = {
     stepDone: '已完成',
     stepRunning: '运行中',
     stepWaiting: '待执行',
+    jobDone: '已完成',
+    jobExpand: '展开步骤',
+    jobCollapse: '收起步骤',
+    jobDetails: '查看详情',
+    drawerJobTitle: '作业',
+    drawerJobsSource: 'GitHub Actions jobs.steps（白名单摘要）',
     ciSummaryHead: '最近 {n} 次：',
     ciSummarySuccess: '成功 {n}',
     ciSummarySuperseded: '已被取代 {n}',
@@ -1096,6 +1180,12 @@ const MESSAGES = {
     stepDone: 'Done',
     stepRunning: 'Running',
     stepWaiting: 'Waiting',
+    jobDone: 'Completed',
+    jobExpand: 'Show steps',
+    jobCollapse: 'Hide steps',
+    jobDetails: 'Details',
+    drawerJobTitle: 'Job',
+    drawerJobsSource: 'GitHub Actions jobs.steps (whitelisted summary)',
     ciSummaryHead: 'Last {n} runs:',
     ciSummarySuccess: 'Success {n}',
     ciSummarySuperseded: 'Superseded {n}',
