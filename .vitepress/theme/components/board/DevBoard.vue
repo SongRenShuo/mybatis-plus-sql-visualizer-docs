@@ -17,6 +17,7 @@ import {
   formatDateTime,
   formatDuration,
   formatEventTime,
+  formatJobTime,
   formatRelative,
   formatShortDateTime,
   holdSummary,
@@ -31,6 +32,7 @@ import {
   type DevelopmentItem,
   type JobState,
   type JobStepState,
+  type JobTimeInfo,
   type Locale,
   type PublicCiJob,
   type PublicJobStep,
@@ -114,6 +116,9 @@ const lastPass = computed(() => lastPassRun(data.value.ci))
 const pipelineSteps = computed(() => buildPipelineSteps(data.value.ci.liveRun, locale.value))
 const idleLine = computed(() => pipelineIdleText(data.value.ci, clockMs.value, locale.value))
 const recentRuns = computed(() => data.value.ci.recentRuns.slice(0, 5))
+const DEFAULT_VISIBLE = 3
+const jobsExpanded = ref(false)
+const runsExpanded = ref(false)
 const maxDuration = computed(() => Math.max(1, ...recentRuns.value.map((r) => r.durationSec || 0)))
 
 const ciBig = computed(() => {
@@ -172,6 +177,16 @@ const activeJobs = computed<PublicCiJob[]>(() => {
   return live ? [] : recentRuns.value[0]?.jobs || []
 })
 const maxJobDuration = computed(() => Math.max(1, ...activeJobs.value.map((j) => j.durationSec || 0)))
+/** 默认只列前 3 条，统计汇总/结论条仍按完整 recentRuns 计算 */
+const visibleJobs = computed(() =>
+  jobsExpanded.value ? activeJobs.value : activeJobs.value.slice(0, DEFAULT_VISIBLE)
+)
+const visibleRuns = computed(() =>
+  runsExpanded.value ? recentRuns.value : recentRuns.value.slice(0, DEFAULT_VISIBLE)
+)
+function jobTimeInfo(job: PublicCiJob): JobTimeInfo {
+  return formatJobTime(job, data.value.ci, clockMs.value, locale.value)
+}
 
 function releaseSub(card: ReleaseCard | null): string {
   if (!card) return ''
@@ -501,6 +516,7 @@ function openJobDetail(jobs: PublicCiJob[], idx: number): void {
       { k: t('kState', locale.value), v: jobStateText(job.state, locale.value) },
       { k: t('kStep', locale.value), v: job.stepTotal ? `${job.stepDone}/${job.stepTotal}` : '—' },
       { k: t('kDuration', locale.value), v: formatDuration(job.durationSec, locale.value) || '—' },
+      { k: t('kTime', locale.value), v: jobTimeInfo(job).text },
       { k: t('kSource', locale.value), v: t('drawerJobsSource', locale.value) }
     ],
     points: [],
@@ -684,7 +700,7 @@ function openFooterDetail(): void {
         <div class="db-panel db-pipe">
           <div v-if="activeJobs.length" class="db-jobs">
             <div
-              v-for="(job, idx) in activeJobs"
+              v-for="(job, idx) in visibleJobs"
               :key="`job-pipe-${idx}-${job.name}`"
               class="db-job-group"
             >
@@ -720,6 +736,11 @@ function openFooterDetail(): void {
                   @click.stop="openJobDetail(activeJobs, idx)"
                   @dblclick.stop
                 >{{ t('jobDetails', locale) }}</button>
+                <span
+                  class="db-job-time"
+                  :class="{ sampled: jobTimeInfo(job).sampled }"
+                  :title="jobTimeInfo(job).title"
+                >{{ jobTimeInfo(job).text }}</span>
               </div>
               <div v-if="isJobExpanded('pipe', idx, job.name) && job.steps.length" class="db-job-steps">
                 <div
@@ -738,6 +759,12 @@ function openFooterDetail(): void {
                 </div>
               </div>
             </div>
+            <button
+              v-if="activeJobs.length > DEFAULT_VISIBLE"
+              type="button"
+              class="db-more"
+              @click="jobsExpanded = !jobsExpanded"
+            >{{ jobsExpanded ? t('jobsCollapseAll', locale) : fmt('jobsExpandAll', locale, activeJobs.length) }}</button>
           </div>
           <div v-else-if="pipelineSteps.length" class="db-steps-scroll">
             <div class="db-steps" :class="{ many: pipelineSteps.length > 5 }">
@@ -775,7 +802,7 @@ function openFooterDetail(): void {
           </div>
           <div class="db-runs">
             <div
-              v-for="(run, idx) in recentRuns"
+              v-for="(run, idx) in visibleRuns"
               :key="`run-${idx}-${run.createdAt}`"
               class="db-run db-click"
               role="button"
@@ -798,6 +825,12 @@ function openFooterDetail(): void {
               <span class="db-run-dur">{{ formatDuration(run.durationSec, locale) }}</span>
               <span class="db-run-date">{{ formatShortDateTime(run.createdAt, locale) }}<template v-if="run.releaseVersion"> · {{ run.releaseVersion }}</template></span>
             </div>
+            <button
+              v-if="recentRuns.length > DEFAULT_VISIBLE"
+              type="button"
+              class="db-more"
+              @click="runsExpanded = !runsExpanded"
+            >{{ runsExpanded ? t('runsCollapseAll', locale) : fmt('runsExpandAll', locale, recentRuns.length) }}</button>
           </div>
         </div>
       </section>
@@ -1032,6 +1065,11 @@ function openFooterDetail(): void {
                   @click.stop="openJobDetail(drawerDetailJobs, idx)"
                   @dblclick.stop
                 >{{ t('jobDetails', locale) }}</button>
+                <span
+                  class="db-job-time"
+                  :class="{ sampled: jobTimeInfo(job).sampled }"
+                  :title="jobTimeInfo(job).title"
+                >{{ jobTimeInfo(job).text }}</span>
               </div>
               <div v-if="isJobExpanded('drawer', idx, job.name) && job.steps.length" class="db-job-steps">
                 <div
@@ -1328,8 +1366,8 @@ function openFooterDetail(): void {
 .db-job-group { min-width: 0; }
 .db-job {
   display: grid;
-  grid-template-columns: 18px 20px minmax(120px, 1.5fr) 62px minmax(70px, 1fr) 76px 68px;
-  grid-template-areas: "tog ico nm cnt trk dur det";
+  grid-template-columns: 18px 20px minmax(120px, 1.5fr) 62px minmax(70px, 1fr) 76px 68px 104px;
+  grid-template-areas: "tog ico nm cnt trk dur det tm";
   align-items: center;
   gap: 8px;
   padding: 7px 8px;
@@ -1448,6 +1486,31 @@ function openFooterDetail(): void {
   white-space: nowrap;
 }
 .db-job-detail:hover { border-color: var(--green-line); color: var(--ink); }
+.db-job-time {
+  grid-area: tm;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--faint);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.db-job-time.sampled { color: var(--amber); }
+.db-more {
+  justify-self: start;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 3px;
+  padding: 3px 9px;
+  font-family: var(--mono);
+  font-size: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  margin-top: 5px;
+}
+.db-more:hover { border-color: var(--green-line); color: var(--ink); }
 .db-job-steps {
   position: relative;
   margin: 2px 0 6px;
@@ -1720,11 +1783,15 @@ function openFooterDetail(): void {
 .db-drawer-jobs-cap { font-family: var(--mono); font-size: 10px; color: var(--faint); margin-bottom: 8px; }
 .db-drawer .db-job {
   grid-template-columns: 16px 18px minmax(0, 1fr) 44px minmax(36px, 0.6fr) 54px 46px;
-  gap: 5px;
+  grid-template-areas:
+    "tog ico nm cnt trk dur det"
+    "tm  tm  tm  tm  tm  tm  tm";
+  gap: 3px 5px;
   padding: 6px 5px;
   font-size: 10.5px;
 }
 .db-drawer .db-job-detail { padding: 2px 3px; font-size: 9px; }
+.db-drawer .db-job-time { text-align: right; }
 .db-drawer .db-job-steps { padding-left: 34px; }
 .db-drawer .db-job-steps::before { left: 18px; }
 .db-dnav { margin-top: 16px; padding-top: 11px; border-top: 1px solid var(--line); display: flex; gap: 8px; }
@@ -1757,8 +1824,9 @@ function openFooterDetail(): void {
     grid-template-columns: 16px 18px minmax(0, 1fr) 48px 46px;
     grid-template-areas:
       "tog ico nm dur det"
-      "trk trk trk cnt cnt";
-    gap: 5px 6px;
+      "trk trk trk cnt cnt"
+      "tm  tm  tm  tm  tm";
+    gap: 4px 6px;
     padding: 7px 6px;
   }
   .db-job-detail { padding: 2px 4px; font-size: 9.5px; }
@@ -1766,10 +1834,13 @@ function openFooterDetail(): void {
   .db-job-steps::before { left: 20px; }
   .db-run {
     grid-template-columns: 20px minmax(0, 1fr) 62px 76px;
-    grid-template-areas: "ico nm trk dur";
-    gap: 8px;
+    grid-template-areas:
+      "ico nm trk dur"
+      "tm  tm  tm  tm";
+    gap: 5px 8px;
   }
-  .db-run-tag, .db-run-date { display: none; }
+  .db-run-tag { display: none; }
+  .db-run-date { display: block; grid-area: tm; text-align: right; }
   .db-flow { padding: 8px 12px 14px; }
   .db-flow-svg { width: 100%; min-width: 620px; height: auto; display: block; }
   .db-release-strip {
