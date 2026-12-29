@@ -236,7 +236,9 @@ function stepStateLabel(state: JobStepState): string {
     ? t('stepDone', locale.value)
     : state === 'in_progress'
       ? t('stepRunning', locale.value)
-      : t('stepWaiting', locale.value)
+      : state === 'failure'
+        ? t('failure', locale.value)
+        : t('stepWaiting', locale.value)
 }
 
 function jobTone(state: JobState): DrawerDetail['tone'] {
@@ -1269,6 +1271,7 @@ function openAiActivityDetail(idx: number): void {
                 >
                   <span class="db-job-step-ico" :class="step.state" aria-hidden="true">
                     <svg v-if="step.state === 'done'" viewBox="0 0 16 16" class="db-glyph"><path d="M3.2 8.4 6.4 11.6 12.8 4.6" /></svg>
+                    <svg v-else-if="step.state === 'failure'" viewBox="0 0 16 16" class="db-glyph"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" /></svg>
                     <span v-else-if="step.state === 'in_progress'" class="db-job-pulse"></span>
                     <span v-else>⊘</span>
                   </span>
@@ -1489,6 +1492,7 @@ function openAiActivityDetail(idx: number): void {
           >
             <span class="db-job-step-ico" :class="step.state" aria-hidden="true">
               <svg v-if="step.state === 'done'" viewBox="0 0 16 16" class="db-glyph"><path d="M3.2 8.4 6.4 11.6 12.8 4.6" /></svg>
+              <svg v-else-if="step.state === 'failure'" viewBox="0 0 16 16" class="db-glyph"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" /></svg>
               <span v-else-if="step.state === 'in_progress'" class="db-job-pulse"></span>
               <span v-else>⊘</span>
             </span>
@@ -1551,6 +1555,7 @@ function openAiActivityDetail(idx: number): void {
                 >
                   <span class="db-job-step-ico" :class="step.state" aria-hidden="true">
                     <svg v-if="step.state === 'done'" viewBox="0 0 16 16" class="db-glyph"><path d="M3.2 8.4 6.4 11.6 12.8 4.6" /></svg>
+                    <svg v-else-if="step.state === 'failure'" viewBox="0 0 16 16" class="db-glyph"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" /></svg>
                     <span v-else-if="step.state === 'in_progress'" class="db-job-pulse"></span>
                     <span v-else>⊘</span>
                   </span>
@@ -2084,7 +2089,7 @@ function openAiActivityDetail(idx: number): void {
   background: var(--green-soft);
   border: 1px solid var(--green-line);
 }
-.db-job-ico.failure, .db-run-ico.fail {
+.db-job-ico.failure, .db-job-step-ico.failure, .db-run-ico.fail {
   color: var(--red);
   background: var(--red-soft);
   border: 1px solid var(--red-line);
@@ -2217,6 +2222,7 @@ function openAiActivityDetail(idx: number): void {
 .db-job-step-st { font-family: var(--mono); font-size: 9.5px; color: var(--faint); white-space: nowrap; }
 .db-job-step.st-in_progress .db-job-step-st { color: var(--blue); }
 .db-job-step.st-done .db-job-step-st { color: var(--green); }
+.db-job-step.st-failure .db-job-step-st { color: var(--red); }
 
 .db-ci-stack {
   display: flex;

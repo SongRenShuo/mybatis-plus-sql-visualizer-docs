@@ -46,7 +46,7 @@ export interface LiveStep {
 
 /** 后端 lane 契约 PublicCiJob：白名单作业字段，逐字段重建，不透传任何额外属性 */
 export type JobState = 'done' | 'in_progress' | 'waiting' | 'failure'
-export type JobStepState = 'done' | 'in_progress' | 'waiting'
+export type JobStepState = 'done' | 'in_progress' | 'waiting' | 'failure'
 
 export interface PublicJobStep {
   name: string
@@ -484,7 +484,7 @@ function normalizeRecentReleases(raw: unknown): RecentRelease[] {
 const CI_STATES: readonly CiState[] = ['success', 'failure', 'in_progress']
 const CONCLUSIONS: readonly RunConclusion[] = ['success', 'failure', 'superseded', 'in_progress']
 const JOB_STATES: readonly JobState[] = ['done', 'in_progress', 'waiting', 'failure']
-const JOB_STEP_STATES: readonly JobStepState[] = ['done', 'in_progress', 'waiting']
+const JOB_STEP_STATES: readonly JobStepState[] = ['done', 'in_progress', 'waiting', 'failure']
 
 function normalizeJobSteps(raw: unknown): PublicJobStep[] {
   return arr(raw)
