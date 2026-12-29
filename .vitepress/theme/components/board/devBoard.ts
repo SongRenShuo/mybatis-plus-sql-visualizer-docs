@@ -59,6 +59,7 @@ export interface PublicCiJob {
   durationSec: number
   stepDone: number
   stepTotal: number
+  startedAt?: string
   steps: PublicJobStep[]
 }
 
@@ -422,12 +423,14 @@ function normalizeJobs(raw: unknown): PublicCiJob[] | undefined {
     .map((j) => {
       const jo = obj(j)
       const state = jo.state
+      const startedAt = str(jo.startedAt)
       return {
         name: str(jo.name),
         state: JOB_STATES.includes(state as JobState) ? (state as JobState) : 'waiting',
         durationSec: num(jo.durationSec),
         stepDone: num(jo.stepDone),
         stepTotal: num(jo.stepTotal),
+        startedAt: startedAt && !Number.isNaN(Date.parse(startedAt)) ? startedAt : undefined,
         steps: normalizeJobSteps(jo.steps)
       }
     })
@@ -581,6 +584,36 @@ export function formatEventTime(iso: string, nowMs: number, locale: Locale): str
   if (diff <= 0) return locale === 'en' ? `Today ${time}` : `今天 ${time}`
   if (diff === 1) return locale === 'en' ? `Yesterday ${time}` : `昨天 ${time}`
   return `${formatShortDateTime(iso, locale)} · ${formatRelativeDays(iso, nowMs, locale)}`
+}
+
+/** 作业行时间：优先真实 startedAt，缺失回落 ci.checkedAt 并在文本/title 标「采样」 */
+export interface JobTimeInfo {
+  text: string
+  title: string
+  sampled: boolean
+}
+
+export function formatJobTime(job: PublicCiJob, ci: CiSnapshot, clockMs: number, locale: Locale): JobTimeInfo {
+  const valid = job.startedAt && !Number.isNaN(Date.parse(job.startedAt))
+  const sampled = !valid
+  const iso = valid ? (job.startedAt as string) : ci.checkedAt
+  const short = formatEventTime(iso, clockMs, locale)
+  const full = formatDateTime(iso, locale)
+  if (sampled) {
+    return {
+      text: locale === 'en' ? `${short} · sampled` : `${short} · 采样`,
+      title:
+        locale === 'en'
+          ? `Job start time unavailable; sampled at ${full} UTC+8`
+          : `未提供作业开始时间，显示采样时间 ${full} UTC+8`,
+      sampled: true
+    }
+  }
+  return {
+    text: short,
+    title: locale === 'en' ? `Job started ${full} UTC+8` : `作业开始于 ${full} UTC+8`,
+    sampled: false
+  }
 }
 
 /** CI 状态/运行结论 → 中文或英文展示词（不透出 in_progress 等内部枚举） */
@@ -1054,6 +1087,10 @@ const MESSAGES = {
     jobExpand: '展开步骤',
     jobCollapse: '收起步骤',
     jobDetails: '查看详情',
+    jobsExpandAll: '展开全部 {n} 个作业',
+    jobsCollapseAll: '收起作业',
+    runsExpandAll: '展开全部 {n} 条运行记录',
+    runsCollapseAll: '收起运行记录',
     drawerJobTitle: '作业',
     drawerJobsSource: 'GitHub Actions jobs.steps（白名单摘要）',
     ciSummaryHead: '最近 {n} 次：',
@@ -1184,6 +1221,10 @@ const MESSAGES = {
     jobExpand: 'Show steps',
     jobCollapse: 'Hide steps',
     jobDetails: 'Details',
+    jobsExpandAll: 'Show all {n} jobs',
+    jobsCollapseAll: 'Hide jobs',
+    runsExpandAll: 'Show all {n} runs',
+    runsCollapseAll: 'Hide runs',
     drawerJobTitle: 'Job',
     drawerJobsSource: 'GitHub Actions jobs.steps (whitelisted summary)',
     ciSummaryHead: 'Last {n} runs:',
