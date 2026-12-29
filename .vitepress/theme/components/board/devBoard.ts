@@ -972,6 +972,8 @@ export interface CiGraphNodeLayout {
   h: number
   layer: number
   labelText: string
+  tabLabel: string
+  tabW: number
   durationText: string
   stateText: string
   totalCount: number
@@ -983,6 +985,10 @@ export interface CiGraphNodeLayout {
 export interface CiGraphEdgeLayout {
   from: GraphNodeId
   to: GraphNodeId
+  x1: number
+  y1: number
+  x2: number
+  y2: number
   d: string
 }
 
@@ -994,11 +1000,11 @@ export interface CiGraphModel {
   columns: number
 }
 
-const GRAPH_CARD_W = 200
-const GRAPH_SINGLE_H = 68
-const GRAPH_MATRIX_H = 104
-const GRAPH_GAP_X = 60
-const GRAPH_GAP_Y = 22
+const GRAPH_CARD_W = 208
+const GRAPH_SINGLE_H = 52
+const GRAPH_MATRIX_H = 84
+const GRAPH_GAP_X = 64
+const GRAPH_GAP_Y = 24
 const GRAPH_PAD = 24
 
 /**
@@ -1077,11 +1083,13 @@ export function buildCiGraphModel(graph: CiGraph, locale: Locale): CiGraphModel 
       const summaryText =
         n.kind === 'matrix'
           ? n.jobs?.length
-            ? `${doneCount}/${totalCount} ${locale === 'en' ? 'jobs completed' : '个作业已完成'}`
+            ? `${doneCount} ${locale === 'en' ? 'jobs completed' : '个作业已完成'}`
             : totalCount > 0
               ? `${totalCount} ${locale === 'en' ? 'jobs' : '个作业'}`
               : ''
-          : stateText
+          : ''
+      const tabLabel = n.kind === 'matrix' ? fitGraphLabel(n.label, 14) : ''
+      const tabW = Math.min(168, Math.max(58, Math.round([...tabLabel].reduce((s, c) => s + (c.charCodeAt(0) >= 0x2e80 ? 11 : 6.2), 16))))
       const layout: CiGraphNodeLayout = {
         node: n,
         x,
@@ -1090,6 +1098,8 @@ export function buildCiGraphModel(graph: CiGraph, locale: Locale): CiGraphModel 
         h,
         layer,
         labelText: fitGraphLabel(n.label),
+        tabLabel,
+        tabW,
         durationText: formatGraphDuration(n.durationSec),
         stateText,
         totalCount,
@@ -1114,6 +1124,10 @@ export function buildCiGraphModel(graph: CiGraph, locale: Locale): CiGraphModel 
     return {
       from: e.from,
       to: e.to,
+      x1,
+      y1,
+      x2,
+      y2,
       d: `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`
     }
   })
@@ -1122,7 +1136,7 @@ export function buildCiGraphModel(graph: CiGraph, locale: Locale): CiGraphModel 
     nodes,
     edges,
     width: GRAPH_PAD * 2 + sortedLayers.length * GRAPH_CARD_W + Math.max(0, sortedLayers.length - 1) * GRAPH_GAP_X,
-    height: GRAPH_PAD * 2 + maxColH,
+    height: GRAPH_PAD * 2 + maxColH + 14,
     columns: sortedLayers.length
   }
 }
@@ -1384,20 +1398,34 @@ const MESSAGES = {
     jobsExpandAll: '展开全部 {n} 个作业',
     jobsCollapseAll: '收起作业',
     graphTitle: '构建依赖图',
-    graphMeta: '{n} 个节点 · {e} 条依赖',
+    graphTrigger: '触发',
+    graphSampled: '采样',
+    graphTotalDuration: '总耗时',
+    graphJobsCount: '{n} 个作业',
     graphShowJobs: '展开全部 {n} 个作业',
-    graphHideJobs: '收起作业',
     graphSkipped: '已跳过',
     graphScrollHint: '横向滚动查看完整依赖图',
+    graphFit: '适应',
     graphZoomIn: '放大依赖图',
     graphZoomOut: '缩小依赖图',
-    graphZoomReset: '重置缩放',
+    graphZoomReset: '适应视图',
+    graphBackToGraph: '← 返回依赖图',
+    graphBackToJobs: '← 返回作业列表',
+    graphAllJobsTitle: '全部作业',
+    graphCompletedCount: '{d}/{t} 个作业已完成',
+    graphFilterAll: '全部',
+    graphFilterDone: '成功',
+    graphFilterFailure: '失败',
+    graphFilterSkipped: '跳过',
+    graphNoMatchingJobs: '没有符合筛选条件的作业',
+    graphStepStart: '作业开始',
+    graphStepDuration: '作业耗时',
+    graphStepInfo: '状态 {state} · {start} {time} · {dur} {duration}',
     graphNodeKind: '节点类型',
     graphNodeKindSingle: '单作业',
     graphNodeKindMatrix: '矩阵作业',
     graphNodeJobs: '作业数量',
     graphNodeDeps: '依赖数',
-    graphJobsTitle: '作业明细',
     graphNoJobs: '该节点暂无作业明细',
     graphSource: 'GitHub Actions workflow（白名单摘要）',
     runsExpandAll: '展开全部 {n} 条运行记录',
@@ -1535,20 +1563,34 @@ const MESSAGES = {
     jobsExpandAll: 'Show all {n} jobs',
     jobsCollapseAll: 'Hide jobs',
     graphTitle: 'Workflow Graph',
-    graphMeta: '{n} nodes · {e} dependencies',
+    graphTrigger: 'Trigger',
+    graphSampled: 'Sampled',
+    graphTotalDuration: 'Total duration',
+    graphJobsCount: '{n} jobs',
     graphShowJobs: 'Show all {n} jobs',
-    graphHideJobs: 'Hide jobs',
     graphSkipped: 'Skipped',
     graphScrollHint: 'Scroll horizontally to view the full graph',
+    graphFit: 'Fit',
     graphZoomIn: 'Zoom in',
     graphZoomOut: 'Zoom out',
-    graphZoomReset: 'Reset zoom',
+    graphZoomReset: 'Fit view',
+    graphBackToGraph: '← Back to graph',
+    graphBackToJobs: '← Back to jobs',
+    graphAllJobsTitle: 'All jobs',
+    graphCompletedCount: '{d}/{t} jobs completed',
+    graphFilterAll: 'All',
+    graphFilterDone: 'Success',
+    graphFilterFailure: 'Failed',
+    graphFilterSkipped: 'Skipped',
+    graphNoMatchingJobs: 'No jobs match this filter',
+    graphStepStart: 'Job started',
+    graphStepDuration: 'Job duration',
+    graphStepInfo: '{state} · {start} {time} · {dur} {duration}',
     graphNodeKind: 'Node type',
     graphNodeKindSingle: 'Single job',
     graphNodeKindMatrix: 'Matrix jobs',
     graphNodeJobs: 'Jobs',
     graphNodeDeps: 'Dependencies',
-    graphJobsTitle: 'Job details',
     graphNoJobs: 'No job details for this node',
     graphSource: 'GitHub Actions workflow (whitelisted summary)',
     runsExpandAll: 'Show all {n} runs',

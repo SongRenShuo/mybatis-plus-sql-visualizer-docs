@@ -18,6 +18,7 @@ import {
   formatDateTime,
   formatDuration,
   formatEventTime,
+  formatGraphDuration,
   formatJobTime,
   formatRelative,
   formatShortDateTime,
@@ -241,27 +242,126 @@ function toggleJob(prefix: string, idx: number, name: string): void {
 
 // ---------- ci.graph 依赖图（真实后端图驱动，缺失时整块隐藏） ----------
 
+type CiView = 'graph' | 'jobs' | 'steps'
+type CiJobFilter = 'all' | 'done' | 'failure' | 'skipped'
+
 const ciGraph = computed(() => data.value.ci.graph)
 const graphModel = computed(() => (ciGraph.value ? buildCiGraphModel(ciGraph.value, locale.value) : null))
-const graphMeta = computed(() =>
-  ciGraph.value
-    ? fmt('graphMeta', locale.value, { n: ciGraph.value.nodes.length, e: ciGraph.value.edges.length })
-    : ''
-)
+const graphMeta = computed(() => {
+  const ci = data.value.ci
+  const trigger = ci.liveRun?.name || lastPass.value?.name || ''
+  const totalJobs =
+    ciGraph.value?.nodes.reduce(
+      (sum, n) => sum + (n.kind === 'matrix' ? (n.count ?? n.jobs?.length ?? 0) : 1),
+      0
+    ) || 0
+  const duration = formatDuration(ci.liveRun ? liveElapsedSec.value : lastPass.value?.durationSec || 0, locale.value)
+  return [
+    trigger ? `${t('graphTrigger', locale.value)} ${trigger}` : '',
+    `${t('graphSampled', locale.value)} ${sampledUtc8.value}`,
+    ciStateText(ci.state, locale.value),
+    duration ? `${t('graphTotalDuration', locale.value)} ${duration}` : '',
+    totalJobs ? fmt('graphJobsCount', locale.value, totalJobs) : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
+})
+
+const graphScrollRef = ref<HTMLElement | null>(null)
 const graphZoom = ref(1)
 const graphSvgWidth = computed(() => Math.max(920, Math.round((graphModel.value?.width || 920) * graphZoom.value)))
 function graphZoomBy(delta: number): void {
   graphZoom.value = Math.min(1.6, Math.max(0.75, Math.round((graphZoom.value + delta) * 100) / 100))
 }
 function graphResetZoom(): void {
-  graphZoom.value = 1
+  const avail = graphScrollRef.value?.clientWidth || 0
+  const fit = avail && graphModel.value?.width ? avail / graphModel.value.width : 1
+  graphZoom.value = Math.min(1, Math.max(0.75, Math.round(fit * 100) / 100))
+  if (graphScrollRef.value) graphScrollRef.value.scrollLeft = 0
 }
-const expandedGraphNodeId = ref('')
-const graphExpandedNode = computed<PublicGraphNode | null>(
-  () => ciGraph.value?.nodes.find((n) => n.id === expandedGraphNodeId.value) || null
+
+const ciView = ref<CiView>('graph')
+const activeGraphNodeId = ref('')
+const ciJobFilter = ref<CiJobFilter>('all')
+const activeJobIdx = ref(-1)
+const expandedStepIdx = ref(-1)
+
+const activeGraphNode = computed<PublicGraphNode | null>(
+  () => ciGraph.value?.nodes.find((n) => n.id === activeGraphNodeId.value) || null
 )
-const graphExpandedJobs = computed<PublicCiJob[]>(() => graphExpandedNode.value?.jobs || [])
-const graphExpandedMaxDur = computed(() => Math.max(1, ...graphExpandedJobs.value.map((j) => j.durationSec || 0)))
+const activeGraphJobs = computed<PublicCiJob[]>(() => activeGraphNode.value?.jobs || [])
+const activeGraphDone = computed(() => activeGraphJobs.value.filter((j) => j.state === 'done').length)
+const activeGraphJob = computed<PublicCiJob | null>(() => activeGraphJobs.value[activeJobIdx.value] || null)
+const activeGraphSteps = computed<PublicJobStep[]>(() => activeGraphJob.value?.steps || [])
+
+const filteredGraphJobs = computed<Array<{ job: PublicCiJob; idx: number }>>(() =>
+  activeGraphJobs.value
+    .map((job, idx) => ({ job, idx }))
+    .filter(({ job }) => {
+      if (ciJobFilter.value === 'all') return true
+      if (ciJobFilter.value === 'done') return job.state === 'done'
+      if (ciJobFilter.value === 'failure') return job.state === 'failure'
+      return job.state === 'waiting' || job.state === 'skipped'
+    })
+)
+
+const ciJobFilters = computed<Array<{ key: CiJobFilter; label: string }>>(() => [
+  { key: 'all', label: t('graphFilterAll', locale.value) },
+  { key: 'done', label: t('graphFilterDone', locale.value) },
+  { key: 'failure', label: t('graphFilterFailure', locale.value) },
+  { key: 'skipped', label: t('graphFilterSkipped', locale.value) }
+])
+
+function openGraphJobs(node: PublicGraphNode): void {
+  if (node.kind !== 'matrix' || !node.jobs?.length) return
+  activeGraphNodeId.value = node.id
+  ciView.value = 'jobs'
+  ciJobFilter.value = 'all'
+  activeJobIdx.value = -1
+  expandedStepIdx.value = -1
+}
+
+function openGraphJobSteps(idx: number): void {
+  if (!activeGraphJobs.value[idx]) return
+  activeJobIdx.value = idx
+  expandedStepIdx.value = -1
+  ciView.value = 'steps'
+}
+
+function backToGraphJobs(): void {
+  activeJobIdx.value = -1
+  expandedStepIdx.value = -1
+  ciView.value = 'jobs'
+}
+
+function backToGraph(): void {
+  activeGraphNodeId.value = ''
+  activeJobIdx.value = -1
+  expandedStepIdx.value = -1
+  ciJobFilter.value = 'all'
+  ciView.value = 'graph'
+}
+
+function toggleGraphStep(idx: number): void {
+  expandedStepIdx.value = expandedStepIdx.value === idx ? -1 : idx
+}
+
+function graphStepInfo(job: PublicCiJob, step: PublicJobStep): string {
+  const time = jobTimeInfo(job)
+  const duration = formatDuration(job.durationSec, locale.value) || '—'
+  return fmt('graphStepInfo', locale.value, {
+    state: stepStateLabel(step.state),
+    start: t('graphStepStart', locale.value),
+    time: time.text,
+    dur: t('graphStepDuration', locale.value),
+    duration
+  })
+}
+
+watch(ciGraph, (g) => {
+  if (!g) backToGraph()
+  else if (activeGraphNodeId.value && !g.nodes.some((n) => n.id === activeGraphNodeId.value)) backToGraph()
+})
 
 function graphNodeTone(state: PublicGraphNode['state']): DrawerDetail['tone'] {
   if (state === 'done') return 'stable'
@@ -297,11 +397,8 @@ function openGraphNodeDetail(node: PublicGraphNode): void {
 }
 
 function toggleGraphNode(node: PublicGraphNode): void {
-  if (node.kind === 'matrix' && node.jobs?.length) {
-    expandedGraphNodeId.value = expandedGraphNodeId.value === node.id ? '' : node.id
-  } else {
-    openGraphNodeDetail(node)
-  }
+  if (node.kind === 'matrix' && node.jobs?.length) openGraphJobs(node)
+  else openGraphNodeDetail(node)
 }
 
 function releaseTimeLabel(tick: ReleaseTick): string {
@@ -760,14 +857,15 @@ function openFooterDetail(): void {
         </div>
       </div>
 
-      <section v-if="graphModel && ciGraph" class="db-section" data-graph-section>
+      <section v-if="graphModel && ciGraph" class="db-section" data-graph-section :data-ci-view="ciView">
         <div class="db-sec-head">
           <h2>{{ t('graphTitle', locale) }}</h2>
           <span class="db-meta">{{ graphMeta }}</span>
         </div>
-        <div class="db-panel db-graph-panel">
-          <div class="db-graph-canvas">
-            <div class="db-graph-scroll">
+        <div class="db-panel db-graph-panel" data-graph-panel>
+          <!-- graph：GitHub 式依赖图，节点仅状态圆标 + 名称 + 短耗时 -->
+          <div v-if="ciView === 'graph'" class="db-graph-canvas">
+            <div ref="graphScrollRef" class="db-graph-scroll">
               <svg
                 class="db-graph-svg"
                 :style="{ width: `${graphSvgWidth}px` }"
@@ -775,13 +873,15 @@ function openFooterDetail(): void {
                 role="img"
                 :aria-label="t('graphTitle', locale)"
               >
-                <path
+                <g
                   v-for="(edge, idx) in graphModel.edges"
                   :key="`graph-edge-${idx}-${edge.from}-${edge.to}`"
-                  class="db-graph-edge"
-                  :d="edge.d"
-                  fill="none"
-                />
+                  class="db-graph-edge-wrap"
+                >
+                  <path class="db-graph-edge" :d="edge.d" fill="none" />
+                  <circle class="db-graph-dot" :cx="edge.x1" :cy="edge.y1" r="2.4" />
+                  <circle class="db-graph-dot" :cx="edge.x2" :cy="edge.y2" r="2.4" />
+                </g>
                 <g
                   v-for="n in graphModel.nodes"
                   :key="`graph-node-${n.node.id}`"
@@ -795,136 +895,180 @@ function openFooterDetail(): void {
                   @keydown.enter.prevent="toggleGraphNode(n.node)"
                   @keydown.space.prevent="toggleGraphNode(n.node)"
                 >
-                  <rect class="db-graph-card" :x="n.x" :y="n.y" :width="n.w" :height="n.h" rx="8" />
-                  <g class="db-graph-status" :class="`st-${n.node.state}`" aria-hidden="true">
-                    <circle :cx="n.x + 21" :cy="n.y + 22" r="9.5" />
-                    <path
-                      v-if="n.node.state === 'done'"
-                      class="db-graph-glyph"
-                      :d="`M ${n.x + 16.5} ${n.y + 22} l 3.2 3.4 l 5.8 -6.8`"
-                    />
+                  <g v-if="n.tabLabel" class="db-graph-tab">
+                    <rect :x="n.x + 8" :y="n.y - 14" :width="n.tabW" height="15" rx="3" />
+                    <text :x="n.x + 14" :y="n.y - 3">{{ n.tabLabel }}</text>
+                  </g>
+                  <rect class="db-graph-card" :x="n.x" :y="n.y" :width="n.w" :height="n.h" rx="6" />
+                  <g
+                    class="db-graph-status"
+                    :class="`st-${n.node.state}`"
+                    :transform="`translate(${n.x + 20}, ${n.y + 20})`"
+                    aria-hidden="true"
+                  >
+                    <circle r="8" />
+                    <path v-if="n.node.state === 'done'" class="db-graph-glyph" d="M -4.2 0.2 l 2.4 2.6 l 4.6 -5.4" />
                     <path
                       v-else-if="n.node.state === 'failure'"
                       class="db-graph-glyph"
-                      :d="`M ${n.x + 17.5} ${n.y + 18} l 7 8 M ${n.x + 24.5} ${n.y + 18} l -7 8`"
+                      d="M -3.2 -3.2 l 6.4 6.4 M 3.2 -3.2 l -6.4 6.4"
                     />
                     <g v-else-if="n.node.state === 'skipped' || n.node.state === 'waiting'" class="db-graph-glyph">
-                      <circle :cx="n.x + 21" :cy="n.y + 22" r="5.5" fill="none" />
-                      <line :x1="n.x + 17" :y1="n.y + 26" :x2="n.x + 25" :y2="n.y + 18" />
+                      <circle r="4.6" fill="none" />
+                      <line x1="-3.4" y1="3.4" x2="3.4" y2="-3.4" />
                     </g>
-                    <circle v-else class="db-graph-pulse" :cx="n.x + 21" :cy="n.y + 22" r="3.4" />
+                    <circle v-else class="db-graph-pulse" r="2.8" />
                   </g>
-                  <text class="db-graph-label" :x="n.x + 38" :y="n.y + 26">{{ n.labelText }}</text>
+                  <text class="db-graph-label" :x="n.x + 36" :y="n.y + 24">{{ n.labelText }}</text>
                   <text
                     v-if="n.durationText"
                     class="db-graph-dur"
                     :x="n.x + n.w - 12"
-                    :y="n.y + 26"
+                    :y="n.y + 24"
                     text-anchor="end"
                   >{{ n.durationText }}</text>
-                  <text
-                    v-if="n.node.kind === 'matrix'"
-                    class="db-graph-summary"
-                    :x="n.x + 38"
-                    :y="n.y + 50"
-                  >{{ n.summaryText }}</text>
-                  <text v-else class="db-graph-state" :x="n.x + 38" :y="n.y + 50">{{ n.stateText }}</text>
-                  <g
-                    v-if="n.node.kind === 'matrix'"
-                    class="db-graph-expand"
-                    :class="{ on: expandedGraphNodeId === n.node.id }"
-                    :data-graph-expand="n.node.id"
-                    role="button"
-                    tabindex="0"
-                    :aria-expanded="expandedGraphNodeId === n.node.id"
-                    @click.stop="toggleGraphNode(n.node)"
-                    @keydown.enter.prevent.stop="toggleGraphNode(n.node)"
-                    @keydown.space.prevent.stop="toggleGraphNode(n.node)"
-                  >
-                    <rect :x="n.x + 12" :y="n.y + 64" :width="n.w - 24" height="26" rx="5" />
-                    <text class="db-graph-expand-txt" :x="n.x + n.w / 2" :y="n.y + 81" text-anchor="middle">
-                      {{ expandedGraphNodeId === n.node.id ? t('graphHideJobs', locale) : n.expandText }}
-                    </text>
-                  </g>
+                  <template v-if="n.node.kind === 'matrix'">
+                    <g
+                      class="db-graph-status"
+                      :class="`st-${n.node.state}`"
+                      :transform="`translate(${n.x + 20}, ${n.y + 46})`"
+                      aria-hidden="true"
+                    >
+                      <circle r="8" />
+                      <path v-if="n.node.state === 'done'" class="db-graph-glyph" d="M -4.2 0.2 l 2.4 2.6 l 4.6 -5.4" />
+                      <path
+                        v-else-if="n.node.state === 'failure'"
+                        class="db-graph-glyph"
+                        d="M -3.2 -3.2 l 6.4 6.4 M 3.2 -3.2 l -6.4 6.4"
+                      />
+                      <g v-else-if="n.node.state === 'skipped' || n.node.state === 'waiting'" class="db-graph-glyph">
+                        <circle r="4.6" fill="none" />
+                        <line x1="-3.4" y1="3.4" x2="3.4" y2="-3.4" />
+                      </g>
+                      <circle v-else class="db-graph-pulse" r="2.8" />
+                    </g>
+                    <text v-if="n.summaryText" class="db-graph-summary" :x="n.x + 36" :y="n.y + 50">{{ n.summaryText }}</text>
+                    <g
+                      v-if="n.node.jobs?.length"
+                      class="db-graph-expand"
+                      :data-graph-expand="n.node.id"
+                      role="button"
+                      tabindex="0"
+                      @click.stop="openGraphJobs(n.node)"
+                      @keydown.enter.prevent.stop="openGraphJobs(n.node)"
+                      @keydown.space.prevent.stop="openGraphJobs(n.node)"
+                    >
+                      <text class="db-graph-expand-txt" :x="n.x + 36" :y="n.y + 70">{{ n.expandText }}</text>
+                    </g>
+                  </template>
                 </g>
               </svg>
             </div>
             <span class="db-graph-hint">{{ t('graphScrollHint', locale) }}</span>
             <div class="db-graph-zoom" role="group" :aria-label="t('graphTitle', locale)">
+              <button type="button" class="db-graph-zoom-fit" :aria-label="t('graphZoomReset', locale)" @click="graphResetZoom">{{ t('graphFit', locale) }}</button>
               <button type="button" :aria-label="t('graphZoomOut', locale)" @click="graphZoomBy(-0.15)">−</button>
-              <button type="button" class="db-graph-zoom-val" :aria-label="t('graphZoomReset', locale)" @click="graphResetZoom">{{ Math.round(graphZoom * 100) }}%</button>
               <button type="button" :aria-label="t('graphZoomIn', locale)" @click="graphZoomBy(0.15)">+</button>
             </div>
           </div>
-          <div v-if="graphExpandedNode" class="db-graph-matrix" data-graph-matrix>
-            <div class="db-graph-matrix-head">
-              <b>{{ graphExpandedNode.label }}</b>
-              <span class="db-graph-matrix-meta">{{ t('graphJobsTitle', locale) }} · {{ graphExpandedJobs.length }}</span>
-              <button type="button" class="db-graph-matrix-close" @click="expandedGraphNodeId = ''">{{ t('graphHideJobs', locale) }}</button>
-            </div>
-            <div v-if="graphExpandedJobs.length" class="db-jobs">
-              <div
-                v-for="(job, idx) in graphExpandedJobs"
-                :key="`graph-job-${idx}-${job.name}`"
-                class="db-job-group"
-              >
-                <div
-                  class="db-job"
-                  :class="`st-${job.state}`"
-                  :data-graph-job="job.name"
-                  @click="toggleJob('graph-matrix', idx, job.name)"
-                  @dblclick="openJobDetail(graphExpandedJobs, idx)"
-                >
-                  <button
-                    type="button"
-                    class="db-job-toggle"
-                    :aria-expanded="isJobExpanded('graph-matrix', idx, job.name)"
-                    :aria-label="isJobExpanded('graph-matrix', idx, job.name) ? t('jobCollapse', locale) : t('jobExpand', locale)"
-                    @click.stop="toggleJob('graph-matrix', idx, job.name)"
-                    @dblclick.stop
-                  >{{ isJobExpanded('graph-matrix', idx, job.name) ? '▾' : '▸' }}</button>
-                  <span class="db-job-ico" :class="job.state" aria-hidden="true">
-                    <svg v-if="job.state === 'done'" viewBox="0 0 16 16" class="db-glyph"><path d="M3.2 8.4 6.4 11.6 12.8 4.6" /></svg>
-                    <svg v-else-if="job.state === 'failure'" viewBox="0 0 16 16" class="db-glyph"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" /></svg>
-                    <span v-else-if="job.state === 'in_progress'" class="db-job-pulse"></span>
-                    <span v-else>⊘</span>
-                  </span>
-                  <span class="db-job-nm">{{ job.name }}</span>
-                  <span class="db-job-count">{{ job.stepTotal ? `${job.stepDone}/${job.stepTotal}` : '' }}</span>
-                  <div class="db-job-track"><i :class="job.state" :style="{ width: barWidth(job.durationSec, graphExpandedMaxDur) }"></i></div>
-                  <span class="db-job-dur">{{ formatDuration(job.durationSec, locale) }}</span>
-                  <button
-                    type="button"
-                    class="db-job-detail"
-                    :aria-label="t('jobDetails', locale)"
-                    @click.stop="openJobDetail(graphExpandedJobs, idx)"
-                    @dblclick.stop
-                  >{{ t('jobDetails', locale) }}</button>
-                  <span
-                    class="db-job-time"
-                    :class="{ sampled: jobTimeInfo(job).sampled }"
-                    :title="jobTimeInfo(job).title"
-                  >{{ jobTimeInfo(job).text }}</span>
-                </div>
-                <div v-if="isJobExpanded('graph-matrix', idx, job.name) && job.steps.length" class="db-job-steps">
-                  <div
-                    v-for="(step, sIdx) in job.steps"
-                    :key="`graph-step-${sIdx}-${step.name}`"
-                    class="db-job-step"
-                    :class="`st-${step.state}`"
-                  >
-                    <span class="db-job-step-ico" :class="step.state" aria-hidden="true">
-                      <svg v-if="step.state === 'done'" viewBox="0 0 16 16" class="db-glyph"><path d="M3.2 8.4 6.4 11.6 12.8 4.6" /></svg>
-                      <span v-else-if="step.state === 'in_progress'" class="db-job-pulse"></span>
-                      <span v-else>⊘</span>
-                    </span>
-                    <span class="db-job-step-nm">{{ step.name }}</span>
-                    <span class="db-job-step-st">{{ stepStateLabel(step.state) }}</span>
-                  </div>
-                </div>
+
+          <!-- jobs：矩阵作业列表替换主区视图，支持状态筛选 -->
+          <div v-else-if="ciView === 'jobs' && activeGraphNode" class="db-ci-view" data-graph-jobs-view>
+            <div class="db-ci-view-head">
+              <button type="button" class="db-ci-back" data-graph-back="graph" @click="backToGraph">{{ t('graphBackToGraph', locale) }}</button>
+              <div class="db-ci-view-title">
+                <b>{{ t('graphAllJobsTitle', locale) }} · {{ activeGraphNode.label }}</b>
+                <span class="db-ci-view-count">{{ fmt('graphCompletedCount', locale, { d: activeGraphDone, t: activeGraphJobs.length }) }}</span>
+              </div>
+              <div class="db-ci-filters" role="group" :aria-label="t('graphFilterAll', locale)">
+                <button
+                  v-for="f in ciJobFilters"
+                  :key="f.key"
+                  type="button"
+                  class="db-ci-filter"
+                  :class="{ on: ciJobFilter === f.key }"
+                  :data-graph-filter="f.key"
+                  @click="ciJobFilter = f.key"
+                >{{ f.label }}</button>
               </div>
             </div>
-            <div v-else class="db-empty">{{ t('graphNoJobs', locale) }}</div>
+            <div class="db-ci-list">
+              <div
+                v-for="entry in filteredGraphJobs"
+                :key="`graph-job-${entry.idx}-${entry.job.name}`"
+                class="db-ci-row"
+                :class="`st-${entry.job.state}`"
+                :data-graph-job="entry.job.name"
+                role="button"
+                tabindex="0"
+                @click="openGraphJobSteps(entry.idx)"
+                @keydown.enter.prevent="openGraphJobSteps(entry.idx)"
+                @keydown.space.prevent="openGraphJobSteps(entry.idx)"
+              >
+                <span class="db-ci-chevron" aria-hidden="true">›</span>
+                <span class="db-ci-ico" :class="entry.job.state" aria-hidden="true">
+                  <svg v-if="entry.job.state === 'done'" viewBox="0 0 16 16" class="db-glyph"><path d="M3.2 8.4 6.4 11.6 12.8 4.6" /></svg>
+                  <svg v-else-if="entry.job.state === 'failure'" viewBox="0 0 16 16" class="db-glyph"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" /></svg>
+                  <span v-else-if="entry.job.state === 'in_progress'" class="db-job-pulse"></span>
+                  <svg v-else viewBox="0 0 16 16" class="db-glyph"><circle cx="8" cy="8" r="5.5" /><path d="M4.5 11.5 11.5 4.5" /></svg>
+                </span>
+                <span class="db-ci-nm">{{ entry.job.name }}</span>
+                <span v-if="formatGraphDuration(entry.job.durationSec)" class="db-ci-dur">{{ formatGraphDuration(entry.job.durationSec) }}</span>
+                <span
+                  class="db-ci-time"
+                  :class="{ sampled: jobTimeInfo(entry.job).sampled }"
+                  :title="jobTimeInfo(entry.job).title"
+                >{{ jobTimeInfo(entry.job).text }}</span>
+              </div>
+              <div v-if="!filteredGraphJobs.length" class="db-ci-empty">{{ t('graphNoMatchingJobs', locale) }}</div>
+            </div>
+          </div>
+
+          <!-- steps：选中作业的步骤竖排时间线，点 › 展开三态与开始时间/耗时说明 -->
+          <div v-else-if="ciView === 'steps' && activeGraphJob" class="db-ci-view" data-graph-steps-view>
+            <div class="db-ci-view-head">
+              <div class="db-ci-back-row">
+                <button type="button" class="db-ci-back" data-graph-back="jobs" @click="backToGraphJobs">{{ t('graphBackToJobs', locale) }}</button>
+                <button type="button" class="db-ci-back" data-graph-back="graph" @click="backToGraph">{{ t('graphBackToGraph', locale) }}</button>
+              </div>
+              <div class="db-ci-view-title">
+                <b>{{ activeGraphJob.name }}</b>
+                <span class="db-ci-view-count">
+                  {{ jobStateText(activeGraphJob.state, locale) }} · {{ jobTimeInfo(activeGraphJob).text }} · {{ formatDuration(activeGraphJob.durationSec, locale) || '—' }}
+                </span>
+              </div>
+            </div>
+            <div class="db-ci-list">
+              <div
+                v-for="(step, sIdx) in activeGraphSteps"
+                :key="`graph-step-${sIdx}-${step.name}`"
+                class="db-ci-step-group"
+                :class="`st-${step.state}`"
+                :data-graph-step="step.name"
+              >
+                <div
+                  class="db-ci-row db-ci-step-row"
+                  role="button"
+                  tabindex="0"
+                  :aria-expanded="expandedStepIdx === sIdx"
+                  @click="toggleGraphStep(sIdx)"
+                  @keydown.enter.prevent="toggleGraphStep(sIdx)"
+                  @keydown.space.prevent="toggleGraphStep(sIdx)"
+                >
+                  <span class="db-ci-chevron" aria-hidden="true">{{ expandedStepIdx === sIdx ? '⌄' : '›' }}</span>
+                  <span class="db-ci-ico" :class="step.state" aria-hidden="true">
+                    <svg v-if="step.state === 'done'" viewBox="0 0 16 16" class="db-glyph"><path d="M3.2 8.4 6.4 11.6 12.8 4.6" /></svg>
+                    <span v-else-if="step.state === 'in_progress'" class="db-job-pulse"></span>
+                    <svg v-else viewBox="0 0 16 16" class="db-glyph"><circle cx="8" cy="8" r="5.5" /><path d="M4.5 11.5 11.5 4.5" /></svg>
+                  </span>
+                  <span class="db-ci-nm">{{ step.name }}</span>
+                </div>
+                <div v-if="expandedStepIdx === sIdx" class="db-ci-step-detail">
+                  {{ graphStepInfo(activeGraphJob, step) }}
+                </div>
+              </div>
+              <div v-if="!activeGraphSteps.length" class="db-ci-empty">{{ t('graphNoJobs', locale) }}</div>
+            </div>
           </div>
         </div>
       </section>
@@ -1558,45 +1702,81 @@ function openFooterDetail(): void {
 }
 .db-meta { font-family: var(--mono); font-size: 10px; color: var(--faint); overflow-wrap: anywhere; }
 
-/* GitHub Actions 风格依赖图：自绘 SVG 卡片 + 三次贝塞尔连线 + 状态圆标 + 缩放控件 */
-.db-graph-panel { padding: 14px 14px 12px; min-width: 0; }
+/* GitHub Actions 式 CI 视图：紧凑浅灰底、1px 细线、低饱和灰阶，三视图共用同一容器 */
+.db-graph-panel {
+  --gh-canvas: #f6f8fa;
+  --gh-card: #ffffff;
+  --gh-line: #d0d7de;
+  --gh-line-soft: #d8dee4;
+  --gh-ink: #1f2328;
+  --gh-muted: #59636e;
+  --gh-faint: #818b98;
+  --gh-green: #1a7f37;
+  --gh-green-soft: #dafbe1;
+  --gh-green-line: #4ac26b;
+  --gh-red: #cf222e;
+  --gh-red-soft: #ffebe9;
+  --gh-red-line: #ff8182;
+  --gh-blue: #0969da;
+  --gh-blue-soft: #ddf4ff;
+  padding: 14px 14px 22px;
+  min-width: 0;
+  background: var(--gh-canvas);
+  border: 1px solid var(--gh-line);
+  border-radius: 6px;
+}
+.dark .db-graph-panel {
+  --gh-canvas: #0d1117;
+  --gh-card: #161b22;
+  --gh-line: #30363d;
+  --gh-line-soft: #21262d;
+  --gh-ink: #e6edf3;
+  --gh-muted: #9198a1;
+  --gh-faint: #6e7681;
+  --gh-green: #3fb950;
+  --gh-green-soft: rgba(63, 185, 80, 0.14);
+  --gh-green-line: #238636;
+  --gh-red: #f85149;
+  --gh-red-soft: rgba(248, 81, 73, 0.14);
+  --gh-red-line: #da3633;
+  --gh-blue: #58a6ff;
+  --gh-blue-soft: rgba(88, 166, 255, 0.14);
+}
 .db-graph-canvas { position: relative; }
 .db-graph-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
 .db-graph-svg { display: block; min-width: 920px; height: auto; }
-.db-graph-edge { stroke: #c8d2d8; stroke-width: 1.5; }
-.dark .db-graph-edge { stroke: var(--line); }
+.db-graph-edge { stroke: var(--gh-line); stroke-width: 1; }
+.db-graph-dot { fill: var(--gh-faint); }
 .db-graph-node { cursor: pointer; }
-.db-graph-card { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; }
-.db-graph-node:hover .db-graph-card { stroke: var(--green-line); }
-.db-graph-node.st-in_progress .db-graph-card { stroke: var(--blue-line); stroke-width: 1.6; }
-.db-graph-node.st-failure .db-graph-card { stroke: var(--red-line); }
+.db-graph-card { fill: var(--gh-card); stroke: var(--gh-line); stroke-width: 1; }
+.db-graph-node:hover .db-graph-card { stroke: var(--gh-faint); }
+.db-graph-tab rect { fill: var(--gh-canvas); stroke: var(--gh-line); stroke-width: 1; }
+.db-graph-tab text { font-family: var(--mono); font-size: 9px; fill: var(--gh-muted); }
 .db-graph-label {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   font-size: 11.5px;
   font-weight: 600;
-  fill: var(--ink);
+  fill: var(--gh-ink);
 }
-.db-graph-dur { font-family: var(--mono); font-size: 10px; fill: var(--muted); }
-.db-graph-state, .db-graph-summary { font-family: var(--mono); font-size: 9.5px; fill: var(--faint); }
-.db-graph-status circle { stroke-width: 1.2; }
-.db-graph-status.st-done circle { fill: var(--green-soft); stroke: var(--green-line); }
-.db-graph-status.st-done .db-graph-glyph { stroke: var(--green); }
-.db-graph-status.st-failure circle { fill: var(--red-soft); stroke: var(--red-line); }
-.db-graph-status.st-failure .db-graph-glyph { stroke: var(--red); }
-.db-graph-status.st-in_progress circle { fill: var(--blue-soft); stroke: var(--blue); }
-.db-graph-status.st-in_progress .db-graph-pulse { fill: var(--blue); stroke: none; animation: db-graph-blink 1.4s ease-in-out infinite; }
-.db-graph-status.st-waiting circle, .db-graph-status.st-skipped circle { fill: var(--line-soft); stroke: var(--line); }
-.db-graph-status.st-waiting .db-graph-glyph, .db-graph-status.st-skipped .db-graph-glyph { stroke: var(--faint); }
-.db-graph-glyph { fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.db-graph-dur { font-family: var(--mono); font-size: 10px; fill: var(--gh-muted); }
+.db-graph-summary { font-family: var(--mono); font-size: 10px; fill: var(--gh-ink); }
+.db-graph-status circle { stroke-width: 1; }
+.db-graph-status.st-done circle { fill: var(--gh-green); stroke: var(--gh-green); }
+.db-graph-status.st-done .db-graph-glyph { stroke: #fff; }
+.db-graph-status.st-failure circle { fill: var(--gh-red); stroke: var(--gh-red); }
+.db-graph-status.st-failure .db-graph-glyph { stroke: #fff; }
+.db-graph-status.st-in_progress circle { fill: var(--gh-blue-soft); stroke: var(--gh-blue); }
+.db-graph-status.st-in_progress .db-graph-pulse { fill: var(--gh-blue); stroke: none; animation: db-graph-blink 1.4s ease-in-out infinite; }
+.db-graph-status.st-waiting circle, .db-graph-status.st-skipped circle { fill: var(--gh-canvas); stroke: var(--gh-line); }
+.db-graph-status.st-waiting .db-graph-glyph, .db-graph-status.st-skipped .db-graph-glyph { stroke: var(--gh-faint); }
+.db-graph-glyph { fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes db-graph-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 @media (prefers-reduced-motion: reduce) {
   .db-graph-status.st-in_progress .db-graph-pulse { animation: none; }
 }
 .db-graph-expand { cursor: pointer; }
-.db-graph-expand rect { fill: var(--panel-2); stroke: var(--line); stroke-width: 1; }
-.db-graph-expand:hover rect, .db-graph-expand.on rect { fill: var(--green-soft); stroke: var(--green-line); }
-.db-graph-expand-txt { font-family: var(--mono); font-size: 9.5px; fill: var(--muted); }
-.db-graph-expand:hover .db-graph-expand-txt, .db-graph-expand.on .db-graph-expand-txt { fill: var(--green); }
+.db-graph-expand-txt { font-family: var(--mono); font-size: 9.5px; fill: var(--gh-muted); }
+.db-graph-expand:hover .db-graph-expand-txt { fill: var(--gh-ink); text-decoration: underline; }
 .db-graph-hint { display: none; }
 .db-graph-zoom {
   position: absolute;
@@ -1604,49 +1784,118 @@ function openFooterDetail(): void {
   bottom: 2px;
   display: flex;
   align-items: center;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--panel);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  border: 1px solid var(--gh-line);
+  border-radius: 6px;
+  background: var(--gh-card);
   overflow: hidden;
 }
 .db-graph-zoom button {
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--gh-muted);
   min-width: 26px;
-  height: 24px;
-  padding: 0 5px;
+  height: 26px;
+  padding: 0 6px;
   font-size: 13px;
   line-height: 1;
   cursor: pointer;
 }
-.db-graph-zoom button:hover { color: var(--ink); background: var(--panel-2); }
-.db-graph-zoom .db-graph-zoom-val {
+.db-graph-zoom button:hover { color: var(--gh-ink); background: var(--gh-canvas); }
+.db-graph-zoom .db-graph-zoom-fit {
   font-family: var(--mono);
-  font-size: 9px;
-  min-width: 38px;
-  border-left: 1px solid var(--line-soft);
-  border-right: 1px solid var(--line-soft);
+  font-size: 10px;
+  border-right: 1px solid var(--gh-line-soft);
   white-space: nowrap;
 }
-.db-graph-matrix { border-top: 1px solid var(--line-soft); margin-top: 10px; padding-top: 10px; }
-.db-graph-matrix-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-.db-graph-matrix-head b { font-size: 12px; color: var(--ink); }
-.db-graph-matrix-meta { font-family: var(--mono); font-size: 10px; color: var(--faint); }
-.db-graph-matrix-close {
-  margin-left: auto;
-  border: 1px solid var(--line);
+
+/* jobs / steps 视图：GitHub 式扁平列表 › + 状态圆标 + 白名单名 + 右侧短耗时/时间 */
+.db-ci-view { min-width: 0; }
+.db-ci-view-head { padding: 2px 6px 10px; border-bottom: 1px solid var(--gh-line-soft); }
+.db-ci-back-row { display: flex; gap: 14px; flex-wrap: wrap; }
+.db-ci-back {
+  border: 0;
   background: transparent;
-  color: var(--muted);
-  border-radius: 3px;
-  padding: 3px 9px;
-  font-size: 10px;
+  padding: 0;
+  font-size: 11px;
+  color: var(--gh-muted);
   cursor: pointer;
   white-space: nowrap;
 }
-.db-graph-matrix-close:hover { border-color: var(--green-line); color: var(--ink); }
-.db-graph-matrix .db-jobs { margin-bottom: 0; }
+.db-ci-back:hover { color: var(--gh-ink); }
+.db-ci-view-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  min-width: 0;
+}
+.db-ci-view-title b { font-size: 13px; color: var(--gh-ink); font-weight: 650; overflow-wrap: anywhere; }
+.db-ci-view-count { font-family: var(--mono); font-size: 10px; color: var(--gh-muted); overflow-wrap: anywhere; }
+.db-ci-filters { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+.db-ci-filter {
+  border: 1px solid var(--gh-line);
+  background: var(--gh-card);
+  color: var(--gh-muted);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.db-ci-filter:hover { color: var(--gh-ink); }
+.db-ci-filter.on { background: var(--gh-line-soft); color: var(--gh-ink); border-color: var(--gh-faint); }
+.db-ci-list { padding-top: 4px; }
+.db-ci-row {
+  display: grid;
+  grid-template-columns: 14px 18px minmax(0, 1fr) 58px 136px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--gh-line-soft);
+  font-size: 11.5px;
+  cursor: pointer;
+  min-width: 0;
+}
+.db-ci-row:hover { background: rgba(175, 184, 193, 0.12); }
+.db-ci-chevron { color: var(--gh-faint); font-size: 14px; line-height: 1; text-align: center; }
+.db-ci-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+.db-ci-ico.done { color: var(--gh-green); }
+.db-ci-ico.failure { color: var(--gh-red); }
+.db-ci-ico.in_progress { color: var(--gh-blue); }
+.db-ci-ico.waiting, .db-ci-ico.skipped { color: var(--gh-faint); }
+.db-ci-ico .db-glyph { width: 14px; height: 14px; }
+.db-ci-nm { color: var(--gh-ink); min-width: 0; overflow-wrap: anywhere; }
+.db-ci-dur, .db-ci-time {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--gh-muted);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.db-ci-time.sampled { color: var(--gh-muted); }
+.db-ci-step-group:last-child .db-ci-row { border-bottom: 0; }
+.db-ci-step-detail {
+  margin: 0 0 4px 40px;
+  padding: 4px 8px;
+  border-left: 1px solid var(--gh-line);
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--gh-muted);
+  overflow-wrap: anywhere;
+}
+.db-ci-empty { padding: 12px 8px; font-size: 11px; color: var(--gh-muted); }
 
 .db-pipe { padding: 24px 26px 18px; }
 .db-steps-scroll { overflow-x: auto; margin-bottom: 24px; }
@@ -2147,7 +2396,20 @@ function openFooterDetail(): void {
   .db-steps.many .db-step-node { flex: 0 0 64px; }
   .db-steps.many::before { left: 32px; right: 32px; }
   .db-pipe { padding: 16px 14px 14px; }
-  .db-graph-panel { padding: 10px 8px; }
+  .db-graph-panel { padding: 10px 8px 16px; }
+  .db-ci-view-head { padding: 2px 4px 8px; }
+  .db-ci-row {
+    grid-template-columns: 12px 18px minmax(0, 1fr) 48px;
+    grid-template-areas: "chev ico nm dur" "time time time time";
+    gap: 2px 6px;
+    padding: 7px 4px;
+  }
+  .db-ci-chevron { grid-area: chev; }
+  .db-ci-ico { grid-area: ico; }
+  .db-ci-nm { grid-area: nm; }
+  .db-ci-dur { grid-area: dur; }
+  .db-ci-time { grid-area: time; text-align: right; }
+  .db-ci-step-detail { margin-left: 28px; }
   .db-graph-hint {
     display: block;
     position: absolute;
