@@ -215,7 +215,15 @@ function releaseSub(card: ReleaseCard | null): string {
 function conclusionText(conclusion: string): string {
   if (conclusion === 'success') return t('success', locale.value)
   if (conclusion === 'failure') return t('failure', locale.value)
+  if (conclusion === 'in_progress') return t('stateRunning', locale.value)
   return t('superseded', locale.value)
+}
+
+function runTone(conclusion: string): string {
+  if (conclusion === 'success') return 'ok'
+  if (conclusion === 'failure') return 'fail'
+  if (conclusion === 'in_progress') return 'in_progress'
+  return 'sup'
 }
 
 function barWidth(durationSec: number, max = maxDuration.value): string {
@@ -707,7 +715,9 @@ function openRunDetail(idx: number): void {
   const run: CiRun | undefined = recentRuns.value[idx]
   if (!run) return
   openDetail({
-    tag: run.conclusion === 'success' ? t('pass', locale.value) : run.conclusion === 'failure' ? 'FAIL' : 'SUPERSEDED',
+    tag: run.conclusion === 'success' ? t('pass', locale.value)
+      : run.conclusion === 'failure' ? 'FAIL'
+        : run.conclusion === 'in_progress' ? t('stateRunning', locale.value) : 'SUPERSEDED',
     tone: run.conclusion === 'success' ? 'stable' : 'beta',
     title: `${t('drawerRunTitle', locale.value)} · ${run.name}`,
     rows: [
@@ -1319,13 +1329,13 @@ function openAiActivityDetail(idx: number): void {
             >
               <span
                 class="db-run-ico"
-                :class="run.conclusion === 'success' ? 'ok' : run.conclusion === 'failure' ? 'fail' : 'sup'"
+                :class="runTone(run.conclusion)"
                 aria-hidden="true"
-              >{{ run.conclusion === 'success' ? '✓' : run.conclusion === 'failure' ? '✗' : '⊘' }}</span>
+              >{{ run.conclusion === 'success' ? '✓' : run.conclusion === 'failure' ? '✗' : run.conclusion === 'in_progress' ? '●' : '⊘' }}</span>
               <span class="db-run-nm">{{ run.name }}</span>
               <span
                 class="db-run-tag"
-                :class="run.conclusion === 'success' ? 'ok' : run.conclusion === 'failure' ? 'fail' : 'sup'"
+                :class="runTone(run.conclusion)"
               >{{ conclusionText(run.conclusion) }}</span>
               <div class="db-run-track">
                 <i :class="{ sup: run.conclusion === 'superseded', fail: run.conclusion === 'failure' }" :style="{ width: barWidth(run.durationSec) }"></i>
@@ -2079,7 +2089,7 @@ function openAiActivityDetail(idx: number): void {
   background: var(--red-soft);
   border: 1px solid var(--red-line);
 }
-.db-job-ico.in_progress, .db-job-step-ico.in_progress {
+.db-job-ico.in_progress, .db-job-step-ico.in_progress, .db-run-ico.in_progress {
   color: var(--blue);
   background: var(--blue-soft);
   border: 1px solid var(--blue);
@@ -2254,6 +2264,7 @@ function openAiActivityDetail(idx: number): void {
 .db-run-tag.ok { color: var(--green); background: var(--green-soft); border: 1px solid var(--green-line); }
 .db-run-tag.fail { color: var(--red); background: var(--red-soft); border: 1px solid var(--red-line); }
 .db-run-tag.sup { color: var(--faint); background: var(--line-soft); border: 1px solid var(--line); }
+.db-run-tag.in_progress { color: var(--blue); background: var(--blue-soft); border: 1px solid var(--blue); }
 .db-run-track { grid-area: trk; height: 8px; background: var(--line-soft); border-radius: 3px; overflow: hidden; }
 .db-run-track > i { display: block; height: 100%; background: var(--green); opacity: 0.75; }
 .db-run-track > i.sup { background: var(--sup-bar); opacity: 1; }

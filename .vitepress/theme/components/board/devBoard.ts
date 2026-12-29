@@ -8,7 +8,7 @@
 
 export type Locale = 'zh' | 'en'
 export type CiState = 'success' | 'failure' | 'in_progress'
-export type RunConclusion = 'success' | 'failure' | 'superseded'
+export type RunConclusion = 'success' | 'failure' | 'superseded' | 'in_progress'
 export type StageWord = '规划中' | '开发中' | '内测 Beta' | '待发版' | '已发布' | '暂停或延期'
 
 export interface ReleaseCard {
@@ -482,7 +482,7 @@ function normalizeRecentReleases(raw: unknown): RecentRelease[] {
 }
 
 const CI_STATES: readonly CiState[] = ['success', 'failure', 'in_progress']
-const CONCLUSIONS: readonly RunConclusion[] = ['success', 'failure', 'superseded']
+const CONCLUSIONS: readonly RunConclusion[] = ['success', 'failure', 'superseded', 'in_progress']
 const JOB_STATES: readonly JobState[] = ['done', 'in_progress', 'waiting', 'failure']
 const JOB_STEP_STATES: readonly JobStepState[] = ['done', 'in_progress', 'waiting']
 
