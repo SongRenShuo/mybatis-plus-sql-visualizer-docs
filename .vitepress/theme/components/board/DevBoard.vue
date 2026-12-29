@@ -933,11 +933,67 @@ function openAiActivityDetail(idx: number): void {
         </div>
       </section>
 
-      <section v-if="graphModel && ciGraph" class="db-section" data-graph-section :data-ci-view="ciView">
+      <section class="db-section">
         <div class="db-sec-head">
-          <h2>{{ t('graphTitle', locale) }}</h2>
-          <span class="db-meta">{{ graphMeta }}</span>
+          <h2>{{ t('devTitle', locale) }}</h2>
+          <span class="db-meta">{{ devMeta }}</span>
         </div>
+        <div class="db-board">
+          <div
+            v-for="(col, colIdx) in stageColumns"
+            :key="col.stage"
+            class="db-col"
+          >
+            <div class="db-rail" :class="col.cls"></div>
+            <div class="db-cap db-click" role="button" tabindex="0" @click="openColumnDetail(col)">{{ col.label }}<span>{{ col.items.length }}</span></div>
+            <div class="db-col-body">
+              <template v-if="col.stage === '已发布'">
+                <div
+                  v-for="(item, idx) in visibleItems[colIdx]"
+                  :key="`rel-${idx}`"
+                  class="db-item db-click"
+                  role="button"
+                  tabindex="0"
+                  @click="openItemDetail(itemIndex(item))"
+                >
+                  <div class="db-item-t">{{ item.topic }}</div>
+                  <div v-if="itemShortSummary(item.summary)" class="db-item-d">{{ itemShortSummary(item.summary) }}</div>
+                </div>
+                <div v-if="releasedHidden > 0" class="db-empty">{{ fmt('releasedCollapsed', locale, releasedHidden) }}</div>
+                <div v-if="!col.items.length" class="db-empty">{{ t('boardEmpty', locale) }}</div>
+              </template>
+              <template v-else>
+                <div
+                  v-for="(item, idx) in visibleItems[colIdx]"
+                  :key="`col-${colIdx}-${idx}`"
+                  class="db-item db-click"
+                  role="button"
+                  tabindex="0"
+                  @click="openItemDetail(itemIndex(item))"
+                >
+                  <div class="db-item-t">{{ item.topic }}</div>
+                  <div v-if="itemShortSummary(item.summary)" class="db-item-d">{{ itemShortSummary(item.summary) }}</div>
+                </div>
+                <div v-if="!col.items.length" class="db-empty">{{ t('boardEmpty', locale) }}</div>
+              </template>
+            </div>
+          </div>
+        </div>
+        <div v-if="holdItems.length" class="db-hold db-click" role="button" tabindex="0" @click="openHoldDetail(holdItems[0])">
+          <span class="db-pill hold">{{ t('holdTitle', locale) }}</span>
+          <template v-for="(item, idx) in holdItems" :key="`hold-${idx}`">
+            <b>{{ item.topic }}</b>
+            <span v-if="holdSummary(item.summary)">· {{ holdSummary(item.summary) }}</span>
+          </template>
+        </div>
+      </section>
+
+      <section class="db-section" data-build-section data-graph-section :data-ci-view="ciView">
+        <div class="db-sec-head">
+          <h2>{{ t('buildTitle', locale) }}</h2>
+          <span class="db-meta">{{ graphModel && ciGraph ? graphMeta : ciMeta }}</span>
+        </div>
+        <template v-if="graphModel && ciGraph">
         <div class="db-panel db-graph-panel" data-graph-panel>
           <!-- graph：GitHub 式依赖图，节点仅状态圆标 + 名称 + 短耗时 -->
           <div v-if="ciView === 'graph'" class="db-graph-canvas">
@@ -1147,14 +1203,8 @@ function openAiActivityDetail(idx: number): void {
             </div>
           </div>
         </div>
-      </section>
-
-      <section class="db-section">
-        <div class="db-sec-head">
-          <h2>{{ t('pipelineTitle', locale) }}</h2>
-          <span class="db-meta">{{ ciMeta }}</span>
-        </div>
-        <div class="db-panel db-pipe">
+        </template>
+        <div class="db-panel db-pipe db-build-gap">
           <div v-if="activeJobs.length" class="db-jobs">
             <div
               v-for="(job, idx) in visibleJobs"
@@ -1383,61 +1433,6 @@ function openAiActivityDetail(idx: number): void {
             <span class="db-rd-tm">{{ releaseTimeLabel(selectedTick) }}</span>
             <span class="db-rd-p">{{ selectedTick.points.join('；') }}</span>
           </div>
-        </div>
-      </section>
-
-      <section class="db-section">
-        <div class="db-sec-head">
-          <h2>{{ t('devTitle', locale) }}</h2>
-          <span class="db-meta">{{ devMeta }}</span>
-        </div>
-        <div class="db-board">
-          <div
-            v-for="(col, colIdx) in stageColumns"
-            :key="col.stage"
-            class="db-col"
-          >
-            <div class="db-rail" :class="col.cls"></div>
-            <div class="db-cap db-click" role="button" tabindex="0" @click="openColumnDetail(col)">{{ col.label }}<span>{{ col.items.length }}</span></div>
-            <div class="db-col-body">
-              <template v-if="col.stage === '已发布'">
-                <div
-                  v-for="(item, idx) in visibleItems[colIdx]"
-                  :key="`rel-${idx}`"
-                  class="db-item db-click"
-                  role="button"
-                  tabindex="0"
-                  @click="openItemDetail(itemIndex(item))"
-                >
-                  <div class="db-item-t">{{ item.topic }}</div>
-                  <div v-if="itemShortSummary(item.summary)" class="db-item-d">{{ itemShortSummary(item.summary) }}</div>
-                </div>
-                <div v-if="releasedHidden > 0" class="db-empty">{{ fmt('releasedCollapsed', locale, releasedHidden) }}</div>
-                <div v-if="!col.items.length" class="db-empty">{{ t('boardEmpty', locale) }}</div>
-              </template>
-              <template v-else>
-                <div
-                  v-for="(item, idx) in visibleItems[colIdx]"
-                  :key="`col-${colIdx}-${idx}`"
-                  class="db-item db-click"
-                  role="button"
-                  tabindex="0"
-                  @click="openItemDetail(itemIndex(item))"
-                >
-                  <div class="db-item-t">{{ item.topic }}</div>
-                  <div v-if="itemShortSummary(item.summary)" class="db-item-d">{{ itemShortSummary(item.summary) }}</div>
-                </div>
-                <div v-if="!col.items.length" class="db-empty">{{ t('boardEmpty', locale) }}</div>
-              </template>
-            </div>
-          </div>
-        </div>
-        <div v-if="holdItems.length" class="db-hold db-click" role="button" tabindex="0" @click="openHoldDetail(holdItems[0])">
-          <span class="db-pill hold">{{ t('holdTitle', locale) }}</span>
-          <template v-for="(item, idx) in holdItems" :key="`hold-${idx}`">
-            <b>{{ item.topic }}</b>
-            <span v-if="holdSummary(item.summary)">· {{ holdSummary(item.summary) }}</span>
-          </template>
         </div>
       </section>
 
@@ -1773,6 +1768,7 @@ function openAiActivityDetail(idx: number): void {
 .db-kv b { color: var(--ink); font-weight: 600; }
 
 .db-section { margin-bottom: 34px; }
+  .db-build-gap { margin-top: 14px; }
 .db-sec-head {
   display: flex;
   align-items: baseline;
