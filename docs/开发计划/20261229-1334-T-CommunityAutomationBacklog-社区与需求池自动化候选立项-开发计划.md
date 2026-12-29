@@ -2,7 +2,7 @@
 
 - **立项日**：2026-12-29 13:34（Asia/Shanghai）
 - **触发**：用户「还有 我看github的ci已经跑完了 官网也更新了 但是最终的效果怎么不一样」→ 查明采集时间差后，问「还有 我看下还有哪些功能或者内容可以做成自动化的」，并要求「处理中 FR 长期无进展提醒 展开说下，然后其他还能自动化的 先立项」。
-- **状态**：**只立项不实施**。以下 6 项均待用户逐项拍板后再开 lane；本文档只定契约、门禁、验收与红线。
+- **状态**：**只立项不实施**。候选 0「处理中 FR 长期无进展提醒」已于 2026-12-29 13:49（Asia/Shanghai）用户确认「是管理后台的提醒…可以立项」→ **✅ 已拍板立项（待开工令）**；其余 5 项仍待逐项拍板。本文档只定契约、门禁、验收与红线，不实施。
 
 ## 一、现状取证
 
@@ -41,6 +41,17 @@ fb_posts(status=2, is_deleted=0)
 - 上限：与现有 `MAX_REVIEW_HINTS ≤12` 一致，只进 `buildAdminBoard` 返回，公开载荷绝不含 `reviewHints` / FR 编号。
 
 **红线**：不自动回帖、不自动改状态、不自动关单、不进公开载荷。
+
+**实施级契约（已拍板，待开工）**：
+- 计算位置：`buildAdminBoard` 内调用新增 `buildFrStaleHints(items, fbStats, nowIso, staleDays = 14)`；`buildPublicBoard` 白名单重建挡在公开载荷外，与现有 `reviewHints` 同口径。
+- 阈值：`maintenance.fr_stale_days` 默认 14 天（可配）；只算 `status=2 AND is_deleted=0`，取 `fb_posts.updated_at`、`fb_status_logs.created_at`、`fb_comments(is_official=1).created_at` 三者最大值；用户评论不计入官方动作。
+- 输出：`ReviewHint` 增 `kind: 'fr_stale_followup'`、`id: '${postNo}:stale_followup'`、`fields: {}`（不可自动采纳，走 `adoptReviewHint` 时按空字段拒绝或仅提示）、`evidence: 'FR-xxxx 处理中已 N 天无官方状态/回复'`、`suggestion: '人工确认后补进展或催办'`；与现有建议合计 ≤12，按 `stale_days DESC` 截断。
+- 去重/消失：同一 FR 14 天内只出一次；`status≠2` 或出现新官方状态日志/官方评论即自动消失。
+
+**门禁与验收清单**：
+- admin 五门禁（`npm test` / `typecheck` / `typecheck:tests` / `lint` / `check:doc`）+ 反向验证（移除 `buildFrStaleHints` 调用确认新用例恰红，恢复全绿）。
+- 测试夹具：status=2 第 13/14/15 天、status=5 超 30 天、用户评论不算官方动作、官方评论刷新、隐藏帖排除、≤12 上限、公开载荷无 `reviewHints` / `FR-xxxx` 泄漏。
+- 线上验收：后台建议区能实显 FR-0045（10 月创建）等超期单，无建议时隐藏；公开 `GET /api/v1/public/dev-board` 不含建议字段；`POST /api/v1/admin/dev-board/sync` 后 `stale=false`；ego 截图复验后台 1440/390 0 溢出。
 
 ## 三、其余 5 项候选（立项口径）
 
