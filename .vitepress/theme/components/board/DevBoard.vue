@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useDevBoard } from '../../composables/useDevBoard'
 import {
   betaCardPoints,
+  buildAiActivityRows,
   buildCiGraphModel,
   buildConclusionMix,
   buildPipelineSteps,
@@ -41,7 +42,8 @@ import {
   type PublicGraphNode,
   type PublicJobStep,
   type ReleaseCard,
-  type ReleaseTick
+  type ReleaseTick,
+  AI_WORKSPACES
 } from './devBoard'
 
 const props = withDefaults(defineProps<{ locale?: Locale }>(), { locale: 'zh' })
@@ -169,6 +171,13 @@ const ciMeta = computed(() => {
     : `${t('ciMetaIdle', locale.value)} ${formatEventTime(data.value.ci.checkedAt, clockMs.value, locale.value)}`
   return [name, tail].filter(Boolean).join(' · ')
 })
+
+const aiActivityRows = computed(() =>
+  buildAiActivityRows(data.value.aiActivity, clockMs.value, locale.value)
+)
+const aiActivityMeta = computed(() =>
+  `${aiActivityRows.value.length}/${AI_WORKSPACES.length} · ${t('aiMeta', locale.value)}`
+)
 
 const pipelineSummary = computed(() =>
   buildPipelineSummary({ ...data.value.ci, recentRuns: recentRuns.value }, liveElapsedSec.value, locale.value)
@@ -787,6 +796,26 @@ function openFooterDetail(): void {
     points: []
   })
 }
+
+/** AI 中性详情抽屉：仅展示白名单代号/中性枚举/纯数字/相对时间与口径说明，无任务原文 */
+function openAiActivityDetail(idx: number): void {
+  const row = aiActivityRows.value[idx]
+  if (!row) return
+  openDetail({
+    tag: t('aiDrawerTag', locale.value),
+    tone: row.item.state === 'running' ? 'ci' : 'neutral',
+    title: `${row.workspace} · ${row.activity}`,
+    rows: [
+      { k: t('kWorkspace', locale.value), v: row.workspace },
+      { k: t('kActivity', locale.value), v: row.activity },
+      { k: t('kState', locale.value), v: row.state },
+      ...(row.countRaw ? [{ k: t('kSubtasks', locale.value), v: row.countRaw }] : []),
+      { k: t('kUpdated', locale.value), v: row.time },
+      { k: t('kSource', locale.value), v: t('aiDrawerSource', locale.value) }
+    ],
+    points: [t('aiDrawerPolicy', locale.value)]
+  })
+}
 </script>
 
 <template>
@@ -1213,6 +1242,40 @@ function openFooterDetail(): void {
               class="db-more"
               @click="runsExpanded = !runsExpanded"
             >{{ runsExpanded ? t('runsCollapseAll', locale) : fmt('runsExpandAll', locale, recentRuns.length) }}</button>
+          </div>
+        </div>
+      </section>
+
+      <section v-if="aiActivityRows.length" class="db-section" data-ai-activity-section>
+        <div class="db-sec-head">
+          <h2>{{ t('aiTitle', locale) }}</h2>
+          <span class="db-meta">{{ aiActivityMeta }}</span>
+        </div>
+        <div class="db-panel db-ai-strip" data-ai-strip>
+          <div
+            v-for="(row, idx) in aiActivityRows"
+            :key="row.item.workspace"
+            class="db-ai-row db-click"
+            role="button"
+            tabindex="0"
+            :data-ai-workspace="row.item.workspace"
+            @click="openAiActivityDetail(idx)"
+            @keydown.enter.prevent="openAiActivityDetail(idx)"
+            @keydown.space.prevent="openAiActivityDetail(idx)"
+          >
+            <span class="db-ai-dot" :class="`st-${row.item.state}`" aria-hidden="true"></span>
+            <span class="db-ai-main">
+              <b class="db-ai-ws">{{ row.workspace }}</b>
+              <span class="db-ai-sep" aria-hidden="true">·</span>
+              <span class="db-ai-act">{{ row.activity }}</span>
+            </span>
+            <span class="db-ai-side">
+              <template v-if="row.count">
+                <span class="db-ai-count">{{ row.count }}</span>
+                <span class="db-ai-sep" aria-hidden="true">·</span>
+              </template>
+              <span class="db-ai-time">{{ row.time }}</span>
+            </span>
           </div>
         </div>
       </section>
@@ -2189,6 +2252,58 @@ function openFooterDetail(): void {
 .db-run-dur { grid-area: dur; }
 .db-run-date { grid-area: date; color: var(--faint); }
 
+/* AI 中性活动条带：1px 细线低饱和，仅白名单代号 + 中性枚举 + 纯数字 + 相对时间 */
+.db-ai-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  min-width: 0;
+  background: var(--panel);
+}
+.db-ai-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding: 10px 12px;
+  border-right: 1px solid var(--line-soft);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.db-ai-row:last-child { border-right: 0; }
+.db-ai-row:hover { background: var(--panel-2); }
+.db-ai-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--faint);
+}
+.db-ai-dot.st-running { background: var(--blue); }
+.db-ai-dot.st-idle { background: var(--green); opacity: 0.72; }
+.db-ai-dot.st-offline { background: transparent; border: 1px solid var(--faint); }
+.db-ai-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.db-ai-ws { color: var(--ink); font-weight: 600; }
+.db-ai-act { color: var(--muted); }
+.db-ai-sep { color: var(--faint); }
+.db-ai-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.db-ai-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+
 .db-flow { padding: 8px 24px 14px; min-width: 0; }
 .db-flow-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .db-flow-svg { width: 100%; height: auto; display: block; }
@@ -2466,9 +2581,26 @@ function openFooterDetail(): void {
   .db-rs-node { flex: none; min-width: 0; padding: 9px 2px 6px; }
   .db-rs-node::before { display: none; }
   .db-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .db-ai-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .db-ai-row { border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
+  .db-ai-row:nth-child(2n) { border-right: 0; }
+  .db-ai-row:last-child { border-bottom: 0; }
 }
 @media (max-width: 480px) {
   .db-wrap { padding-left: 16px; padding-right: 16px; }
   .db-board { grid-template-columns: 1fr; }
+  .db-ai-strip { grid-template-columns: 1fr; }
+  .db-ai-row {
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr);
+    align-items: center;
+    gap: 2px 7px;
+    padding: 9px 12px;
+    border-right: 0;
+  }
+  .db-ai-row:nth-child(2n) { border-right: 0; }
+  .db-ai-dot { grid-column: 1; grid-row: 1 / 3; }
+  .db-ai-main { grid-column: 2; grid-row: 1; }
+  .db-ai-side { grid-column: 2; grid-row: 2; margin-left: 0; }
 }
 </style>
