@@ -26,6 +26,16 @@
 - **Puppeteer-core + Edge 本地 dist**：168/168 PASS，0 FAIL、0 pageerror；中英 × 390/768/1440 × 浅深 24 组 0 横向溢出；缩略图 64×96 位于虚线下方不遮挡标题/印章；大图 1440 500.44×749.70 / 390 343×513.52（85vh / 90vw 边界内）；鼠标/Enter 打开、Esc/遮罩/按钮关闭均不触发整卡跳转；旧后端缺字段、显式 null、空 publicCases、非法外链 4 类兜底无图框无报错；仅 `/bounty/policy` + `/bounty/stats` 两次 API 请求。
 - **本地 ego 目视**：本地 stats 夹具注入两张最终脱敏图 URL（`/api/v1/feedback/files/feed/2026-12-14/{redpacket,chat}.png`），桌面 1440 浅色/大图弹窗、手机 390 截图已发用户确认；ego 空间 `bounty payout wall preview` 保留 p2。
 
-## 五、后续
+## 五、12:21 用户反馈迭代（右侧抽屉 + 金额展示）
+
+用户反馈「奖励发放记录 点击一下直接跳需求池页面 这个不合理，可以改成复用需求池右侧的侧边页面」与「卡片缺失金额」，并问「没转公开帖的点击会怎样」。
+
+- **没转公开帖的情况**：`publicCases` 只取 `fb_posts` 中 `source='bounty'` 未删未隐藏的公开帖，没 `post_no` 的 BB 记录不进列表，墙上不会出现，也就没有点不开的卡片；第二期若做「自愿公开」需另配悬赏详情视图。
+- **docs `8dc200c`**：整卡移除 `<a :href>` 与 `caseHref`，改 `<div role="button" tabindex="0">`，仅 `/^FR-\d{1,6}$/` 可点；复用 `FeedbackDetailDrawer.vue`（`selectedPost` + `@close` + `@open-post`），URL 保持 `/about/bounty`，Esc/×/遮罩关闭并记录恢复 `wallScrollY`；凭证缩略图 `@click.stop.prevent` 优先打开大图不触发抽屉；i18n 改「右侧打开详情」口径。
+- **金额展示**：契约新增 `rewardAmount: number | null`（分，仅已发放且 >0 有值）；仅 `paidStatus==='paid' && rewardAmount>0` 时用现有 `formatMoney` 在印章旁显示金额胶囊，`no_reward`/`none`/缺字段不渲染、不出现 ¥0.00。注：现有 `formatMoney` 整数元省略 `.00`（2000 分 → `¥20`），与站内其它金额展示同口径。
+- **门禁与实测**：`npm run build` 全绿（70 URL 异常 0、geo fact-* 100/100）；`check-rich-text` 18/18；puppeteer 142 PASS / 0 FAIL（抽屉 URL 不变、Esc/×/遮罩关闭滚动 delta=0、键盘 Enter/Space、凭证点击不触发抽屉、金额契约 7 组、12 组视口 0 溢出、无 pageerror）。
+- 本地 ego 夹具 v3（8787）注入真实 6 条 + `rewardAmount` + 两张脱敏凭证 + 抽屉详情 mock，桌面 1440 带金额/右侧抽屉/手机 390 三张截图已发用户。
+
+## 六、后续
 
 - 用户确认后上线部署 Worker（含 0035 迁移）与 docs Pages，后台上传两张脱敏样图并人工审核，线上复验后再考虑 push。
