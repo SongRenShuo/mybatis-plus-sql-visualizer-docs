@@ -2,14 +2,14 @@
   "_comment": "构建期由 scripts/generate-changelog.mjs 从 JetBrains Marketplace API 自动重写，手工改动会被覆盖。summaryZh 取对应版本 notes 首条纯文本（≤80 字）；summaryEn 沿用此前的手工翻译（中文摘要变了就不再沿用），新版本在翻译前与 summaryZh 同文。首页「最近更新」打开时会用 /api/changelog 实时刷新，本文件是构建期兜底。数据来源 https://plugins.jetbrains.com/api/plugins/33633/updates",
   "updates": [
     {
-      "version": "2026.12.25",
-      "date": "2026-12-25",
-      "summaryZh": "注入片段 MpSqlMapper 里按 Ctrl+/ 行注释恢复生效, 在 select 体内插 -- 再按剥除, 主编辑器与 LightEdit 均生效",
-      "summaryEn": "注入片段 MpSqlMapper 里按 Ctrl+/ 行注释恢复生效, 在 select 体内插 -- 再按剥除, 主编辑器与 LightEdit 均生效"
+      "version": "2026.12.28",
+      "date": "2026-12-28",
+      "summaryZh": "调用处跳转图标新增默认关闭开关, Service 调 Mapper 接口方法行出图标, 点击直达 XML 语句 id",
+      "summaryEn": "调用处跳转图标新增默认关闭开关, Service 调 Mapper 接口方法行出图标, 点击直达 XML 语句 id"
     },
     {
-      "version": "2026.12.24",
-      "date": "2026-12-24",
+      "version": "2026.12.25",
+      "date": "2026-12-25",
       "summaryZh": "注入片段 MpSqlMapper 里按 Ctrl+/ 行注释恢复生效, 在 select 体内插 -- 再按剥除, 主编辑器与 LightEdit 均生效",
       "summaryEn": "注入片段 MpSqlMapper 里按 Ctrl+/ 行注释恢复生效, 在 select 体内插 -- 再按剥除, 主编辑器与 LightEdit 均生效"
     },
