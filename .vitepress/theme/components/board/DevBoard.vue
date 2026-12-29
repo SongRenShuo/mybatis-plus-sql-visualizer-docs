@@ -922,7 +922,6 @@ function openAiActivityDetail(idx: number): void {
               <span class="db-ai-act">{{ row.activity }}</span>
             </span>
             <span v-if="row.taskLine" class="db-ai-task">{{ row.taskLine }}</span>
-            <span v-if="row.rolesText && !row.parallelText" class="db-ai-roles">{{ row.rolesText }}</span>
             <span class="db-ai-foot">
               <span class="db-ai-side">
                 <span v-if="row.parallelText || row.count" class="db-ai-count">{{ row.parallelText || row.count }}</span>
