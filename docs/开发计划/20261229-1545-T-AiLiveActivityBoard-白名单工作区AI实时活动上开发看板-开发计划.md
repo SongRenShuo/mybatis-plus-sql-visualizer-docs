@@ -84,9 +84,11 @@ AdminBoard.aiActivity?: AiActivityItem[]    // 含 detail（脱敏后）
 - 公开开关、发版、外部发布动作仍人工；不新增付费 Cloudflare 资源，不突破 KV 免费额度；
 - 采集器只在用户本机运行、不上云、不常驻后台守护进程（由用户决定何时启动/定时任务）。
 
-## 八、实施与上线复验读数（待回填）
+## 八、实施与上线复验读数
 
-- 实施 lane / commit：待回填
-- 门禁与反向探针：待回填
-- 部署 Worker / docs Pages / 管理台 Pages：待回填
-- 线上公开载荷与视口读数：待回填
+- **实施 lane / commit**（四路并行 + 两轮加厚）：
+  - 基础版：`lane-ai-activity-api`（`5d6fbf6` 后端上报接口 + 公开/后台契约）、`lane-ai-activity-ui`（`12b936f` 管理台运营卡片）、`lane-ai-activity-collector`（`acf4378` 本机 Alma 白名单采集器）、`lane-ai-activity-docs`（`cff6a19` 官网条带），合流 admin `3f8985e` / docs `cff6a19`。
+  - 加厚版（用户 16:24 反馈内容少、16:29 追加「依赖图不要动」）：`lane-ai-rich-api`（`245aff2` 契约新增 `roles/startedAt/recent/task`，合流 admin `9ec9de1`）、`lane-ai-rich-ui`（`c7c5366` 条带加厚/详情抽屉，合流 docs `93876ec`）；docs 重排 `1dcca2f`（AI 顶部 → 当前在研 → 构建与检查合并 → 版本发布流，`buildTitle` 中英 + `db-build-gap`）；采集器修复 `3f73dd8`（curl config `method`→`request`、`-w` 补 `\n` 分隔符、idle `updatedAt` 取本轮检查时间）、`dc4b8ef`（无运行中子智能体时按「活跃主线程」兜底为 running，线程标题脱敏成 task，按关键词首次出现位置归类活动）。
+- **门禁与反向探针**：admin 117 文件 1301 例五门禁全绿、`vue-tsc` build 通过；采集器 `--self-test` 13/13（白名单外泄漏 0、脱敏泄漏 0、去抖 2/3 发包）、vitest 16/16；docs build 70 URL 异常 0 / geo 100/100。
+- **部署**：Worker `e4703244`、docs Pages `2222a2ad`（CSS `style.CvBi2lXk.css`）、管理台 Pages `b4bbdda4`。
+- **线上公开载荷与视口**：`aiActivity` 5 项（`main-plugin` running/代码实施中/task「项目开发实时看板调研与开发计划」/1 个子任务，其余 4 个 offline/暂未上报）、无 `detail`、禁用词 0；官网 ego 实测顺序 `AI 正在做什么 → 当前在研 → 构建与检查（合并图+流水线）→ 版本发布流`，5 张卡，0 溢出；本机常驻采集器（`--interval 60`，PID 58796）运行中。
