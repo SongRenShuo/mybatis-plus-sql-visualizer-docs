@@ -87,11 +87,47 @@ export interface CiRun {
   jobs?: PublicCiJob[]
 }
 
+/** 依赖图节点白名单 id（与后端 lane/ci-graph-api 契约逐字一致） */
+export type GraphNodeId =
+  | 'build'
+  | 'agenttest'
+  | 'matrix-test'
+  | 'matrix-verify'
+  | 'matrix-marketplace'
+  | 'verifyplugin'
+  | 'gate'
+  | 'publish'
+  | 'registry'
+export type GraphNodeKind = 'single' | 'matrix'
+export type GraphNodeState = 'done' | 'failure' | 'in_progress' | 'waiting' | 'skipped'
+
+/** 公开依赖图节点：逐字段白名单重建，绝不透传内部编号/分支/commit/命令/路径 */
+export interface PublicGraphNode {
+  id: GraphNodeId
+  label: string
+  kind: GraphNodeKind
+  state: GraphNodeState
+  durationSec: number
+  count?: number
+  jobs?: PublicCiJob[]
+}
+
+export interface PublicGraphEdge {
+  from: GraphNodeId
+  to: GraphNodeId
+}
+
+export interface CiGraph {
+  nodes: PublicGraphNode[]
+  edges: PublicGraphEdge[]
+}
+
 export interface CiSnapshot {
   state: CiState
   checkedAt: string
   recentRuns: CiRun[]
   liveRun: LiveRun | null
+  graph?: CiGraph
 }
 
 /** 需求池聚合数字（仅纯计数，不暴露具体标题） */
@@ -472,8 +508,68 @@ function normalizeLiveRun(raw: unknown): LiveRun | null {
   }
 }
 
+const GRAPH_NODE_IDS: readonly GraphNodeId[] = [
+  'build',
+  'matrix-test',
+  'agenttest',
+  'matrix-marketplace',
+  'matrix-verify',
+  'gate',
+  'verifyplugin',
+  'publish',
+  'registry'
+]
+const GRAPH_KINDS: readonly GraphNodeKind[] = ['single', 'matrix']
+const GRAPH_STATES: readonly GraphNodeState[] = ['done', 'failure', 'in_progress', 'waiting', 'skipped']
+
+/** ci.graph 缺失或为空时返回 undefined，前端整块隐藏，不画空壳、不编造拓扑 */
+function normalizeGraph(raw: unknown): CiGraph | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const o = raw as Record<string, unknown>
+  const seen = new Set<GraphNodeId>()
+  const nodes: PublicGraphNode[] = []
+  for (const item of arr(o.nodes).slice(0, 24)) {
+    const no = obj(item)
+    const id = str(no.id)
+    if (!GRAPH_NODE_IDS.includes(id as GraphNodeId) || seen.has(id as GraphNodeId)) continue
+    const label = cleanText(str(no.label))
+    if (!label) continue
+    const kind = GRAPH_KINDS.includes(no.kind as GraphNodeKind) ? (no.kind as GraphNodeKind) : 'single'
+    const state = GRAPH_STATES.includes(no.state as GraphNodeState) ? (no.state as GraphNodeState) : 'waiting'
+    const jobs = normalizeJobs(no.jobs)
+    const count = positiveInt(no.count)
+    const node: PublicGraphNode = {
+      id: id as GraphNodeId,
+      label,
+      kind,
+      state,
+      durationSec: num(no.durationSec)
+    }
+    if (count !== null) node.count = count
+    else if (kind === 'matrix' && jobs?.length) node.count = jobs.length
+    if (jobs) node.jobs = jobs
+    seen.add(id as GraphNodeId)
+    nodes.push(node)
+  }
+  if (!nodes.length) return undefined
+  const edges: PublicGraphEdge[] = []
+  const edgeKeys = new Set<string>()
+  for (const item of arr(o.edges).slice(0, 48)) {
+    const eo = obj(item)
+    const from = str(eo.from)
+    const to = str(eo.to)
+    if (!seen.has(from as GraphNodeId) || !seen.has(to as GraphNodeId) || from === to) continue
+    const key = `${from}->${to}`
+    if (edgeKeys.has(key)) continue
+    edgeKeys.add(key)
+    edges.push({ from: from as GraphNodeId, to: to as GraphNodeId })
+  }
+  return { nodes, edges }
+}
+
 function normalizeCi(raw: unknown): CiSnapshot {
   const o = obj(raw)
+  const graph = normalizeGraph(o.graph)
   return {
     state: CI_STATES.includes(str(o.state) as CiState) ? (str(o.state) as CiState) : 'success',
     checkedAt: str(o.checkedAt),
@@ -493,7 +589,8 @@ function normalizeCi(raw: unknown): CiSnapshot {
         }
       })
       .filter((run) => run.name.trim() !== ''),
-    liveRun: normalizeLiveRun(o.liveRun)
+    liveRun: normalizeLiveRun(o.liveRun),
+    ...(graph ? { graph } : {})
   }
 }
 
@@ -833,6 +930,203 @@ export function buildPipelineSteps(live: LiveRun | null, locale: Locale = 'zh'):
   })
 }
 
+/** 节点右上短耗时：45s / 1m12s / 1h02m（不放中文长词，保证卡片内不折行） */
+export function formatGraphDuration(sec: number): string {
+  const s = Math.max(0, Math.floor(sec || 0))
+  if (!s) return ''
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  const r = s % 60
+  if (m < 60) return r ? `${m}m${r}s` : `${m}m`
+  const h = Math.floor(m / 60)
+  return `${h}h${String(m % 60).padStart(2, '0')}m`
+}
+
+/** 依赖图节点状态 → 中英展示词（不透出内部枚举） */
+export function graphStateText(state: GraphNodeState, locale: Locale): string {
+  if (state === 'done') return t('jobDone', locale)
+  if (state === 'failure') return t('failure', locale)
+  if (state === 'in_progress') return t('stateRunning', locale)
+  if (state === 'skipped') return t('graphSkipped', locale)
+  return t('stepWaiting', locale)
+}
+
+/** SVG 卡片内标签按视觉宽度截断，避免长白名单标签撞到右上耗时 */
+function fitGraphLabel(label: string, maxUnits = 10.5): string {
+  let units = 0
+  let out = ''
+  for (const ch of label) {
+    const w = ch.charCodeAt(0) >= 0x2e80 ? 1 : 0.55
+    if (units + w > maxUnits) return `${out.trimEnd()}…`
+    units += w
+    out += ch
+  }
+  return out
+}
+
+export interface CiGraphNodeLayout {
+  node: PublicGraphNode
+  x: number
+  y: number
+  w: number
+  h: number
+  layer: number
+  labelText: string
+  durationText: string
+  stateText: string
+  totalCount: number
+  doneCount: number
+  summaryText: string
+  expandText: string
+}
+
+export interface CiGraphEdgeLayout {
+  from: GraphNodeId
+  to: GraphNodeId
+  d: string
+}
+
+export interface CiGraphModel {
+  nodes: CiGraphNodeLayout[]
+  edges: CiGraphEdgeLayout[]
+  width: number
+  height: number
+  columns: number
+}
+
+const GRAPH_CARD_W = 200
+const GRAPH_SINGLE_H = 68
+const GRAPH_MATRIX_H = 104
+const GRAPH_GAP_X = 60
+const GRAPH_GAP_Y = 22
+const GRAPH_PAD = 24
+
+/**
+ * 完全由 ci.graph.nodes / edges 推导的分层布局：
+ * 拓扑最长路径定层，同层按契约顺序自上而下排列，连线为三次贝塞尔曲线；
+ * 无硬编码拓扑、无写死状态、无编造依赖。
+ */
+export function buildCiGraphModel(graph: CiGraph, locale: Locale): CiGraphModel {
+  const nodeById = new Map<GraphNodeId, PublicGraphNode>()
+  for (const n of graph.nodes) nodeById.set(n.id, n)
+  const orderOf = (id: GraphNodeId) => GRAPH_NODE_IDS.indexOf(id)
+  const validEdges = graph.edges.filter((e) => nodeById.has(e.from) && nodeById.has(e.to) && e.from !== e.to)
+
+  const indegree = new Map<GraphNodeId, number>()
+  const outgoing = new Map<GraphNodeId, GraphNodeId[]>()
+  const depth = new Map<GraphNodeId, number>()
+  for (const n of graph.nodes) {
+    indegree.set(n.id, 0)
+    depth.set(n.id, 0)
+    outgoing.set(n.id, [])
+  }
+  for (const e of validEdges) {
+    indegree.set(e.to, (indegree.get(e.to) || 0) + 1)
+    outgoing.get(e.from)!.push(e.to)
+  }
+  const queue = graph.nodes
+    .filter((n) => indegree.get(n.id) === 0)
+    .map((n) => n.id)
+    .sort((a, b) => orderOf(a) - orderOf(b))
+  const settled = new Set<GraphNodeId>()
+  while (queue.length) {
+    const id = queue.shift()!
+    settled.add(id)
+    const d = depth.get(id) || 0
+    for (const next of outgoing.get(id) || []) {
+      depth.set(next, Math.max(depth.get(next) || 0, d + 1))
+      const left = (indegree.get(next) || 0) - 1
+      indegree.set(next, left)
+      if (left === 0) {
+        queue.push(next)
+        queue.sort((a, b) => orderOf(a) - orderOf(b))
+      }
+    }
+  }
+  // 循环依赖兜底：未入队的节点按契约顺序放到末层，不丢节点
+  let fallbackDepth = Math.max(0, ...depth.values()) + 1
+  for (const n of graph.nodes) {
+    if (!settled.has(n.id)) depth.set(n.id, fallbackDepth++)
+  }
+
+  const layers = new Map<number, PublicGraphNode[]>()
+  for (const n of graph.nodes) {
+    const layer = depth.get(n.id) || 0
+    if (!layers.has(layer)) layers.set(layer, [])
+    layers.get(layer)!.push(n)
+  }
+  const sortedLayers = [...layers.keys()].sort((a, b) => a - b)
+  for (const layer of sortedLayers) layers.get(layer)!.sort((a, b) => orderOf(a.id) - orderOf(b.id))
+  const colHeights = sortedLayers.map((layer) =>
+    layers.get(layer)!.reduce((sum, n) => sum + (n.kind === 'matrix' ? GRAPH_MATRIX_H : GRAPH_SINGLE_H), 0) +
+    GRAPH_GAP_Y * Math.max(0, layers.get(layer)!.length - 1)
+  )
+  const maxColH = Math.max(0, ...colHeights)
+
+  const nodes: CiGraphNodeLayout[] = []
+  const layoutById = new Map<GraphNodeId, CiGraphNodeLayout>()
+  sortedLayers.forEach((layer, colIdx) => {
+    const list = layers.get(layer)!
+    let y = GRAPH_PAD + (maxColH - colHeights[colIdx]) / 2
+    const x = GRAPH_PAD + colIdx * (GRAPH_CARD_W + GRAPH_GAP_X)
+    for (const n of list) {
+      const h = n.kind === 'matrix' ? GRAPH_MATRIX_H : GRAPH_SINGLE_H
+      const totalCount = n.count ?? n.jobs?.length ?? 0
+      const doneCount = n.jobs ? n.jobs.filter((j) => j.state === 'done').length : 0
+      const stateText = graphStateText(n.state, locale)
+      const summaryText =
+        n.kind === 'matrix'
+          ? n.jobs?.length
+            ? `${doneCount}/${totalCount} ${locale === 'en' ? 'jobs completed' : '个作业已完成'}`
+            : totalCount > 0
+              ? `${totalCount} ${locale === 'en' ? 'jobs' : '个作业'}`
+              : ''
+          : stateText
+      const layout: CiGraphNodeLayout = {
+        node: n,
+        x,
+        y,
+        w: GRAPH_CARD_W,
+        h,
+        layer,
+        labelText: fitGraphLabel(n.label),
+        durationText: formatGraphDuration(n.durationSec),
+        stateText,
+        totalCount,
+        doneCount,
+        summaryText,
+        expandText: fmt('graphShowJobs', locale, totalCount)
+      }
+      nodes.push(layout)
+      layoutById.set(n.id, layout)
+      y += h + GRAPH_GAP_Y
+    }
+  })
+
+  const edges: CiGraphEdgeLayout[] = validEdges.map((e) => {
+    const a = layoutById.get(e.from)!
+    const b = layoutById.get(e.to)!
+    const x1 = a.x + a.w
+    const y1 = a.y + a.h / 2
+    const x2 = b.x
+    const y2 = b.y + b.h / 2
+    const bend = Math.max(36, Math.abs(x2 - x1) * 0.52)
+    return {
+      from: e.from,
+      to: e.to,
+      d: `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`
+    }
+  })
+
+  return {
+    nodes,
+    edges,
+    width: GRAPH_PAD * 2 + sortedLayers.length * GRAPH_CARD_W + Math.max(0, sortedLayers.length - 1) * GRAPH_GAP_X,
+    height: GRAPH_PAD * 2 + maxColH,
+    columns: sortedLayers.length
+  }
+}
+
 export interface FlowNode {
   version: string
   channel: 'stable' | 'beta'
@@ -1089,6 +1383,23 @@ const MESSAGES = {
     jobDetails: '查看详情',
     jobsExpandAll: '展开全部 {n} 个作业',
     jobsCollapseAll: '收起作业',
+    graphTitle: '构建依赖图',
+    graphMeta: '{n} 个节点 · {e} 条依赖',
+    graphShowJobs: '展开全部 {n} 个作业',
+    graphHideJobs: '收起作业',
+    graphSkipped: '已跳过',
+    graphScrollHint: '横向滚动查看完整依赖图',
+    graphZoomIn: '放大依赖图',
+    graphZoomOut: '缩小依赖图',
+    graphZoomReset: '重置缩放',
+    graphNodeKind: '节点类型',
+    graphNodeKindSingle: '单作业',
+    graphNodeKindMatrix: '矩阵作业',
+    graphNodeJobs: '作业数量',
+    graphNodeDeps: '依赖数',
+    graphJobsTitle: '作业明细',
+    graphNoJobs: '该节点暂无作业明细',
+    graphSource: 'GitHub Actions workflow（白名单摘要）',
     runsExpandAll: '展开全部 {n} 条运行记录',
     runsCollapseAll: '收起运行记录',
     drawerJobTitle: '作业',
@@ -1223,6 +1534,23 @@ const MESSAGES = {
     jobDetails: 'Details',
     jobsExpandAll: 'Show all {n} jobs',
     jobsCollapseAll: 'Hide jobs',
+    graphTitle: 'Workflow Graph',
+    graphMeta: '{n} nodes · {e} dependencies',
+    graphShowJobs: 'Show all {n} jobs',
+    graphHideJobs: 'Hide jobs',
+    graphSkipped: 'Skipped',
+    graphScrollHint: 'Scroll horizontally to view the full graph',
+    graphZoomIn: 'Zoom in',
+    graphZoomOut: 'Zoom out',
+    graphZoomReset: 'Reset zoom',
+    graphNodeKind: 'Node type',
+    graphNodeKindSingle: 'Single job',
+    graphNodeKindMatrix: 'Matrix jobs',
+    graphNodeJobs: 'Jobs',
+    graphNodeDeps: 'Dependencies',
+    graphJobsTitle: 'Job details',
+    graphNoJobs: 'No job details for this node',
+    graphSource: 'GitHub Actions workflow (whitelisted summary)',
     runsExpandAll: 'Show all {n} runs',
     runsCollapseAll: 'Hide runs',
     drawerJobTitle: 'Job',
