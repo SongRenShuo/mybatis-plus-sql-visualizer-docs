@@ -106,9 +106,23 @@ const messages = {
     'board.c4t3': '撤回',
     'board.c4d3': '发放前可随时撤回',
 
-    // 已公开案例（复用 /bounty/stats 的 publicCases，空时整个区块隐藏）
-    'cases.title': '已公开案例',
-    'cases.subtitle': '已转为公开需求帖的悬赏报告，点击可查看完整讨论。',
+    // 奖励发放记录贴图卡墙（复用 /bounty/stats 的 publicCases，空时整个区块隐藏）
+    'cases.title': '奖励发放记录',
+    'cases.subtitle': '已转为公开需求帖的悬赏报告；每张票据仅记录发放状态，点击可查看完整讨论。',
+    'cases.aria.wall': '奖励发放记录票据墙',
+    'cases.aria.card': '查看 {postNo}「{title}」的完整讨论',
+    'cases.aria.category': '分类',
+    'cases.aria.status': '帖子状态',
+    'cases.aria.version': '发布版本',
+    'cases.stamp.paid': '已发放',
+    'cases.stamp.no_reward': '已通过·本轮无奖励',
+    'cases.stamp.none': '已公开',
+    'cases.paidMonth': '{month} 发放',
+    // 需求帖四态（与后端 PostStatus 数值一致，避免英文页混入后端中文 statusLabel）
+    'cases.status.1': '待审核',
+    'cases.status.2': '处理中',
+    'cases.status.5': '已完成',
+    'cases.status.6': '未采纳',
 
     // Form
     'form.title': '提交悬赏报告',
@@ -369,9 +383,23 @@ const messages = {
     'board.c4t3': 'Withdrawal',
     'board.c4d3': 'Any time before payout',
 
-    // Public cases (reuses /bounty/stats publicCases; the whole section is hidden when empty)
-    'cases.title': 'Public cases',
-    'cases.subtitle': 'Bounty reports promoted to public feedback posts. Click to read the full discussion.',
+    // Reward payout ticket wall (reuses /bounty/stats publicCases; hidden when empty)
+    'cases.title': 'Reward payout records',
+    'cases.subtitle': 'Bounty reports promoted to public feedback posts. Each ticket shows payout status only; open it to read the full discussion.',
+    'cases.aria.wall': 'Reward payout record tickets',
+    'cases.aria.card': 'Open the full discussion for {postNo}: {title}',
+    'cases.aria.category': 'Category',
+    'cases.aria.status': 'Post status',
+    'cases.aria.version': 'Release version',
+    'cases.stamp.paid': 'Paid',
+    'cases.stamp.no_reward': 'Approved · No reward this round',
+    'cases.stamp.none': 'Public',
+    'cases.paidMonth': 'Paid in {month}',
+    // Feedback post statuses (match backend PostStatus values; never render Chinese labels on the English site)
+    'cases.status.1': 'Pending',
+    'cases.status.2': 'In Progress',
+    'cases.status.5': 'Done',
+    'cases.status.6': 'Declined',
 
     // Form
     'form.title': 'Submit a bounty report',

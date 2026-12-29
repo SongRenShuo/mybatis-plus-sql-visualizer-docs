@@ -52,30 +52,66 @@
       </KanbanBoard>
     </section>
 
-    <!-- 已公开案例：直接复用 loadStats() 的 /bounty/stats 响应，无数据时整块隐藏 -->
+    <!-- 奖励发放记录贴图卡墙：直接复用 loadStats() 的 /bounty/stats 响应，无数据时整块隐藏 -->
     <section v-if="publicCases.length" class="flow-section cases-section">
       <h2>{{ t('cases.title', locale) }}</h2>
       <p class="section-sub">{{ t('cases.subtitle', locale) }}</p>
-      <ul class="cases-list">
-        <li v-for="item in publicCases" :key="item.postNo" class="case-item">
-          <a class="case-link" :href="caseHref(item.postNo)">
-            <span class="case-no">{{ item.postNo }}</span>
-            <span class="case-title">{{ item.title }}</span>
-            <span class="case-badges">
-              <span v-if="item.category" class="case-badge">
-                {{ categoryLabel(item.category, locale) }}
+      <ul class="cases-wall" :aria-label="t('cases.aria.wall', locale)">
+        <li v-for="item in publicCases" :key="item.postNo" class="case-ticket-item">
+          <a
+            class="case-ticket"
+            :class="`stamp-${item.paidStatus}`"
+            :href="caseHref(item.postNo)"
+            :aria-label="t('cases.aria.card', locale, { postNo: item.postNo, title: item.title })"
+          >
+            <span class="ticket-head">
+              <span class="ticket-nos">
+                <span v-if="item.bountyNo" class="ticket-no ticket-no-bb">{{ item.bountyNo }}</span>
+                <span class="ticket-no ticket-no-fr">{{ item.postNo }}</span>
               </span>
-              <span
-                v-if="item.statusLabel || item.status"
-                class="case-badge case-badge-status"
-                :style="{ '--badge-color': statusColor(item.status) }"
-              >
-                <span class="case-badge-dot" aria-hidden="true"></span>{{
-                  item.statusLabel || statusLabel(item.status, locale)
-                }}
+              <svg class="ticket-emblem" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+                <path d="M2.5 5.5h11a1 1 0 0 1 1 1v1a1.5 1.5 0 0 0 0 3v1a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-1a1.5 1.5 0 0 0 0-3v-1a1 1 0 0 1 1-1Z" />
+                <path d="M8 5.5v5" stroke-dasharray="1.5 1.5" />
+              </svg>
+            </span>
+
+            <span class="ticket-body">
+              <span class="ticket-title">{{ item.title }}</span>
+              <span class="ticket-meta">
+                <span v-if="item.category" class="ticket-chip">
+                  <span class="sr-only">{{ t('cases.aria.category', locale) }}: </span>{{ categoryLabel(item.category, locale) }}
+                </span>
+                <span v-if="caseStatusLabel(item.status, locale)" class="ticket-chip">
+                  <span class="sr-only">{{ t('cases.aria.status', locale) }}: </span>{{ caseStatusLabel(item.status, locale) }}
+                </span>
+                <span v-if="item.releaseVersion" class="ticket-chip ticket-chip-version">
+                  <span class="sr-only">{{ t('cases.aria.version', locale) }}: </span>v{{ item.releaseVersion }}
+                </span>
               </span>
-              <span v-if="item.releaseVersion" class="case-badge case-version">
-                v{{ item.releaseVersion }}
+            </span>
+
+            <span class="ticket-perforation" aria-hidden="true"></span>
+
+            <span class="ticket-footer">
+              <span v-if="item.paidStatus === 'paid' && item.paidMonth" class="ticket-month">
+                {{ t('cases.paidMonth', locale, { month: item.paidMonth }) }}
+              </span>
+              <span v-else class="ticket-month" aria-hidden="true"></span>
+              <span class="ticket-stamp">
+                <svg class="ticket-stamp-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <template v-if="item.paidStatus === 'paid'">
+                    <circle cx="8" cy="8" r="6" />
+                    <path d="M5.2 8.2 7 10l3.8-4" />
+                  </template>
+                  <template v-else-if="item.paidStatus === 'no_reward'">
+                    <circle cx="8" cy="8" r="6" />
+                    <path d="M8 4.8V8l2.2 1.3" />
+                  </template>
+                  <template v-else>
+                    <path d="M2.5 6.5h11M4.5 6.5v6h7v-6M6 6.5V4.5h4v2" />
+                  </template>
+                </svg>
+                {{ t(stampKey(item.paidStatus), locale) }}
               </span>
             </span>
           </a>
@@ -137,8 +173,6 @@ import {
   formatMoney,
   normalizePolicy,
   normalizeStats,
-  statusColor,
-  statusLabel,
   type BountyPolicyData,
   type BountyStatsData,
 } from './bountyStatus'
@@ -211,30 +245,67 @@ async function loadPolicy() {
   }
 }
 
+type PaidStatus = 'paid' | 'no_reward' | 'none'
+
 interface PublicCase {
   postNo: string
+  /** 可选 BB 编号：后端契约未返回时不渲染，仅展示 FR 编号 */
+  bountyNo: string
   title: string
   category: string
   status: number
-  statusLabel: string
   createdAt: string
   releaseVersion: string
+  paidStatus: PaidStatus
+  paidMonth: string | null
 }
 
-/** 已公开案例归一化：旧后端无 publicCases 字段时按 [] 兜底，整块隐藏 */
+const PAID_STATUSES: PaidStatus[] = ['paid', 'no_reward', 'none']
+const STAMP_KEYS: Record<PaidStatus, MessageKey> = {
+  paid: 'cases.stamp.paid',
+  no_reward: 'cases.stamp.no_reward',
+  none: 'cases.stamp.none',
+}
+const CASE_STATUS_KEYS: Record<number, MessageKey> = {
+  1: 'cases.status.1',
+  2: 'cases.status.2',
+  5: 'cases.status.5',
+  6: 'cases.status.6',
+}
+
+function stampKey(status: PaidStatus): MessageKey {
+  return STAMP_KEYS[status] || STAMP_KEYS.none
+}
+
+/** 需求帖状态按数值取本地化文案，避免英文页混入后端中文 statusLabel */
+function caseStatusLabel(status: number, localeValue: Locale): string {
+  const key = CASE_STATUS_KEYS[status]
+  return key ? t(key, localeValue) : ''
+}
+
+/** 案例归一化：缺 publicCases 按 [] 兜底整块隐藏；缺 paidStatus/paidMonth 按 none/null 兜底 */
 function normalizePublicCases(raw: unknown): PublicCase[] {
   if (!Array.isArray(raw)) return []
   return raw
     .map((item) => {
       const row = (item || {}) as Record<string, unknown>
+      const paidStatus: PaidStatus = PAID_STATUSES.includes(row.paidStatus as PaidStatus)
+        ? (row.paidStatus as PaidStatus)
+        : 'none'
+      const paidMonth =
+        typeof row.paidMonth === 'string' && /^\d{4}-\d{2}$/.test(row.paidMonth)
+          ? row.paidMonth
+          : null
       return {
         postNo: typeof row.postNo === 'string' ? row.postNo : '',
+        bountyNo: typeof row.bountyNo === 'string' ? row.bountyNo : '',
         title: typeof row.title === 'string' ? row.title : '',
         category: typeof row.category === 'string' ? row.category : '',
         status: Number(row.status) || 0,
-        statusLabel: typeof row.statusLabel === 'string' ? row.statusLabel : '',
         createdAt: typeof row.createdAt === 'string' ? row.createdAt : '',
         releaseVersion: typeof row.releaseVersion === 'string' ? row.releaseVersion : '',
+        paidStatus,
+        paidMonth,
       }
     })
     .filter((row) => row.postNo && row.title)
@@ -451,105 +522,266 @@ const flowColumns = computed(() => {
   color: var(--ui-fg-muted);
 }
 
-/* 已公开案例：与流程看板同宽同节奏，沿用组件库 token 跟随深浅色 */
+/* 奖励发放记录贴图卡墙：纯 CSS/SVG 自绘票据，不承载金额/收款方式/单号 */
 .cases-section {
   padding-top: 3.5rem;
 }
 
-.cases-list {
+.cases-wall {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.case-item {
+.case-ticket-item {
   min-width: 0;
+  display: flex;
 }
 
-.case-link {
+.case-ticket {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  width: 100%;
   min-width: 0;
-  padding: 12px 14px;
   border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-card);
+  border-radius: 14px;
   background: var(--ui-surface);
+  box-shadow: var(--ui-shadow-sm);
   color: var(--ui-fg);
   text-decoration: none;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
 }
 
-.case-link:hover {
-  border-color: var(--ui-border-strong);
+.case-ticket:hover {
+  border-color: var(--ui-accent);
+  box-shadow: var(--ui-shadow-md);
+  transform: translateY(-2px);
 }
 
-.case-no {
+.case-ticket:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+  border-color: var(--ui-accent);
+}
+
+/* 顶部编号条：等宽编号 + 票根小图标，虚线过渡到主体 */
+.ticket-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 9px 14px;
+  border-bottom: 1px dashed var(--ui-border-strong);
+  border-radius: 13px 13px 0 0;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--ui-fg) 3%, transparent) 0 4px,
+      transparent 4px 9px
+    ),
+    var(--ui-surface-muted);
+}
+
+.ticket-nos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.ticket-no {
   font-family: var(--vp-font-family-mono, monospace);
   font-size: 11px;
   font-weight: 700;
-  color: var(--ui-accent);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
-.case-title {
-  font-size: 13px;
-  font-weight: 600;
+.ticket-no-bb {
+  color: var(--ui-accent);
+}
+
+.ticket-no-fr {
+  color: var(--ui-fg-soft);
+}
+
+.ticket-emblem {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--ui-fg-muted);
+}
+
+.ticket-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px 12px;
+}
+
+.ticket-title {
+  font-size: 13.5px;
+  font-weight: 650;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
-.case-badges {
+.ticket-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.case-badge {
+.ticket-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
   max-width: 100%;
   padding: 2px 8px;
+  border: 1px solid var(--ui-border);
   border-radius: var(--ui-radius-pill);
   background: var(--ui-surface-muted);
   color: var(--ui-fg-muted);
-  font-size: 11px;
+  font-size: 10.5px;
   line-height: 1.5;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.case-badge-status {
-  background: color-mix(in srgb, var(--badge-color) 12%, var(--ui-surface));
-  color: var(--badge-color);
-}
-
-.case-badge-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-  flex-shrink: 0;
-}
-
-.case-version {
+.ticket-chip-version {
   font-family: var(--vp-font-family-mono, monospace);
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 撕票虚线与两侧半圆缺口：用页面底色抠出，深浅色自动跟随 */
+.ticket-perforation {
+  position: relative;
+  margin: 0 14px;
+  border-top: 1px dashed var(--ui-border-strong);
+}
+
+.ticket-perforation::before,
+.ticket-perforation::after {
+  content: '';
+  position: absolute;
+  top: -7px;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 50%;
+  background: var(--vp-c-bg);
+}
+
+.ticket-perforation::before {
+  left: -20px;
+}
+
+.ticket-perforation::after {
+  right: -20px;
+}
+
+.ticket-footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 56px;
+  padding: 10px 16px 14px;
+}
+
+.ticket-month {
+  font-family: var(--vp-font-family-mono, monospace);
+  font-size: 11px;
+  color: var(--ui-fg-muted);
+  padding-bottom: 3px;
+  white-space: nowrap;
+}
+
+/* 斜盖式印章：绿 = 已发放 / 橙 = 已通过·本轮无奖励 / 中性 = 已公开 */
+.ticket-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 4px 9px;
+  border: 1.5px solid var(--stamp-color);
+  border-radius: 6px;
+  background: var(--stamp-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--stamp-color) 35%, transparent);
+  color: var(--stamp-color);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  transform: rotate(-3deg);
+}
+
+.ticket-stamp-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.stamp-paid {
+  --stamp-color: #047857;
+  --stamp-bg: color-mix(in srgb, #10b981 12%, var(--ui-surface));
+}
+
+.stamp-no_reward {
+  --stamp-color: #b45309;
+  --stamp-bg: color-mix(in srgb, #f59e0b 12%, var(--ui-surface));
+}
+
+.stamp-none {
+  --stamp-color: var(--ui-fg-muted);
+  --stamp-bg: var(--ui-surface-muted);
+}
+
+.dark .stamp-paid {
+  --stamp-color: #6ee7b7;
+}
+
+.dark .stamp-no_reward {
+  --stamp-color: #fcd34d;
+}
+
+@media (max-width: 1023px) {
+  .cases-wall {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 767px) {
-  .cases-list {
+  .cases-wall {
     grid-template-columns: 1fr;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .case-link {
+  .case-ticket {
     transition: none;
+  }
+
+  .case-ticket:hover {
+    transform: none;
   }
 }
 
