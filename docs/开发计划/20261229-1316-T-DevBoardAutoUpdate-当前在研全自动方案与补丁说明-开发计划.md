@@ -73,7 +73,7 @@
 - **主仓 `8bd3cc6`**（C 主仓侧，用户 13:21 授权一起调整）：
   - 新增 `dev-support/gen-dev-board-intent.py`（只读 + 幂等 + `--self-test` + 退出码 0/1/2）与 `dev-board/intent.json`（`unreleased-fixes` 一条，字段严格白名单）。
   - 自测 6 组夹具全绿（含 7 类敏感串拦截、空段、幂等、未知编号不误生成）；环境错误路径退出码 2；既有 `check-changelog-entry-length.py --strict` 134 条 0 超限、`check-lesson-py-stdout.py`、`check-change-notes.py` 全绿；`CHANGELOG.md` / `update/update.json` 未动。
-  - 口径说明：`[Unreleased]` 当前第 3 条 `FR-0066` 不在受控编号组，按「未知编号不误生成」未进 `intent.json`；要纳入需显式扩充受控编号组与锁定文案。
+  - 口径更新（13:38 用户拍板纳入）：主仓 `884dcc5` 与 admin `b5f38f0` 已把受控编号组扩为 `FR-0065 / BB-0010 / FR-0066 / FR-0067`，`topic` 由命中编号动态汇总、`summary` 由命中条目加粗短标题拼接（≤72 字、剥编号与哈希、正文/标题敏感串全拦截），`RELEASE_TAG_RULES` / `TOPIC_KEYWORDS` 同步补 `fr-0066`/`fr-0067`，`reconcileDevBoardIntent` 对齐字段补 `topic`；admin 五门禁 1261 例全绿、反向 1 例恰红，主仓自测 6 组全绿与既有门禁全绿；生产 KV `unreleased-fixes` 已同步 4 条编号，Worker `5c2e5831` 已部署。
 - **上线复验**：部署 Worker `9f4fdd32`；手动 `POST /api/v1/admin/dev-board/sync` 得 `calls=8`、`stale=false`、`sources.intent=skipped(HTTP 404)`（主仓未 push 前预期）、`reviewHints=[]`；公开载荷无 `intent` / `reviewHints` 泄漏，阶段分布仍为规划中 4 / 待发版 2 / 已发布 4 / 暂停 1。
 - 三仓新提交均本地提交，**未 push**（待用户明确指令）。
 
