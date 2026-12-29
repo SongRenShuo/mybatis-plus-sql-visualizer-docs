@@ -236,9 +236,15 @@
       :subtitle="t('lookup.subtitle', locale)"
       :close-label="t('lookup.close', locale)"
       width="640px"
-      @close="showLookup = false"
+      @close="closeLookup"
     >
-      <BountyLookup :api-base="apiBase" :locale="locale" embedded :initial-no="lastNo" />
+      <BountyLookup
+        :api-base="apiBase"
+        :locale="locale"
+        embedded
+        :initial-no="lastNo"
+        @open-post="openRelatedPost"
+      />
     </UiModal>
   </div>
 </template>
@@ -296,6 +302,28 @@ function openLookup(no?: string) {
   showLookup.value = true
 }
 
+/** 邮件深链 ?no=BB-xxxx：合法时打开查询弹窗并预填编号，关闭时清理 query */
+function readQueryNo(): string | null {
+  const q = new URLSearchParams(window.location.search).get('no')
+  return q && /^BB-\d{1,4}$/.test(q) ? q : null
+}
+
+function closeLookup() {
+  showLookup.value = false
+  if (new URLSearchParams(window.location.search).has('no')) {
+    const url = new URL(window.location.href)
+    url.searchParams.delete('no')
+    window.history.replaceState(null, '', url)
+  }
+}
+
+/** 查询弹窗里点关联 FR-xxxx：复用票据墙同款右侧抽屉，URL 保持 /about/bounty */
+function openRelatedPost(postNo: string) {
+  if (!isValidPostNo(postNo)) return
+  wallScrollY = window.scrollY
+  selectedPost.value = postNo
+}
+
 // 票据详情抽屉：只打开合法 FR 编号，URL 始终保持 /about/bounty，关闭回到票据墙原位
 const selectedPost = ref<string | null>(null)
 let wallScrollY = 0
@@ -314,6 +342,9 @@ function openCase(item: PublicCase, event?: Event) {
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && selectedPost.value) {
+    // 抽屉盖在查询弹窗之上：Esc 只关抽屉，不连带关掉下层弹窗
+    event.preventDefault()
+    event.stopImmediatePropagation()
     selectedPost.value = null
   }
   if (activeProofUrls.value.length > 1) {
@@ -332,7 +363,9 @@ watch(selectedPost, (postNo) => {
     document.documentElement.style.overflow = 'hidden'
     return
   }
-  document.documentElement.style.overflow = ''
+  // 查询/提交弹窗仍开着时保持滚动锁，只把锁交还给下层弹窗
+  document.documentElement.style.overflow =
+    showLookup.value || showSubmit.value ? 'hidden' : ''
   // 解除滚动锁后个别浏览器会回顶，显式恢复票据墙滚动位置
   if (Math.abs(window.scrollY - wallScrollY) > 1) {
     window.scrollTo(0, wallScrollY)
@@ -378,6 +411,11 @@ onMounted(() => {
   loadPolicy()
   loadStats()
   window.addEventListener('keydown', onKeydown)
+  const deepNo = readQueryNo()
+  if (deepNo) {
+    lastNo.value = deepNo
+    openLookup()
+  }
 })
 
 onBeforeUnmount(() => {

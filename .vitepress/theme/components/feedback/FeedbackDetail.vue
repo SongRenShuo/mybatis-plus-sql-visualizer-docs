@@ -10,6 +10,7 @@
         <button type="button" class="fd-post-no" :title="t('copyPostNo', locale)" @click="copyPostNo">{{ post.postNo }}</button>
         <span v-if="copiedNo" class="fd-copied-tip" role="status">{{ t('copied', locale) }}</span>
         <StatusBadge :status="post.status" :locale="locale" />
+        <BountyBadge :has-bounty="post.hasBounty" :bounty-no="post.bountyNo" :locale="locale" />
         <!-- 合并关系：点标签切到目标需求（抽屉形态就地切，独立页走 ?postNo= 深链） -->
         <button
           v-if="post.mergedInto"
@@ -243,6 +244,7 @@
 <script setup lang="ts">
 import { ref, computed, reactive, markRaw, onMounted, onBeforeUnmount, useAttrs } from 'vue'
 import StatusBadge from './StatusBadge.vue'
+import BountyBadge from './BountyBadge.vue'
 import FbIcon from './FbIcon.vue'
 import VoteButton from './VoteButton.vue'
 import UiLightbox from '../ui/UiLightbox.vue'
@@ -346,6 +348,10 @@ interface Post {
   hasVoted: boolean
   /** 被并入的目标需求编号（后端 merged_into）；null/缺省表示未合并 */
   mergedInto?: string | null
+  /** 是否关联未删 Bug 悬赏（后端白名单，旧后端缺字段按 false 兜底） */
+  hasBounty?: boolean
+  /** 关联的悬赏编号（仅未删 bb_submissions；旧后端缺字段按 null 兜底） */
+  bountyNo?: string | null
 }
 
 const loading = ref(true)

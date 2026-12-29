@@ -113,6 +113,9 @@ const messages = {
     mergedIntoLabel: '已并入 {n}，查看该需求',
     // 发布版本号（后端 release_version，管理员维护）——已完成需求随哪个插件版本发布
     releasedIn: '已随 v{n} 发布',
+    // Bug 悬赏关联徽标（后端白名单 hasBounty / bountyNo）
+    bountyBadge: 'Bug 悬赏',
+    bountyBadgeTitle: '关联 Bug 悬赏 {no}，查看悬赏记录',
     boardAllTypes: '全部',
     boardNoMatch: '没有匹配的需求',
     boardEmptyColumn: '这个状态下暂无条目',
@@ -261,6 +264,9 @@ const messages = {
     mergedInto: 'Merged into {n}',
     mergedIntoLabel: 'Merged into {n}, open that request',
     releasedIn: 'Shipped in v{n}',
+    // Bug bounty badge (backend whitelist hasBounty / bountyNo)
+    bountyBadge: 'Bug Bounty',
+    bountyBadgeTitle: 'Linked Bug Bounty {n} — view bounty record',
     boardAllTypes: 'All',
     boardNoMatch: 'No matching feedback',
     boardEmptyColumn: 'Nothing in this status yet',

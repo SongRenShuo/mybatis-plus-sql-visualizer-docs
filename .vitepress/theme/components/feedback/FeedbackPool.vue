@@ -84,6 +84,7 @@
               </h3>
               <span class="post-status-line">
                 <StatusBadge :status="post.status" :locale="locale" />
+                <BountyBadge :has-bounty="post.hasBounty" :bounty-no="post.bountyNo" :locale="locale" />
                 <!-- 发布版本号（管理员维护的 release_version）：仅已完成且有值时展示 -->
                 <span v-if="post.status === 5 && post.releaseVersion" class="post-release-tag">{{ t('releasedIn', locale, { n: post.releaseVersion }) }}</span>
                 <!-- 合并关系：源帖已被并入目标需求，点标签直接看目标帖 -->
@@ -171,6 +172,12 @@
               >
                 {{ t('releasedIn', locale, { n: post.releaseVersion }) }}
               </UiChip>
+              <BountyBadge
+                class="kb-bounty-badge"
+                :has-bounty="post.hasBounty"
+                :bounty-no="post.bountyNo"
+                :locale="locale"
+              />
             </template>
             <template #meta>
               <span class="kb-inline"><FbIcon :name="post.typeIcon" :size="13" />{{ post.typeLabel }}</span>
@@ -234,6 +241,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch, onBeforeUnmount } from 'vue'
 import StatusBadge from './StatusBadge.vue'
+import BountyBadge from './BountyBadge.vue'
 import FbIcon from './FbIcon.vue'
 import FilterSelect from './FilterSelect.vue'
 import VoteButton from './VoteButton.vue'
@@ -281,6 +289,10 @@ interface Post {
   mergedInto?: string | null
   /** 发布版本号（后端 release_version，管理员维护；已完成需求随哪个插件版本发布） */
   releaseVersion?: string | null
+  /** 是否关联未删 Bug 悬赏（后端白名单，旧后端缺字段按 false 兜底） */
+  hasBounty?: boolean
+  /** 关联的悬赏编号（仅未删 bb_submissions；旧后端缺字段按 null 兜底） */
+  bountyNo?: string | null
 }
 
 const loading = ref(true)
@@ -934,6 +946,11 @@ async function copyPostNo(postNo: string) {
 /* 合并标签排在标题下方，不参与底栏排布 */
 .kb-merge-tag {
   display: inline-flex;
+  margin-top: 6px;
+  margin-left: 0;
+}
+
+.kb-bounty-badge {
   margin-top: 6px;
   margin-left: 0;
 }

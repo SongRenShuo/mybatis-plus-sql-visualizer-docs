@@ -72,7 +72,14 @@
         </div>
         <div v-if="result.postNo" class="result-cell">
           <span class="cell-label">{{ t('lookup.related', locale) }}</span>
-          <a class="cell-value related-link" :href="feedbackHref">{{ result.postNo }}</a>
+          <button
+            v-if="isValidPostNo(result.postNo)"
+            type="button"
+            class="cell-value related-link"
+            :title="t('lookup.relatedOpen', locale)"
+            @click.stop.prevent="openRelatedPost"
+          >{{ result.postNo }}</button>
+          <span v-else class="cell-value">{{ result.postNo }}</span>
         </div>
         <div class="result-cell">
           <span class="cell-label">{{ t('lookup.createdAt', locale) }}</span>
@@ -201,6 +208,11 @@ const props = defineProps<{
   initialNo?: string
 }>()
 
+const emit = defineEmits<{
+  /** 点关联 FR-xxxx：由 BountyPage 复用 FeedbackDetailDrawer 原地打开，URL 不变 */
+  (e: 'open-post', postNo: string): void
+}>()
+
 interface TimelineEntry {
   action: string
   toStatus: number
@@ -283,11 +295,15 @@ watch(
 
 const canQuery = computed(() => !!submissionNo.value.trim() && !!email.value.trim())
 
-const feedbackHref = computed(() => {
-  if (!result.value?.postNo) return '#'
-  const prefix = props.locale === 'en' ? '/en' : ''
-  return `${prefix}/about/feedback?postNo=${encodeURIComponent(result.value.postNo)}`
-})
+/** 仅合法 FR-\d{1,6} 可点开右侧详情抽屉；其余字符串只作纯文本展示 */
+function isValidPostNo(postNo: unknown): postNo is string {
+  return typeof postNo === 'string' && /^FR-\d{1,6}$/.test(postNo)
+}
+
+function openRelatedPost() {
+  const no = result.value?.postNo
+  if (isValidPostNo(no)) emit('open-post', no)
+}
 
 function formatSize(bytes: number): string {
   if (bytes == null) return ''
@@ -674,6 +690,16 @@ async function submitComment() {
   color: #059669;
 }
 
+button.related-link {
+  align-self: flex-start;
+  border: none;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .related-link {
   color: var(--vp-c-brand-1);
   text-decoration: none;
@@ -681,6 +707,12 @@ async function submitComment() {
 
 .related-link:hover {
   text-decoration: underline;
+}
+
+button.related-link:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px var(--ui-ring);
 }
 
 .review-note {
