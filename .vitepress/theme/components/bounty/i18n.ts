@@ -106,6 +106,10 @@ const messages = {
     'board.c4t3': '撤回',
     'board.c4d3': '发放前可随时撤回',
 
+    // 已公开案例（复用 /bounty/stats 的 publicCases，空时整个区块隐藏）
+    'cases.title': '已公开案例',
+    'cases.subtitle': '已转为公开需求帖的悬赏报告，点击可查看完整讨论。',
+
     // Form
     'form.title': '提交悬赏报告',
     'form.subtitle': '信息越完整，审核越快。带 * 的字段为必填。',
@@ -205,6 +209,12 @@ const messages = {
     'lookup.attachments': '附件',
     'lookup.privacy': '邮箱只用于匹配记录，不会写入 URL 或公开展示。',
     'lookup.required': '请填写悬赏编号和邮箱',
+    // 报告内容（提交人正文，按描述/复现/预期/实际顺序展示非空字段）
+    'lookup.reportContent': '报告内容',
+    'lookup.reportDescription': '问题描述',
+    'lookup.reportSteps': '复现步骤',
+    'lookup.reportExpected': '预期行为',
+    'lookup.reportActual': '实际行为',
     // 沟通记录与补充评论（2026-12-16）
     'lookup.comments': '沟通记录',
     'lookup.commentsEmpty': '暂无沟通记录',
@@ -359,6 +369,10 @@ const messages = {
     'board.c4t3': 'Withdrawal',
     'board.c4d3': 'Any time before payout',
 
+    // Public cases (reuses /bounty/stats publicCases; the whole section is hidden when empty)
+    'cases.title': 'Public cases',
+    'cases.subtitle': 'Bounty reports promoted to public feedback posts. Click to read the full discussion.',
+
     // Form
     'form.title': 'Submit a bounty report',
     'form.subtitle': 'The more complete the information, the faster the review. Fields marked * are required.',
@@ -458,6 +472,12 @@ const messages = {
     'lookup.attachments': 'Attachments',
     'lookup.privacy': 'Your email is only used to match the record; it is never put in the URL or shown publicly.',
     'lookup.required': 'Please fill in both the bounty ID and email',
+    // Report details (submitter's own text, non-empty fields in description/steps/expected/actual order)
+    'lookup.reportContent': 'Report details',
+    'lookup.reportDescription': 'Description',
+    'lookup.reportSteps': 'Reproduction steps',
+    'lookup.reportExpected': 'Expected behavior',
+    'lookup.reportActual': 'Actual behavior',
     // Conversation and follow-up comment (2026-12-16)
     'lookup.comments': 'Conversation',
     'lookup.commentsEmpty': 'No messages yet',

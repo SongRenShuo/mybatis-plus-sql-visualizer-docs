@@ -93,6 +93,16 @@
         <p>{{ result.reviewNote }}</p>
       </div>
 
+      <!-- 报告内容：提交人正文，按描述/复现/预期/实际顺序仅展示非空字段；
+           统一走 renderRichText（escape-first），复用 .comment-content 的富文本样式 -->
+      <div v-if="reportFields.length" class="report-content">
+        <h4>{{ t('lookup.reportContent', locale) }}</h4>
+        <div v-for="field in reportFields" :key="field.key" class="report-field">
+          <span class="cell-label">{{ field.label }}</span>
+          <div class="comment-content" v-html="renderRichText(field.value)"></div>
+        </div>
+      </div>
+
       <div v-if="result.timeline && result.timeline.length" class="timeline">
         <h4>{{ t('lookup.timeline', locale) }}</h4>
         <div v-for="(entry, i) in result.timeline" :key="i" class="timeline-item">
@@ -168,7 +178,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { t, type Locale } from './i18n'
+import { t, type Locale, type MessageKey } from './i18n'
 import { formatDateTime } from '../feedback/dateTime'
 import { renderRichText } from '../feedback/richText.mjs'
 import {
@@ -213,6 +223,11 @@ interface LookupResult {
   rewardAmount: number
   currency: string
   reviewNote?: string | null
+  /** 提交人正文四字段：旧后端缺字段按 '' 兜底 */
+  description: string
+  reproduceSteps: string
+  expectedBehavior: string
+  actualBehavior: string
   createdAt: string
   reviewedAt?: string | null
   paidAt?: string | null
@@ -305,8 +320,35 @@ function normalizeComments(raw: unknown): LookupComment[] {
 
 function normalizeResult(raw: unknown): LookupResult {
   const src = (raw || {}) as LookupResult
-  return { ...src, comments: normalizeComments(src.comments) }
+  const text = (value: unknown) => (typeof value === 'string' ? value : '')
+  return {
+    ...src,
+    description: text(src.description),
+    reproduceSteps: text(src.reproduceSteps),
+    expectedBehavior: text(src.expectedBehavior),
+    actualBehavior: text(src.actualBehavior),
+    comments: normalizeComments(src.comments),
+  }
 }
+
+/** 提交人正文展示顺序：问题描述 / 复现步骤 / 预期行为 / 实际行为，空字段不渲染 */
+const REPORT_FIELDS: Array<{
+  key: 'description' | 'reproduceSteps' | 'expectedBehavior' | 'actualBehavior'
+  labelKey: MessageKey
+}> = [
+  { key: 'description', labelKey: 'lookup.reportDescription' },
+  { key: 'reproduceSteps', labelKey: 'lookup.reportSteps' },
+  { key: 'expectedBehavior', labelKey: 'lookup.reportExpected' },
+  { key: 'actualBehavior', labelKey: 'lookup.reportActual' },
+]
+
+const reportFields = computed(() => {
+  const r = result.value
+  if (!r) return []
+  return REPORT_FIELDS
+    .map(({ key, labelKey }) => ({ key, label: t(labelKey, props.locale), value: r[key] || '' }))
+    .filter((field) => field.value.trim() !== '')
+})
 
 interface LookupResponse {
   ok: boolean
@@ -921,7 +963,39 @@ async function submitComment() {
 </style>
 
 <style scoped>
-/* 沟通记录与补充评论（2026-12-16）：沿用组件库 token，深浅色自动跟随 */
+/* 报告内容与沟通记录：沿用组件库 token，深浅色自动跟随 */
+.report-content {
+  min-width: 0;
+  margin-top: 1.25rem;
+  padding-top: 14px;
+  border-top: 1px solid var(--ui-border);
+}
+
+.report-content h4 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ui-fg-muted);
+}
+
+.report-field {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-field);
+  background: var(--ui-surface-muted);
+}
+
+.report-field + .report-field {
+  margin-top: 8px;
+}
+
+.report-field .comment-content {
+  margin-top: 4px;
+}
+
 .bounty-comments {
   margin-top: 1.25rem;
   padding-top: 14px;
@@ -1155,7 +1229,11 @@ async function submitComment() {
 </style>
 
 <style scoped>
-/* 弹窗模式：结果卡已是浅底，沟通记录与表单退回同层白卡 */
+/* 弹窗模式：结果卡已是浅底，报告内容、沟通记录与表单退回同层白卡 */
+.bounty-lookup.embedded .report-field {
+  background: var(--ui-surface);
+}
+
 .bounty-lookup.embedded .comment-item {
   background: var(--ui-surface);
 }

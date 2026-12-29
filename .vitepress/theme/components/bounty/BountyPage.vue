@@ -52,6 +52,37 @@
       </KanbanBoard>
     </section>
 
+    <!-- 已公开案例：直接复用 loadStats() 的 /bounty/stats 响应，无数据时整块隐藏 -->
+    <section v-if="publicCases.length" class="flow-section cases-section">
+      <h2>{{ t('cases.title', locale) }}</h2>
+      <p class="section-sub">{{ t('cases.subtitle', locale) }}</p>
+      <ul class="cases-list">
+        <li v-for="item in publicCases" :key="item.postNo" class="case-item">
+          <a class="case-link" :href="caseHref(item.postNo)">
+            <span class="case-no">{{ item.postNo }}</span>
+            <span class="case-title">{{ item.title }}</span>
+            <span class="case-badges">
+              <span v-if="item.category" class="case-badge">
+                {{ categoryLabel(item.category, locale) }}
+              </span>
+              <span
+                v-if="item.statusLabel || item.status"
+                class="case-badge case-badge-status"
+                :style="{ '--badge-color': statusColor(item.status) }"
+              >
+                <span class="case-badge-dot" aria-hidden="true"></span>{{
+                  item.statusLabel || statusLabel(item.status, locale)
+                }}
+              </span>
+              <span v-if="item.releaseVersion" class="case-badge case-version">
+                v{{ item.releaseVersion }}
+              </span>
+            </span>
+          </a>
+        </li>
+      </ul>
+    </section>
+
     <!-- 提交报告弹窗 -->
     <UiModal
       v-if="showSubmit"
@@ -102,9 +133,12 @@ import { t, type Locale, type MessageKey } from './i18n'
 import {
   DEFAULT_POLICY,
   budgetNotice,
+  categoryLabel,
   formatMoney,
   normalizePolicy,
   normalizeStats,
+  statusColor,
+  statusLabel,
   type BountyPolicyData,
   type BountyStatsData,
 } from './bountyStatus'
@@ -122,6 +156,7 @@ const locale = computed<Locale>(() =>
 // 首屏先用默认策略（enabled=false）兜底；接口就绪后替换
 const policy = ref<BountyPolicyData>(fallbackPolicy())
 const stats = ref<BountyStatsData | null>(null)
+const publicCases = ref<PublicCase[]>([])
 const policyLoadFailed = ref(false)
 // 策略请求完成前不展示「暂停」，避免首屏先闪一句暂停提示
 const policyReady = ref(false)
@@ -176,12 +211,48 @@ async function loadPolicy() {
   }
 }
 
+interface PublicCase {
+  postNo: string
+  title: string
+  category: string
+  status: number
+  statusLabel: string
+  createdAt: string
+  releaseVersion: string
+}
+
+/** 已公开案例归一化：旧后端无 publicCases 字段时按 [] 兜底，整块隐藏 */
+function normalizePublicCases(raw: unknown): PublicCase[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .map((item) => {
+      const row = (item || {}) as Record<string, unknown>
+      return {
+        postNo: typeof row.postNo === 'string' ? row.postNo : '',
+        title: typeof row.title === 'string' ? row.title : '',
+        category: typeof row.category === 'string' ? row.category : '',
+        status: Number(row.status) || 0,
+        statusLabel: typeof row.statusLabel === 'string' ? row.statusLabel : '',
+        createdAt: typeof row.createdAt === 'string' ? row.createdAt : '',
+        releaseVersion: typeof row.releaseVersion === 'string' ? row.releaseVersion : '',
+      }
+    })
+    .filter((row) => row.postNo && row.title)
+}
+
+/** 与 BountyLookup.vue 的 feedbackHref 同口径：英文站加 /en 前缀 */
+function caseHref(postNo: string): string {
+  const prefix = locale.value === 'en' ? '/en' : ''
+  return `${prefix}/about/feedback?postNo=${encodeURIComponent(postNo)}`
+}
+
 async function loadStats() {
   try {
     const res = await fetch(`${props.apiBase}/bounty/stats`)
     const data = await res.json()
     if (data.code === 0 && data.data) {
       stats.value = normalizeStats(data.data)
+      publicCases.value = normalizePublicCases(data.data.publicCases)
     }
   } catch (err) {
     // 统计条保持「—」，不影响提交与查询
@@ -189,7 +260,6 @@ async function loadStats() {
   }
 }
 
-// 提交成功后只刷新聚合统计，策略无需重拉
 // 提交成功：编号记下来（成功卡的「查询进度」会预填），只刷新聚合统计
 function onSubmitted(submissionNo: string) {
   lastNo.value = submissionNo
@@ -379,6 +449,108 @@ const flowColumns = computed(() => {
   font-size: 13px;
   line-height: 1.7;
   color: var(--ui-fg-muted);
+}
+
+/* 已公开案例：与流程看板同宽同节奏，沿用组件库 token 跟随深浅色 */
+.cases-section {
+  padding-top: 3.5rem;
+}
+
+.cases-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.case-item {
+  min-width: 0;
+}
+
+.case-link {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  color: var(--ui-fg);
+  text-decoration: none;
+  transition: border-color 0.15s ease;
+}
+
+.case-link:hover {
+  border-color: var(--ui-border-strong);
+}
+
+.case-no {
+  font-family: var(--vp-font-family-mono, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ui-accent);
+  letter-spacing: 0.02em;
+}
+
+.case-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.case-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.case-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-muted);
+  color: var(--ui-fg-muted);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.case-badge-status {
+  background: color-mix(in srgb, var(--badge-color) 12%, var(--ui-surface));
+  color: var(--badge-color);
+}
+
+.case-badge-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.case-version {
+  font-family: var(--vp-font-family-mono, monospace);
+}
+
+@media (max-width: 767px) {
+  .cases-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .case-link {
+    transition: none;
+  }
 }
 
 @media (max-width: 767px) {
