@@ -46,6 +46,14 @@
 - **门禁与实测**：`npm run build` 全绿（70 URL 异常 0、geo fact-* 100/100）；`check-rich-text` 18/18；puppeteer 150 PASS / 0 FAIL（12 组视口 0 溢出、角标中英文与深浅色、同批 2 凭证 1/2 切换与方向键、抽屉/金额/键盘回归、旧后端兜底、外链拒绝）。
 - **本地 ego 夹具 v4**：注入真实 5 条同批金额 + 双脱敏凭证，桌面 1440 批次角标、群聊通报凭证 2/2、手机 390 三张截图已发用户；ego 空间 `bounty payout wall preview` 保留 p2。
 
-## 七、后续
+## 七、上线部署与线上复验（12:48 用户「可以 继续完成剩下的吧」）
 
-- 用户确认后上线部署 Worker（含 0035 / 0036 迁移）与 docs Pages，后台创建批次并上传两张脱敏样图审核，线上复验后再考虑 push。
+- **迁移**：`wrangler d1 migrations apply sql-visualizer-admin --remote` 应用 0035、0036 ✅。
+- **部署**：Worker `1ab028ca-be5a-41d2-ade7-2c1fb64a8d3a`；docs Pages `5bdc4f41`（`npm run build` 全绿，70 URL 异常 0，geo fact-* 100/100）。
+- **生产回填**：创建批次 `PAY-20261229-7D255BFD`（BB-0004~0008，totalAmount 2000 分，itemCount 5）；上传两张脱敏 PNG 并审核通过（proof id 1/2）。
+- **线上接口复验**：`GET /api/v1/bounty/stats`（经 `https://sql-visualizer.jvtools.cn/api/v1`）6 条，5 条 paid 共享 `proofUrl` 与 `proofUrls`（2 张）、`proofBatch={totalAmount:2000,itemCount:5}`，各自 `rewardAmount` 488/378×4；FR-0062 无金额无凭证；两张图片下载 200 `image/png`。
+- **线上 ego 复验**（`https://sql-visualizer.jvtools.cn/about/bounty`）：5 张「同批 5 项合并发放 · ¥20」角标、各自金额 ¥4.88 / 4×¥3.78、凭证缩略图 720×1420 加载正常；凭证大图 `1 / 2` → `2 / 2` 群聊通报切换正常；票据卡点击打开右侧抽屉、URL 保持 `/about/bounty`、详情标题匹配；手机 390 溢出 0；三张线上截图已发用户。
+
+## 八、后续
+
+- 未 push（待用户明确指令）。
