@@ -2567,7 +2567,7 @@ function openAiActivityDetail(idx: number): void {
 .db-drawer-jobs { margin-top: 14px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
 .db-drawer-jobs-cap { font-family: var(--mono); font-size: 10px; color: var(--faint); margin-bottom: 8px; }
 .db-drawer .db-job {
-  grid-template-columns: 16px 18px minmax(0, 1fr) 44px minmax(36px, 0.6fr) 54px 46px;
+  grid-template-columns: 16px 18px minmax(0, 1fr) 40px minmax(36px, 0.5fr) 60px 52px;
   grid-template-areas:
     "tog ico nm cnt trk dur det"
     "tm  tm  tm  tm  tm  tm  tm";
@@ -2636,10 +2636,10 @@ function openAiActivityDetail(idx: number): void {
     border-radius: 3px;
   }
   .db-job {
-    grid-template-columns: 16px 18px minmax(0, 1fr) 48px 46px;
+    grid-template-columns: 16px 18px minmax(0, 1fr) 60px 52px;
     grid-template-areas:
-      "tog ico nm dur det"
-      "trk trk trk cnt cnt"
+      "tog ico nm  nm  det"
+      "trk trk trk dur cnt"
       "tm  tm  tm  tm  tm";
     gap: 4px 6px;
     padding: 7px 6px;
