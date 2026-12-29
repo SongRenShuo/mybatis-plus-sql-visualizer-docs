@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useDevBoard } from '../../composables/useDevBoard'
 import {
   betaCardPoints,
+  buildConclusionMix,
   buildPipelineSteps,
   buildPipelineSummary,
   buildReleaseFlowModel,
@@ -20,6 +21,7 @@ import {
   formatShortDateTime,
   holdSummary,
   itemShortSummary,
+  jobStateText,
   lastPassRun,
   pipelineIdleText,
   runDetailPoints,
@@ -27,7 +29,11 @@ import {
   t,
   type CiRun,
   type DevelopmentItem,
+  type JobState,
+  type JobStepState,
   type Locale,
+  type PublicCiJob,
+  type PublicJobStep,
   type ReleaseCard,
   type ReleaseTick
 } from './devBoard'
@@ -156,8 +162,16 @@ const ciMeta = computed(() => {
 })
 
 const pipelineSummary = computed(() =>
-  buildPipelineSummary(data.value.ci, liveElapsedSec.value, locale.value)
+  buildPipelineSummary({ ...data.value.ci, recentRuns: recentRuns.value }, liveElapsedSec.value, locale.value)
 )
+const conclusionMix = computed(() => buildConclusionMix(recentRuns.value))
+/** 运行中取 ci.liveRun.jobs；空闲态取最近一次完成 run 的真实 jobs；字段缺失时优雅降级为空 */
+const activeJobs = computed<PublicCiJob[]>(() => {
+  const live = data.value.ci.liveRun
+  if (live?.jobs?.length) return live.jobs
+  return live ? [] : recentRuns.value[0]?.jobs || []
+})
+const maxJobDuration = computed(() => Math.max(1, ...activeJobs.value.map((j) => j.durationSec || 0)))
 
 function releaseSub(card: ReleaseCard | null): string {
   if (!card) return ''
@@ -176,9 +190,35 @@ function conclusionText(conclusion: string): string {
   return t('superseded', locale.value)
 }
 
-function barWidth(durationSec: number): string {
+function barWidth(durationSec: number, max = maxDuration.value): string {
   if (!durationSec || durationSec <= 0) return '0%'
-  return `${Math.max(6, Math.round((durationSec / maxDuration.value) * 100))}%`
+  return `${Math.max(6, Math.round((durationSec / Math.max(1, max)) * 100))}%`
+}
+
+function stepStateLabel(state: JobStepState): string {
+  return state === 'done'
+    ? t('stepDone', locale.value)
+    : state === 'in_progress'
+      ? t('stepRunning', locale.value)
+      : t('stepWaiting', locale.value)
+}
+
+function jobTone(state: JobState): DrawerDetail['tone'] {
+  if (state === 'done') return 'stable'
+  if (state === 'failure') return 'hold'
+  return state === 'in_progress' ? 'ci' : 'neutral'
+}
+
+const expandedJobs = ref<Record<string, boolean>>({})
+function jobKey(prefix: string, idx: number, name: string): string {
+  return `${prefix}-${idx}-${name}`
+}
+function isJobExpanded(prefix: string, idx: number, name: string): boolean {
+  return Boolean(expandedJobs.value[jobKey(prefix, idx, name)])
+}
+function toggleJob(prefix: string, idx: number, name: string): void {
+  const key = jobKey(prefix, idx, name)
+  expandedJobs.value = { ...expandedJobs.value, [key]: !expandedJobs.value[key] }
 }
 
 function releaseTimeLabel(tick: ReleaseTick): string {
@@ -250,13 +290,15 @@ interface DrawerRow {
   k: string
   v: string
 }
-type DrawerGroup = 'release' | 'run' | 'item'
+type DrawerGroup = 'release' | 'run' | 'item' | 'job'
 interface DrawerDetail {
   tag: string
   tone: 'stable' | 'beta' | 'ci' | 'hold' | 'neutral'
   title: string
   rows: DrawerRow[]
   points: string[]
+  jobs?: PublicCiJob[]
+  steps?: PublicJobStep[]
   group?: DrawerGroup
   index?: number
   liveElapsed?: boolean
@@ -264,9 +306,13 @@ interface DrawerDetail {
 
 const drawerOpen = ref(false)
 const detail = ref<DrawerDetail | null>(null)
+const drawerJobs = ref<PublicCiJob[]>([])
+const drawerDetailJobs = computed<PublicCiJob[]>(() => detail.value?.jobs || [])
+const drawerMaxJobDuration = computed(() => Math.max(1, ...drawerDetailJobs.value.map((j) => j.durationSec || 0)))
 
-function openDetail(d: DrawerDetail): void {
+function openDetail(d: DrawerDetail, jobs: PublicCiJob[] = []): void {
   detail.value = d
+  drawerJobs.value = jobs
   drawerOpen.value = true
 }
 
@@ -297,7 +343,9 @@ function navDisabled(delta: number): boolean {
       ? releaseTicks.value.length
       : cur.group === 'run'
         ? recentRuns.value.length
-        : drawerItems.value.length
+        : cur.group === 'job'
+          ? drawerJobs.value.length
+          : drawerItems.value.length
   return cur.index + delta < 0 || cur.index + delta >= len
 }
 
@@ -310,6 +358,8 @@ function navDetail(delta: number): void {
     openReleaseDetail(next)
   } else if (cur.group === 'run') {
     openRunDetail(cur.index + delta)
+  } else if (cur.group === 'job') {
+    openJobDetail(drawerJobs.value, cur.index + delta)
   } else {
     openItemDetail(cur.index + delta)
   }
@@ -409,6 +459,7 @@ function openCiCardDetail(): void {
       { k: t('kTtl', locale.value), v: t('drawerTtl', locale.value) }
     ],
     points: [t('drawerCiBoost', locale.value), t('drawerCiNote', locale.value)],
+    jobs: activeJobs.value,
     liveElapsed: Boolean(live)
   })
 }
@@ -438,6 +489,27 @@ function openStepDetail(idx: number): void {
   })
 }
 
+function openJobDetail(jobs: PublicCiJob[], idx: number): void {
+  const job = jobs[idx]
+  if (!job) return
+  openDetail({
+    tag: jobStateText(job.state, locale.value).toUpperCase(),
+    tone: jobTone(job.state),
+    title: `${t('drawerJobTitle', locale.value)} · ${job.name}`,
+    rows: [
+      { k: t('kName', locale.value), v: job.name },
+      { k: t('kState', locale.value), v: jobStateText(job.state, locale.value) },
+      { k: t('kStep', locale.value), v: job.stepTotal ? `${job.stepDone}/${job.stepTotal}` : '—' },
+      { k: t('kDuration', locale.value), v: formatDuration(job.durationSec, locale.value) || '—' },
+      { k: t('kSource', locale.value), v: t('drawerJobsSource', locale.value) }
+    ],
+    points: [],
+    steps: job.steps,
+    group: 'job',
+    index: idx
+  }, jobs)
+}
+
 function openRunDetail(idx: number): void {
   const run: CiRun | undefined = recentRuns.value[idx]
   if (!run) return
@@ -453,6 +525,7 @@ function openRunDetail(idx: number): void {
       ...(run.releaseVersion ? [{ k: t('kRelease', locale.value), v: run.releaseVersion }] : [])
     ],
     points: runDetailPoints(run, data.value.ci, locale.value),
+    jobs: run.jobs,
     group: 'run',
     index: idx
   })
@@ -609,7 +682,64 @@ function openFooterDetail(): void {
           <span class="db-meta">{{ ciMeta }}</span>
         </div>
         <div class="db-panel db-pipe">
-          <div v-if="pipelineSteps.length" class="db-steps-scroll">
+          <div v-if="activeJobs.length" class="db-jobs">
+            <div
+              v-for="(job, idx) in activeJobs"
+              :key="`job-pipe-${idx}-${job.name}`"
+              class="db-job-group"
+            >
+              <div
+                class="db-job"
+                :class="`st-${job.state}`"
+                :data-job="job.name"
+                @click="toggleJob('pipe', idx, job.name)"
+                @dblclick="openJobDetail(activeJobs, idx)"
+              >
+                <button
+                  type="button"
+                  class="db-job-toggle"
+                  :aria-expanded="isJobExpanded('pipe', idx, job.name)"
+                  :aria-label="isJobExpanded('pipe', idx, job.name) ? t('jobCollapse', locale) : t('jobExpand', locale)"
+                  @click.stop="toggleJob('pipe', idx, job.name)"
+                  @dblclick.stop
+                >{{ isJobExpanded('pipe', idx, job.name) ? '▾' : '▸' }}</button>
+                <span class="db-job-ico" :class="job.state" aria-hidden="true">
+                  <svg v-if="job.state === 'done'" viewBox="0 0 16 16" class="db-glyph"><path d="M3.2 8.4 6.4 11.6 12.8 4.6" /></svg>
+                  <svg v-else-if="job.state === 'failure'" viewBox="0 0 16 16" class="db-glyph"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" /></svg>
+                  <span v-else-if="job.state === 'in_progress'" class="db-job-pulse"></span>
+                  <span v-else>⊘</span>
+                </span>
+                <span class="db-job-nm">{{ job.name }}</span>
+                <span class="db-job-count">{{ job.stepTotal ? `${job.stepDone}/${job.stepTotal}` : '' }}</span>
+                <div class="db-job-track"><i :class="job.state" :style="{ width: barWidth(job.durationSec, maxJobDuration) }"></i></div>
+                <span class="db-job-dur">{{ formatDuration(job.durationSec, locale) }}</span>
+                <button
+                  type="button"
+                  class="db-job-detail"
+                  :aria-label="t('jobDetails', locale)"
+                  @click.stop="openJobDetail(activeJobs, idx)"
+                  @dblclick.stop
+                >{{ t('jobDetails', locale) }}</button>
+              </div>
+              <div v-if="isJobExpanded('pipe', idx, job.name) && job.steps.length" class="db-job-steps">
+                <div
+                  v-for="(step, sIdx) in job.steps"
+                  :key="`job-step-${sIdx}-${step.name}`"
+                  class="db-job-step"
+                  :class="`st-${step.state}`"
+                >
+                  <span class="db-job-step-ico" :class="step.state" aria-hidden="true">
+                    <svg v-if="step.state === 'done'" viewBox="0 0 16 16" class="db-glyph"><path d="M3.2 8.4 6.4 11.6 12.8 4.6" /></svg>
+                    <span v-else-if="step.state === 'in_progress'" class="db-job-pulse"></span>
+                    <span v-else>⊘</span>
+                  </span>
+                  <span class="db-job-step-nm">{{ step.name }}</span>
+                  <span class="db-job-step-st">{{ stepStateLabel(step.state) }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div v-else-if="pipelineSteps.length" class="db-steps-scroll">
             <div class="db-steps" :class="{ many: pipelineSteps.length > 5 }">
               <div
                 v-for="(step, idx) in pipelineSteps"
@@ -628,12 +758,17 @@ function openFooterDetail(): void {
             </div>
           </div>
           <div
-            v-else-if="!data.ci.liveRun"
+            v-if="!data.ci.liveRun"
             class="db-idle-line db-click"
             role="button"
             tabindex="0"
             @click="openCiCardDetail"
           ><i aria-hidden="true"></i>{{ idleLine }}</div>
+          <div v-if="conclusionMix.total" class="db-ci-stack" aria-hidden="true">
+            <i v-if="conclusionMix.success" class="g" :style="{ width: `${conclusionMix.success}%` }"></i>
+            <i v-if="conclusionMix.failure" class="f" :style="{ width: `${conclusionMix.failure}%` }"></i>
+            <i v-if="conclusionMix.superseded" class="s" :style="{ width: `${conclusionMix.superseded}%` }"></i>
+          </div>
           <div class="db-ci-sum">
             <span>{{ pipelineSummary.recent }}</span>
             <span v-if="pipelineSummary.live">{{ pipelineSummary.live }}</span>
@@ -647,13 +782,18 @@ function openFooterDetail(): void {
               tabindex="0"
               @click="openRunDetail(idx)"
             >
+              <span
+                class="db-run-ico"
+                :class="run.conclusion === 'success' ? 'ok' : run.conclusion === 'failure' ? 'fail' : 'sup'"
+                aria-hidden="true"
+              >{{ run.conclusion === 'success' ? '✓' : run.conclusion === 'failure' ? '✗' : '⊘' }}</span>
               <span class="db-run-nm">{{ run.name }}</span>
               <span
                 class="db-run-tag"
                 :class="run.conclusion === 'success' ? 'ok' : run.conclusion === 'failure' ? 'fail' : 'sup'"
               >{{ conclusionText(run.conclusion) }}</span>
               <div class="db-run-track">
-                <i :class="{ sup: run.conclusion === 'superseded' }" :style="{ width: barWidth(run.durationSec) }"></i>
+                <i :class="{ sup: run.conclusion === 'superseded', fail: run.conclusion === 'failure' }" :style="{ width: barWidth(run.durationSec) }"></i>
               </div>
               <span class="db-run-dur">{{ formatDuration(run.durationSec, locale) }}</span>
               <span class="db-run-date">{{ formatShortDateTime(run.createdAt, locale) }}<template v-if="run.releaseVersion"> · {{ run.releaseVersion }}</template></span>
@@ -668,6 +808,7 @@ function openFooterDetail(): void {
           <span class="db-meta">{{ releasesMeta }}</span>
         </div>
         <div class="db-panel db-flow">
+          <div class="db-flow-scroll">
           <svg
             class="db-flow-svg"
             viewBox="0 0 980 184"
@@ -729,6 +870,7 @@ function openFooterDetail(): void {
               fill="var(--faint)"
             >{{ releaseFlow.forkNote.text }}</text>
           </svg>
+          </div>
           <div class="db-release-strip">
             <button
               v-for="(tick, idx) in releaseTicks"
@@ -834,6 +976,82 @@ function openFooterDetail(): void {
         <ul v-if="detail?.points.length" class="db-dlist">
           <li v-for="(pt, idx) in detail.points" :key="`pt-${idx}`">{{ pt }}</li>
         </ul>
+        <div v-if="detail?.steps?.length" class="db-job-steps db-drawer-steps">
+          <div
+            v-for="(step, sIdx) in detail.steps"
+            :key="`drawer-step-${sIdx}-${step.name}`"
+            class="db-job-step"
+            :class="`st-${step.state}`"
+          >
+            <span class="db-job-step-ico" :class="step.state" aria-hidden="true">
+              <svg v-if="step.state === 'done'" viewBox="0 0 16 16" class="db-glyph"><path d="M3.2 8.4 6.4 11.6 12.8 4.6" /></svg>
+              <span v-else-if="step.state === 'in_progress'" class="db-job-pulse"></span>
+              <span v-else>⊘</span>
+            </span>
+            <span class="db-job-step-nm">{{ step.name }}</span>
+            <span class="db-job-step-st">{{ stepStateLabel(step.state) }}</span>
+          </div>
+        </div>
+        <div v-if="drawerDetailJobs.length" class="db-drawer-jobs">
+          <div class="db-drawer-jobs-cap">{{ t('drawerJobTitle', locale) }} · {{ drawerDetailJobs.length }}</div>
+          <div class="db-jobs">
+            <div
+              v-for="(job, idx) in drawerDetailJobs"
+              :key="`job-drawer-${idx}-${job.name}`"
+              class="db-job-group"
+            >
+              <div
+                class="db-job"
+                :class="`st-${job.state}`"
+                :data-job="job.name"
+                @click="toggleJob('drawer', idx, job.name)"
+                @dblclick="openJobDetail(drawerDetailJobs, idx)"
+              >
+                <button
+                  type="button"
+                  class="db-job-toggle"
+                  :aria-expanded="isJobExpanded('drawer', idx, job.name)"
+                  :aria-label="isJobExpanded('drawer', idx, job.name) ? t('jobCollapse', locale) : t('jobExpand', locale)"
+                  @click.stop="toggleJob('drawer', idx, job.name)"
+                  @dblclick.stop
+                >{{ isJobExpanded('drawer', idx, job.name) ? '▾' : '▸' }}</button>
+                <span class="db-job-ico" :class="job.state" aria-hidden="true">
+                  <svg v-if="job.state === 'done'" viewBox="0 0 16 16" class="db-glyph"><path d="M3.2 8.4 6.4 11.6 12.8 4.6" /></svg>
+                  <svg v-else-if="job.state === 'failure'" viewBox="0 0 16 16" class="db-glyph"><path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" /></svg>
+                  <span v-else-if="job.state === 'in_progress'" class="db-job-pulse"></span>
+                  <span v-else>⊘</span>
+                </span>
+                <span class="db-job-nm">{{ job.name }}</span>
+                <span class="db-job-count">{{ job.stepTotal ? `${job.stepDone}/${job.stepTotal}` : '' }}</span>
+                <div class="db-job-track"><i :class="job.state" :style="{ width: barWidth(job.durationSec, drawerMaxJobDuration) }"></i></div>
+                <span class="db-job-dur">{{ formatDuration(job.durationSec, locale) }}</span>
+                <button
+                  type="button"
+                  class="db-job-detail"
+                  :aria-label="t('jobDetails', locale)"
+                  @click.stop="openJobDetail(drawerDetailJobs, idx)"
+                  @dblclick.stop
+                >{{ t('jobDetails', locale) }}</button>
+              </div>
+              <div v-if="isJobExpanded('drawer', idx, job.name) && job.steps.length" class="db-job-steps">
+                <div
+                  v-for="(step, sIdx) in job.steps"
+                  :key="`djob-step-${sIdx}-${step.name}`"
+                  class="db-job-step"
+                  :class="`st-${step.state}`"
+                >
+                  <span class="db-job-step-ico" :class="step.state" aria-hidden="true">
+                    <svg v-if="step.state === 'done'" viewBox="0 0 16 16" class="db-glyph"><path d="M3.2 8.4 6.4 11.6 12.8 4.6" /></svg>
+                    <span v-else-if="step.state === 'in_progress'" class="db-job-pulse"></span>
+                    <span v-else>⊘</span>
+                  </span>
+                  <span class="db-job-step-nm">{{ step.name }}</span>
+                  <span class="db-job-step-st">{{ stepStateLabel(step.state) }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
         <div v-if="detail?.group" class="db-dnav">
           <button type="button" :disabled="navDisabled(-1)" @click="navDetail(-1)">{{ t('drawerPrev', locale) }}</button>
           <button type="button" :disabled="navDisabled(1)" @click="navDetail(1)">{{ t('drawerNext', locale) }}</button>
@@ -864,6 +1082,9 @@ function openFooterDetail(): void {
   --blue-line: rgba(31, 118, 210, 0.48);
   --rose: #c06572;
   --rose-soft: rgba(192, 101, 114, 0.08);
+  --red: #c23b4b;
+  --red-soft: rgba(194, 59, 75, 0.08);
+  --red-line: rgba(194, 59, 75, 0.48);
   --sup-bar: #9db9cf;
   --grid: rgba(20, 40, 45, 0.06);
   --drawer-mask: rgba(15, 30, 35, 0.08);
@@ -901,6 +1122,9 @@ function openFooterDetail(): void {
   --blue-line: rgba(116, 190, 255, 0.48);
   --rose: #e58b96;
   --rose-soft: rgba(229, 139, 150, 0.1);
+  --red: #f0717f;
+  --red-soft: rgba(240, 113, 127, 0.12);
+  --red-line: rgba(240, 113, 127, 0.5);
   --sup-bar: #4a6a80;
   --grid: rgba(255, 255, 255, 0.042);
   --drawer-mask: rgba(0, 0, 0, 0.22);
@@ -1099,6 +1323,178 @@ function openFooterDetail(): void {
 .db-idle-line i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); flex: 0 0 auto; }
 .db-idle-line:hover { color: var(--ink); }
 
+/* GitHub Actions 风格 jobs 列表：自绘圆标、步骤进度、耗时条与可展开步骤时间线 */
+.db-jobs { display: grid; gap: 3px; margin-bottom: 16px; }
+.db-job-group { min-width: 0; }
+.db-job {
+  display: grid;
+  grid-template-columns: 18px 20px minmax(120px, 1.5fr) 62px minmax(70px, 1fr) 76px 68px;
+  grid-template-areas: "tog ico nm cnt trk dur det";
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  background: var(--panel-2);
+  font-size: 11px;
+  cursor: pointer;
+  min-width: 0;
+}
+.db-job:hover { border-color: var(--green-line); }
+.db-job-toggle {
+  grid-area: tog;
+  border: 0;
+  background: transparent;
+  color: var(--faint);
+  padding: 0;
+  width: 18px;
+  height: 20px;
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1;
+}
+.db-job-toggle:hover { color: var(--ink); }
+.db-job-ico, .db-job-step-ico, .db-run-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+.db-job-ico { grid-area: ico; }
+.db-glyph { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.db-job-ico.done, .db-job-step-ico.done, .db-run-ico.ok {
+  color: var(--green);
+  background: var(--green-soft);
+  border: 1px solid var(--green-line);
+}
+.db-job-ico.failure, .db-run-ico.fail {
+  color: var(--red);
+  background: var(--red-soft);
+  border: 1px solid var(--red-line);
+}
+.db-job-ico.in_progress, .db-job-step-ico.in_progress {
+  color: var(--blue);
+  background: var(--blue-soft);
+  border: 1px solid var(--blue);
+}
+.db-job-ico.waiting, .db-job-step-ico.waiting, .db-run-ico.sup {
+  color: var(--faint);
+  background: var(--line-soft);
+  border: 1px solid var(--line);
+}
+.db-job-pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--blue);
+  animation: db-pulse 1.4s ease-in-out infinite;
+}
+@keyframes db-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.65); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .db-job-pulse { animation: none; }
+}
+.db-job-nm {
+  grid-area: nm;
+  color: var(--ink);
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.db-job-count {
+  grid-area: cnt;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+.db-job-track {
+  grid-area: trk;
+  height: 8px;
+  background: var(--line-soft);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.db-job-track > i { display: block; height: 100%; background: var(--green); opacity: 0.8; }
+.db-job-track > i.in_progress { background: var(--blue); opacity: 0.9; }
+.db-job-track > i.failure { background: var(--red); opacity: 0.9; }
+.db-job-track > i.waiting { background: var(--sup-bar); opacity: 0.55; }
+.db-job-dur {
+  grid-area: dur;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+.db-job-detail {
+  grid-area: det;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 3px;
+  padding: 2px 5px;
+  font-size: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.db-job-detail:hover { border-color: var(--green-line); color: var(--ink); }
+.db-job-steps {
+  position: relative;
+  margin: 2px 0 6px;
+  padding: 4px 0 4px 44px;
+  border-left: 0;
+}
+.db-job-steps::before {
+  content: "";
+  position: absolute;
+  left: 28px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: var(--line);
+}
+.db-job-step {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 10.5px;
+}
+.db-job-step-ico {
+  width: 16px;
+  height: 16px;
+  font-size: 9px;
+}
+.db-job-step-nm { color: var(--ink); overflow-wrap: anywhere; }
+.db-job-step.st-waiting .db-job-step-nm { color: var(--muted); }
+.db-job-step-st { font-family: var(--mono); font-size: 9.5px; color: var(--faint); white-space: nowrap; }
+.db-job-step.st-in_progress .db-job-step-st { color: var(--blue); }
+.db-job-step.st-done .db-job-step-st { color: var(--green); }
+
+.db-ci-stack {
+  display: flex;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--line-soft);
+  margin-top: 10px;
+}
+.db-ci-stack > i { display: block; height: 100%; }
+.db-ci-stack > i.g { background: var(--green); opacity: 0.8; }
+.db-ci-stack > i.f { background: var(--red); opacity: 0.8; }
+.db-ci-stack > i.s { background: var(--sup-bar); opacity: 0.55; }
+
 .db-ci-sum {
   border-top: 1px solid var(--line-soft);
   padding: 9px 0 10px;
@@ -1113,13 +1509,16 @@ function openFooterDetail(): void {
 .db-runs { border-top: 1px solid var(--line-soft); padding-top: 11px; display: grid; gap: 9px; }
 .db-run {
   display: grid;
-  grid-template-columns: 152px 58px minmax(0, 1fr) 90px 148px;
+  grid-template-columns: 20px 152px 58px minmax(0, 1fr) 90px 148px;
+  grid-template-areas: "ico nm tag trk dur date";
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   font-size: 11px;
 }
-.db-run-nm { color: var(--ink); overflow-wrap: anywhere; }
+.db-run-ico { grid-area: ico; }
+.db-run-nm { grid-area: nm; color: var(--ink); overflow-wrap: anywhere; }
 .db-run-tag {
+  grid-area: tag;
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 3px;
@@ -1127,11 +1526,12 @@ function openFooterDetail(): void {
   white-space: nowrap;
 }
 .db-run-tag.ok { color: var(--green); background: var(--green-soft); border: 1px solid var(--green-line); }
-.db-run-tag.fail { color: var(--amber); background: var(--amber-soft); border: 1px solid var(--amber-line); }
+.db-run-tag.fail { color: var(--red); background: var(--red-soft); border: 1px solid var(--red-line); }
 .db-run-tag.sup { color: var(--faint); background: var(--line-soft); border: 1px solid var(--line); }
-.db-run-track { height: 8px; background: var(--line-soft); border-radius: 3px; overflow: hidden; }
+.db-run-track { grid-area: trk; height: 8px; background: var(--line-soft); border-radius: 3px; overflow: hidden; }
 .db-run-track > i { display: block; height: 100%; background: var(--green); opacity: 0.75; }
 .db-run-track > i.sup { background: var(--sup-bar); opacity: 1; }
+.db-run-track > i.fail { background: var(--red); opacity: 0.9; }
 .db-run:hover .db-run-track > i { opacity: 1; }
 .db-run-dur, .db-run-date {
   font-family: var(--mono);
@@ -1140,9 +1540,11 @@ function openFooterDetail(): void {
   font-size: 10px;
   white-space: nowrap;
 }
-.db-run-date { color: var(--faint); }
+.db-run-dur { grid-area: dur; }
+.db-run-date { grid-area: date; color: var(--faint); }
 
-.db-flow { padding: 8px 24px 14px; }
+.db-flow { padding: 8px 24px 14px; min-width: 0; }
+.db-flow-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .db-flow-svg { width: 100%; height: auto; display: block; }
 .db-flow-node { cursor: pointer; }
 .db-flow-txt { font-family: var(--mono); font-size: 11px; }
@@ -1312,6 +1714,19 @@ function openFooterDetail(): void {
 .db-dk { color: var(--faint); font-family: var(--mono); font-size: 10px; }
 .db-dv { color: var(--ink); line-height: 1.6; overflow-wrap: anywhere; }
 .db-dlist { margin: 10px 0 0; padding-left: 16px; color: var(--muted); font-size: 11.5px; line-height: 1.7; }
+.db-drawer-steps { margin-top: 12px; padding-left: 34px; }
+.db-drawer-steps::before { left: 18px; }
+.db-drawer-jobs { margin-top: 14px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
+.db-drawer-jobs-cap { font-family: var(--mono); font-size: 10px; color: var(--faint); margin-bottom: 8px; }
+.db-drawer .db-job {
+  grid-template-columns: 16px 18px minmax(0, 1fr) 44px minmax(36px, 0.6fr) 54px 46px;
+  gap: 5px;
+  padding: 6px 5px;
+  font-size: 10.5px;
+}
+.db-drawer .db-job-detail { padding: 2px 3px; font-size: 9px; }
+.db-drawer .db-job-steps { padding-left: 34px; }
+.db-drawer .db-job-steps::before { left: 18px; }
 .db-dnav { margin-top: 16px; padding-top: 11px; border-top: 1px solid var(--line); display: flex; gap: 8px; }
 .db-dnav button {
   flex: 1;
@@ -1337,9 +1752,26 @@ function openFooterDetail(): void {
   .db-short { display: block; white-space: nowrap; }
   .db-steps.many .db-step-node { flex: 0 0 64px; }
   .db-steps.many::before { left: 32px; right: 32px; }
-  .db-run { grid-template-columns: minmax(0, 1fr) 56px 86px; }
-  .db-run-track, .db-run-date { display: none; }
-  .db-flow-svg { display: none; }
+  .db-pipe { padding: 16px 14px 14px; }
+  .db-job {
+    grid-template-columns: 16px 18px minmax(0, 1fr) 48px 46px;
+    grid-template-areas:
+      "tog ico nm dur det"
+      "trk trk trk cnt cnt";
+    gap: 5px 6px;
+    padding: 7px 6px;
+  }
+  .db-job-detail { padding: 2px 4px; font-size: 9.5px; }
+  .db-job-steps { padding-left: 34px; }
+  .db-job-steps::before { left: 20px; }
+  .db-run {
+    grid-template-columns: 20px minmax(0, 1fr) 62px 76px;
+    grid-template-areas: "ico nm trk dur";
+    gap: 8px;
+  }
+  .db-run-tag, .db-run-date { display: none; }
+  .db-flow { padding: 8px 12px 14px; }
+  .db-flow-svg { width: 100%; min-width: 620px; height: auto; display: block; }
   .db-release-strip {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
