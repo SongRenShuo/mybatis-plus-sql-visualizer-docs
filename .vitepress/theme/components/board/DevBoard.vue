@@ -487,6 +487,8 @@ interface DrawerDetail {
   title: string
   rows: DrawerRow[]
   points: string[]
+  /** 紧凑竖排时间线（仅时间点，AI 活动用） */
+  timeline?: string[]
   jobs?: PublicCiJob[]
   steps?: PublicJobStep[]
   group?: DrawerGroup
@@ -797,22 +799,29 @@ function openFooterDetail(): void {
   })
 }
 
-/** AI 中性详情抽屉：仅展示白名单代号/中性枚举/纯数字/相对时间与口径说明，无任务原文 */
+/** AI 中性详情抽屉：工作区全称 + 状态/活动/子任务/角色/开始与时长/上次活动/更新时间 + 最近活动时间线；
+ *  仅白名单代号、中性枚举、纯数字、脱敏任务一句话与时间点，绝无任务原文、路径、编号、分支与 commit */
 function openAiActivityDetail(idx: number): void {
   const row = aiActivityRows.value[idx]
   if (!row) return
   openDetail({
     tag: t('aiDrawerTag', locale.value),
     tone: row.item.state === 'running' ? 'ci' : 'neutral',
-    title: `${row.workspace} · ${row.activity}`,
+    title: row.workspaceFull,
     rows: [
       { k: t('kWorkspace', locale.value), v: row.workspace },
-      { k: t('kActivity', locale.value), v: row.activity },
       { k: t('kState', locale.value), v: row.state },
+      { k: t('kActivity', locale.value), v: row.activity },
+      ...(row.taskLine ? [{ k: t('kTask', locale.value), v: row.taskLine }] : []),
       ...(row.countRaw ? [{ k: t('kSubtasks', locale.value), v: row.countRaw }] : []),
-      { k: t('kUpdated', locale.value), v: row.time },
+      ...(row.rolesText ? [{ k: t('kRoles', locale.value), v: row.rolesText }] : []),
+      ...(row.startedAtText ? [{ k: t('kStarted', locale.value), v: row.startedAtText }] : []),
+      ...(row.durationText ? [{ k: t('kDuration', locale.value), v: row.durationText }] : []),
+      { k: t('kLastActivity', locale.value), v: row.updatedAtText },
+      { k: t('kDataUpdated', locale.value), v: formatDateTime(data.value.generatedAt, locale.value) },
       { k: t('kSource', locale.value), v: t('aiDrawerSource', locale.value) }
     ],
+    timeline: row.recentTexts,
     points: [t('aiDrawerPolicy', locale.value)]
   })
 }
@@ -886,6 +895,43 @@ function openAiActivityDetail(idx: number): void {
           </div>
         </div>
       </div>
+
+      <section v-if="aiActivityRows.length" class="db-section" data-ai-activity-section>
+        <div class="db-sec-head">
+          <h2>{{ t('aiTitle', locale) }}</h2>
+          <span class="db-meta">{{ aiActivityMeta }}</span>
+        </div>
+        <div class="db-panel db-ai-strip" data-ai-strip>
+          <div
+            v-for="(row, idx) in aiActivityRows"
+            :key="row.item.workspace"
+            class="db-ai-row db-click"
+            role="button"
+            tabindex="0"
+            :data-ai-workspace="row.item.workspace"
+            @click="openAiActivityDetail(idx)"
+            @keydown.enter.prevent="openAiActivityDetail(idx)"
+            @keydown.space.prevent="openAiActivityDetail(idx)"
+          >
+            <span class="db-ai-top">
+              <span class="db-ai-dot" :class="`st-${row.item.state}`" aria-hidden="true"></span>
+              <b class="db-ai-ws">{{ row.workspace }}</b>
+              <span class="db-ai-sep" aria-hidden="true">·</span>
+              <span class="db-ai-act">{{ row.activity }}</span>
+            </span>
+            <span v-if="row.taskLine" class="db-ai-task">{{ row.taskLine }}</span>
+            <span v-if="row.rolesText" class="db-ai-roles">{{ row.rolesText }}</span>
+            <span class="db-ai-foot">
+              <span class="db-ai-side">
+                <span v-if="row.count" class="db-ai-count">{{ row.count }}</span>
+                <span v-if="row.count && row.durationText" class="db-ai-sep" aria-hidden="true">·</span>
+                <span v-if="row.durationText" class="db-ai-dur">{{ row.durationText }}</span>
+              </span>
+              <span class="db-ai-time">{{ row.time }}</span>
+            </span>
+          </div>
+        </div>
+      </section>
 
       <section v-if="graphModel && ciGraph" class="db-section" data-graph-section :data-ci-view="ciView">
         <div class="db-sec-head">
@@ -1246,40 +1292,6 @@ function openAiActivityDetail(idx: number): void {
         </div>
       </section>
 
-      <section v-if="aiActivityRows.length" class="db-section" data-ai-activity-section>
-        <div class="db-sec-head">
-          <h2>{{ t('aiTitle', locale) }}</h2>
-          <span class="db-meta">{{ aiActivityMeta }}</span>
-        </div>
-        <div class="db-panel db-ai-strip" data-ai-strip>
-          <div
-            v-for="(row, idx) in aiActivityRows"
-            :key="row.item.workspace"
-            class="db-ai-row db-click"
-            role="button"
-            tabindex="0"
-            :data-ai-workspace="row.item.workspace"
-            @click="openAiActivityDetail(idx)"
-            @keydown.enter.prevent="openAiActivityDetail(idx)"
-            @keydown.space.prevent="openAiActivityDetail(idx)"
-          >
-            <span class="db-ai-dot" :class="`st-${row.item.state}`" aria-hidden="true"></span>
-            <span class="db-ai-main">
-              <b class="db-ai-ws">{{ row.workspace }}</b>
-              <span class="db-ai-sep" aria-hidden="true">·</span>
-              <span class="db-ai-act">{{ row.activity }}</span>
-            </span>
-            <span class="db-ai-side">
-              <template v-if="row.count">
-                <span class="db-ai-count">{{ row.count }}</span>
-                <span class="db-ai-sep" aria-hidden="true">·</span>
-              </template>
-              <span class="db-ai-time">{{ row.time }}</span>
-            </span>
-          </div>
-        </div>
-      </section>
-
       <section class="db-section">
         <div class="db-sec-head">
           <h2>{{ t('releasesTitle', locale) }}</h2>
@@ -1454,6 +1466,14 @@ function openAiActivityDetail(idx: number): void {
         <ul v-if="detail?.points.length" class="db-dlist">
           <li v-for="(pt, idx) in detail.points" :key="`pt-${idx}`">{{ pt }}</li>
         </ul>
+        <div v-if="detail?.timeline?.length" class="db-drawer-tl" data-ai-timeline>
+          <div class="db-drawer-tl-cap">{{ t('aiTimelineCap', locale) }} · {{ detail.timeline.length }}</div>
+          <ul class="db-drawer-tl-list">
+            <li v-for="(point, idx) in detail.timeline" :key="`tl-${idx}`">
+              <i aria-hidden="true"></i><span>{{ point }}</span>
+            </li>
+          </ul>
+        </div>
         <div v-if="detail?.steps?.length" class="db-job-steps db-drawer-steps">
           <div
             v-for="(step, sIdx) in detail.steps"
@@ -2252,25 +2272,25 @@ function openAiActivityDetail(idx: number): void {
 .db-run-dur { grid-area: dur; }
 .db-run-date { grid-area: date; color: var(--faint); }
 
-/* AI 中性活动条带：1px 细线低饱和，仅白名单代号 + 中性枚举 + 纯数字 + 相对时间 */
+/* AI 中性活动条带：1px 细线低饱和，白名单代号 + 中性枚举 + 脱敏任务一句话 + 角色分布 + 时长 + 相对时间 */
 .db-ai-strip {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 1px;
   min-width: 0;
-  background: var(--panel);
+  overflow: hidden;
+  background: var(--line-soft);
 }
 .db-ai-row {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
   padding: 10px 12px;
-  border-right: 1px solid var(--line-soft);
+  background: var(--panel);
   font-size: 11px;
-  line-height: 1.5;
+  line-height: 1.45;
 }
-.db-ai-row:last-child { border-right: 0; }
 .db-ai-row:hover { background: var(--panel-2); }
 .db-ai-dot {
   width: 6px;
@@ -2282,8 +2302,8 @@ function openAiActivityDetail(idx: number): void {
 .db-ai-dot.st-running { background: var(--blue); }
 .db-ai-dot.st-idle { background: var(--green); opacity: 0.72; }
 .db-ai-dot.st-offline { background: transparent; border: 1px solid var(--faint); }
-.db-ai-main {
-  display: inline-flex;
+.db-ai-top {
+  display: flex;
   align-items: center;
   gap: 5px;
   min-width: 0;
@@ -2292,17 +2312,50 @@ function openAiActivityDetail(idx: number): void {
 .db-ai-ws { color: var(--ink); font-weight: 600; }
 .db-ai-act { color: var(--muted); }
 .db-ai-sep { color: var(--faint); }
+.db-ai-task {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.db-ai-roles {
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.db-ai-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
 .db-ai-side {
   display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: auto;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  flex-wrap: wrap;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--faint);
+}
+.db-ai-count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.db-ai-dur { color: var(--muted); white-space: nowrap; }
+.db-ai-time {
   font-family: var(--mono);
   font-size: 10px;
   color: var(--faint);
   white-space: nowrap;
 }
-.db-ai-count { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .db-flow { padding: 8px 24px 14px; min-width: 0; }
 .db-flow-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -2477,6 +2530,43 @@ function openAiActivityDetail(idx: number): void {
 .db-dv { color: var(--ink); line-height: 1.6; overflow-wrap: anywhere; }
 .db-dlist { margin: 10px 0 0; padding-left: 16px; color: var(--muted); font-size: 11.5px; line-height: 1.7; }
 .db-drawer-steps { margin-top: 12px; padding-left: 34px; }
+.db-drawer-tl { margin-top: 12px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
+.db-drawer-tl-cap { font-family: var(--mono); font-size: 10px; color: var(--faint); margin-bottom: 8px; }
+.db-drawer-tl-list { list-style: none; margin: 0; padding: 0 0 0 10px; }
+.db-drawer-tl-list li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 4px 10px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.db-drawer-tl-list li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line-soft);
+}
+.db-drawer-tl-list li:first-child::before { top: 50%; }
+.db-drawer-tl-list li:last-child::before { bottom: 50%; }
+.db-drawer-tl-list li > i {
+  position: absolute;
+  left: -2.5px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  background: var(--panel);
+  border: 1px solid var(--blue);
+}
 .db-drawer-steps::before { left: 18px; }
 .db-drawer-jobs { margin-top: 14px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
 .db-drawer-jobs-cap { font-family: var(--mono); font-size: 10px; color: var(--faint); margin-bottom: 8px; }
@@ -2581,26 +2671,22 @@ function openAiActivityDetail(idx: number): void {
   .db-rs-node { flex: none; min-width: 0; padding: 9px 2px 6px; }
   .db-rs-node::before { display: none; }
   .db-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* AI 条带：桌面 5 列 → 平板 3 列 → 手机 2 列 → 超窄 1 列；末卡跨列补满，避免空格与换行挤压 */
+@media (max-width: 860px) and (min-width: 561px) {
+  .db-ai-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .db-ai-row:last-child:nth-child(3n + 2) { grid-column: span 2; }
+}
+@media (max-width: 560px) and (min-width: 381px) {
   .db-ai-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .db-ai-row { border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
-  .db-ai-row:nth-child(2n) { border-right: 0; }
-  .db-ai-row:last-child { border-bottom: 0; }
+  .db-ai-row:last-child:nth-child(odd) { grid-column: span 2; }
+}
+@media (max-width: 380px) {
+  .db-ai-strip { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) {
   .db-wrap { padding-left: 16px; padding-right: 16px; }
   .db-board { grid-template-columns: 1fr; }
-  .db-ai-strip { grid-template-columns: 1fr; }
-  .db-ai-row {
-    display: grid;
-    grid-template-columns: 8px minmax(0, 1fr);
-    align-items: center;
-    gap: 2px 7px;
-    padding: 9px 12px;
-    border-right: 0;
-  }
-  .db-ai-row:nth-child(2n) { border-right: 0; }
-  .db-ai-dot { grid-column: 1; grid-row: 1 / 3; }
-  .db-ai-main { grid-column: 2; grid-row: 1; }
-  .db-ai-side { grid-column: 2; grid-row: 2; margin-left: 0; }
+  .db-ai-row { padding: 9px 10px; }
 }
 </style>
