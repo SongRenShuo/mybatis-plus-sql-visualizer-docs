@@ -1,8 +1,8 @@
-# T-CommunityAutomationBacklog：社区与需求池自动化候选立项（只立项，不实施）
+# T-CommunityAutomationBacklog：社区与需求池自动化候选立项与实施
 
 - **立项日**：2026-12-29 13:34（Asia/Shanghai）
-- **触发**：用户「还有 我看github的ci已经跑完了 官网也更新了 但是最终的效果怎么不一样」→ 查明采集时间差后，问「还有 我看下还有哪些功能或者内容可以做成自动化的」，并要求「处理中 FR 长期无进展提醒 展开说下，然后其他还能自动化的 先立项」。
-- **状态**：**只立项不实施**。候选 0「处理中 FR 长期无进展提醒」已于 2026-12-29 13:49（Asia/Shanghai）用户确认「是管理后台的提醒…可以立项」→ **✅ 已拍板立项（待开工令）**；其余 5 项仍待逐项拍板。本文档只定契约、门禁、验收与红线，不实施。
+- **触发**：用户「还有 我看github的ci已经跑完了 官网也更新了 但是最终的效果怎么不一样」→ 查明采集时间差后，问「还有 我看下还有哪些功能或者内容可以做成自动化的」，并要求「处理中 FR 长期无进展提醒 展开说下，然后其他还能自动化的 先立项」；13:49 确认候选 0 属管理后台提醒可立项；13:51 用户「先把几个仓库全部推送下 然后派多个子智能体并行实施开发计划所有内容」。
+- **状态**：**✅ 6 项已并行实施并上线复验**（候选 0 + C1~C5），本轮新提交待用户明确指令后 push。
 
 ## 一、现状取证
 
@@ -85,3 +85,19 @@ fb_posts(status=2, is_deleted=0)
 - 不自动改 `visible`、不自动扣悬赏预算、不自动改 `update/update.json`；
 - 看板继续不读仓内 `CHANGELOG.md` / `docs/变更记录.md` / 开发计划，只读公开产物与意图清单；
 - 所有新增建议只进 `buildAdminBoard`，公开载荷严格白名单隔离。
+
+## 七、实施与上线复验读数（13:51–14:23）
+
+三路并行（每仓一条 lane，写集互斥）：
+
+| 仓 | commit | 内容 | 门禁 |
+|---|---|---|---|
+| admin | `94aad689` / `e4070282` / `6672cb25` / `9f85123` / `677b016a` / `727a7a4b` / `bf03bad` | 候选 0（`buildFrStaleHints` + `inProgressActivity` + `maintenance.fr_stale_days`）、C1（`buildReleaseVersionHints` + `adoptReleaseVersionHint`）、C2（`buildBountyPrescreenHints`）、C3（`notification-auto-retry` 每日限时补发）、C4（`promote` 原子回写 `post_no` + 公开白名单 `hasBounty`/`bountyNo`）、误报修复 | 116 文件 / 1277 例五门禁全绿，逐项反向恰红恢复 |
+| docs | `3b13bf6` | C4 前端 `BountyBadge.vue`、需求池列表/详情徽标、悬赏查询弹窗关联 FR 改右侧抽屉、`?no=BB-\d{1,4}` 深链 | `npm run build` 全绿（70 URL 异常 0 / geo 100/100）、`check-rich-text` 18/18、ego 本地与线上 1440/390 0 溢出 |
+| 主仓 | `03f0d499` | C5 `dev-support/gen-doc-drafts.py`（只读幂等、`--self-test` 6 组、7 类敏感串拦截、草稿仅 `.local/doc-drafts/`） | 自测 6 组全绿、既有 check 脚本全绿 |
+
+**线上复验与误报修复**：
+- Worker `5cc6552c` → 部署后发现 `pending_release` 给 4 条「规划中」方向误报（master CI 成功即推「待发版」）；收紧为仅 `开发中 / 内测 Beta` 才推，补「规划中不误报」断言与反向恰红，提交 `bf03bad` 并重部署 Worker `eb9ec9d3`；docs Pages `480d9643`。
+- 最终线上 `POST /api/v1/admin/dev-board/sync`：`stale=false`、`calls=8`、`sources.intent=ok`；后台 `reviewHints` 仅 1 条真实提醒 `FR-0045 处理中已 60 天无官方状态/回复`（FR-0064 因 12/29 刚补官方回复不误报）；公开载荷 `reviewHints` 不存在，`stale=false`。
+- 公开需求池 6 条悬赏关联帖均带 `hasBounty=true` 与 `bountyNo`（BB-0004~0009），无金额/邮箱/单号字段；线上 ego 复验 6 枚「Bug 悬赏BB-xxxx」徽标、href `/about/bounty?no=BB-xxxx`、1440/390 0 溢出，截图已发用户。
+- 本轮新提交均本地提交，**未 push**（待用户明确指令）。
