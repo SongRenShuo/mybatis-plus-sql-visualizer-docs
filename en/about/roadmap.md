@@ -1,11 +1,18 @@
 ---
 title: Roadmap
-description: "Roadmap for MyBatis SQL Visualizer: a second batch of ORMs, JPA derived-query gaps, large Wrapper chain performance, console log capture absorption, paused directions, plus the full list of shipped features."
+description: "Roadmap for MyBatis SQL Visualizer: pending-release fixes and upstream follow-up, a second batch of ORMs, JPA derived-query gaps, large Wrapper chain performance, console log capture absorption, paused directions, plus the full list of shipped features."
 ---
 
 # Roadmap
 
 What's shipped and what's next. Per-feature details live in [Features](/en/features/wrapper-preview); full per-release notes are in the [Changelog](./changelog).
+
+## Pending release / Follow-up
+
+| Area | Notes |
+| --- | --- |
+| Pending-release fix batch (FR-0065 / BB-0010) | Quoted primary-key matching in rollback SQL and the MCP optional-parameter omission failure have landed on master with CI green; awaiting the next release |
+| Injection-file invalidation PluginException follow-up (FR-0064) | IJPL-266173 is Fixed (PR #4769); awaiting a public JetBrains build for re-verification; awaiting upstream release |
 
 ## Planned
 

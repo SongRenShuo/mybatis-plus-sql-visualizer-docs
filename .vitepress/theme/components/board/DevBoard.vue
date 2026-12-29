@@ -429,7 +429,8 @@ function selectRelease(idx: number): void {
   if (tick) selectedVersion.value = tick.version
 }
 
-const STAGE_ORDER = ['规划中', '开发中', '内测 Beta', '已发布'] as const
+const STAGE_ORDER = ['规划中', '开发中', '内测 Beta', '待发版', '已发布'] as const
+const RELEASED_COL_IDX = STAGE_ORDER.indexOf('已发布')
 const stageColumns = computed(() =>
   STAGE_ORDER.map((stage) => {
     const meta = stageMeta(stage, locale.value)
@@ -441,7 +442,7 @@ const stageColumns = computed(() =>
     }
   })
 )
-const releasedHidden = computed(() => Math.max(0, stageColumns.value[3].items.length - 1))
+const releasedHidden = computed(() => Math.max(0, stageColumns.value[RELEASED_COL_IDX].items.length - 1))
 const holdItems = computed(() => data.value.inDevelopment.filter((item) => item.stage === '暂停或延期'))
 const visibleItems = computed(() =>
   stageColumns.value.map((col) => (col.stage === '已发布' ? col.items.slice(0, 1) : col.items))
@@ -458,7 +459,7 @@ function itemIndex(item: DevelopmentItem): number {
 const devMeta = computed(() => {
   const parts = stageColumns.value.map((col) => `${col.label} ${col.items.length}`)
   if (releasedHidden.value > 0) {
-    parts[3] += `（${fmt('releasedShown', locale.value, releasedHidden.value)}）`
+    parts[RELEASED_COL_IDX] += `（${fmt('releasedShown', locale.value, releasedHidden.value)}）`
   }
   parts.push(`${t('pauseShort', locale.value)} ${holdItems.value.length}`)
   return parts.join(' · ')
@@ -1499,6 +1500,9 @@ function openFooterDetail(): void {
   --blue: #1f76d2;
   --blue-soft: rgba(31, 118, 210, 0.08);
   --blue-line: rgba(31, 118, 210, 0.48);
+  --violet: #7c4dc4;
+  --violet-soft: rgba(124, 77, 196, 0.08);
+  --violet-line: rgba(124, 77, 196, 0.48);
   --rose: #c06572;
   --rose-soft: rgba(192, 101, 114, 0.08);
   --red: #c23b4b;
@@ -1539,6 +1543,9 @@ function openFooterDetail(): void {
   --blue: #74beff;
   --blue-soft: rgba(116, 190, 255, 0.1);
   --blue-line: rgba(116, 190, 255, 0.48);
+  --violet: #c4a1ff;
+  --violet-soft: rgba(196, 161, 255, 0.1);
+  --violet-line: rgba(196, 161, 255, 0.48);
   --rose: #e58b96;
   --rose-soft: rgba(229, 139, 150, 0.1);
   --red: #f0717f;
@@ -2239,7 +2246,7 @@ function openFooterDetail(): void {
 .db-rd-st, .db-rd-tm { font-family: var(--mono); font-size: 10px; color: var(--faint); }
 .db-rd-p { color: var(--muted); }
 
-.db-board { display: grid; grid-template-columns: 2fr 0.75fr 0.75fr 1.15fr; gap: 12px; align-items: start; }
+.db-board { display: grid; grid-template-columns: 1.65fr 0.65fr 0.65fr 1.1fr 1.1fr; gap: 12px; align-items: start; }
 .db-col { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: hidden; min-width: 0; }
 .db-cap {
   padding: 11px 14px;
@@ -2252,6 +2259,7 @@ function openFooterDetail(): void {
 .db-rail { height: 2px; }
 .db-rail.green { background: var(--green); }
 .db-rail.blue { background: var(--blue); }
+.db-rail.violet { background: var(--violet); }
 .db-rail.amber { background: var(--amber); }
 .db-rail.muted { background: var(--green-line); }
 .db-rail.rose { background: var(--rose); }

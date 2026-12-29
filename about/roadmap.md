@@ -1,6 +1,6 @@
 ---
 title: 开发路线
-description: "MyBatis SQL Visualizer 的开发路线：规划中的第二批 ORM 支持、JPA 派生查询长尾形态、大型 Wrapper 链解析性能优化与控制台日志捕获机制吸收，暂缓 / 不立项方向及已完成能力的完整清单，可对照更新日志逐版查看。"
+description: "MyBatis SQL Visualizer 的开发路线：待发版修复批次与上游跟进、规划中的第二批 ORM 支持、JPA 派生查询长尾形态、大型 Wrapper 链解析性能优化与控制台日志捕获机制吸收，暂缓 / 不立项方向及已完成能力的完整清单，可对照更新日志逐版查看。"
 ---
 
 # 开发路线
@@ -8,6 +8,13 @@ description: "MyBatis SQL Visualizer 的开发路线：规划中的第二批 ORM
 插件能力的完成情况与下一步方向。逐项能力说明见[功能详解](/features/wrapper-preview)，每个版本的完整更新明细见[更新日志](./changelog)。
 
 > 想看实时版本与构建状态，请前往[开发实时看板](/about/dev-board)；本页保留静态能力全景。
+
+## 待发版 / 跟进中
+
+| 方向 | 说明 |
+| --- | --- |
+| 待发版修复批次（FR-0065 / BB-0010） | 回滚 SQL 带引号主键匹配、MCP 省略可选参数调用失败已合入 master，CI 全绿；待下一版发行 |
+| 注入文件失效 PluginException 跟进（FR-0064） | IJPL-266173 已 Fixed（PR #4769），待 JetBrains 公开 build 后复验；待上游发版 |
 
 ## 规划中
 

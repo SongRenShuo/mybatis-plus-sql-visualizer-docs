@@ -9,7 +9,7 @@
 export type Locale = 'zh' | 'en'
 export type CiState = 'success' | 'failure' | 'in_progress'
 export type RunConclusion = 'success' | 'failure' | 'superseded'
-export type StageWord = '规划中' | '开发中' | '内测 Beta' | '已发布' | '暂停或延期'
+export type StageWord = '规划中' | '开发中' | '内测 Beta' | '待发版' | '已发布' | '暂停或延期'
 
 export interface ReleaseCard {
   version: string
@@ -176,6 +176,20 @@ export const FALLBACK_SNAPSHOT: DevBoardPayload = {
     releaseUrl: RELEASE_TAG_BASE + '2026.12.28-beta.2'
   },
   inDevelopment: [
+    {
+      topic: '待发版修复批次（FR-0065 / BB-0010）',
+      stage: '待发版',
+      summary: '回滚 SQL 带引号主键匹配、MCP 省略可选参数调用失败已合入 master，CI 全绿',
+      window: '待下一版发行',
+      updatedAt: '2026-12-29T04:00:00Z'
+    },
+    {
+      topic: '注入文件失效 PluginException 跟进（FR-0064）',
+      stage: '待发版',
+      summary: 'IJPL-266173 已 Fixed（PR #4769），待 JetBrains 公开 build 后复验',
+      window: '待上游发版',
+      updatedAt: '2026-12-29T04:00:00Z'
+    },
     {
       topic: '其他 ORM 支持第二批',
       stage: '规划中',
@@ -395,7 +409,7 @@ function normalizeReleaseCard(raw: unknown): ReleaseCard | null {
   }
 }
 
-const STAGES: readonly string[] = ['规划中', '开发中', '内测 Beta', '已发布', '暂停或延期']
+const STAGES: readonly string[] = ['规划中', '开发中', '内测 Beta', '待发版', '已发布', '暂停或延期']
 
 function normalizeDevelopment(raw: unknown): DevelopmentItem[] {
   return arr(raw)
@@ -1362,6 +1376,7 @@ const MESSAGES = {
     stagePlan: '规划中',
     stageDev: '开发中',
     stageBeta: '内测 Beta',
+    stagePendingRelease: '待发版',
     stageReleased: '已发布',
     stagePause: '暂停或延期',
     boardEmpty: '暂无',
@@ -1527,6 +1542,7 @@ const MESSAGES = {
     stagePlan: 'Planning',
     stageDev: 'In Development',
     stageBeta: 'Beta',
+    stagePendingRelease: 'Pending release',
     stageReleased: 'Released',
     stagePause: 'Paused or Delayed',
     boardEmpty: 'None',
@@ -1674,6 +1690,7 @@ export function stageMeta(stage: string, locale: Locale): { cls: string; label: 
   if (stage === '规划中') return { cls: 'green', label: t('stagePlan', locale) }
   if (stage === '暂停或延期') return { cls: 'rose', label: t('stagePause', locale) }
   if (stage === '内测 Beta') return { cls: 'amber', label: t('stageBeta', locale) }
+  if (stage === '待发版') return { cls: 'violet', label: t('stagePendingRelease', locale) }
   if (stage === '已发布') return { cls: 'muted', label: t('stageReleased', locale) }
   return { cls: 'muted', label: stage }
 }
