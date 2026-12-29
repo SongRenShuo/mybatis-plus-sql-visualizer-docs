@@ -58,11 +58,15 @@
       <p class="section-sub">{{ t('cases.subtitle', locale) }}</p>
       <ul class="cases-wall" :aria-label="t('cases.aria.wall', locale)">
         <li v-for="item in publicCases" :key="item.postNo" class="case-ticket-item">
-          <a
+          <div
             class="case-ticket"
-            :class="`stamp-${item.paidStatus}`"
-            :href="caseHref(item.postNo)"
-            :aria-label="t('cases.aria.card', locale, { postNo: item.postNo, title: item.title })"
+            :class="[`stamp-${item.paidStatus}`, { 'is-clickable': isValidPostNo(item.postNo) }]"
+            :role="isValidPostNo(item.postNo) ? 'button' : undefined"
+            :tabindex="isValidPostNo(item.postNo) ? 0 : undefined"
+            :aria-label="isValidPostNo(item.postNo) ? t('cases.aria.card', locale, { postNo: item.postNo, title: item.title }) : undefined"
+            @click="openCase(item, $event)"
+            @keydown.enter.self.prevent="openCase(item)"
+            @keydown.space.self.prevent="openCase(item)"
           >
             <span class="ticket-head">
               <span class="ticket-nos">
@@ -115,27 +119,43 @@
                 </span>
                 <span v-else class="ticket-month" aria-hidden="true"></span>
               </span>
-              <span class="ticket-stamp">
-                <svg class="ticket-stamp-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <template v-if="item.paidStatus === 'paid'">
-                    <circle cx="8" cy="8" r="6" />
-                    <path d="M5.2 8.2 7 10l3.8-4" />
-                  </template>
-                  <template v-else-if="item.paidStatus === 'no_reward'">
-                    <circle cx="8" cy="8" r="6" />
-                    <path d="M8 4.8V8l2.2 1.3" />
-                  </template>
-                  <template v-else>
-                    <path d="M2.5 6.5h11M4.5 6.5v6h7v-6M6 6.5V4.5h4v2" />
-                  </template>
-                </svg>
-                {{ t(stampKey(item.paidStatus), locale) }}
+              <span class="ticket-footer-right">
+                <!-- 仅已发放且金额 > 0 时渲染；其余（含缺字段/无奖励）不出现金额栏、不显示 ¥0.00 -->
+                <span v-if="showAmount(item)" class="ticket-amount">
+                  <span class="sr-only">{{ t('cases.aria.amount', locale) }}: </span>{{ formatMoney(item.rewardAmount) }}
+                </span>
+                <span class="ticket-stamp">
+                  <svg class="ticket-stamp-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <template v-if="item.paidStatus === 'paid'">
+                      <circle cx="8" cy="8" r="6" />
+                      <path d="M5.2 8.2 7 10l3.8-4" />
+                    </template>
+                    <template v-else-if="item.paidStatus === 'no_reward'">
+                      <circle cx="8" cy="8" r="6" />
+                      <path d="M8 4.8V8l2.2 1.3" />
+                    </template>
+                    <template v-else>
+                      <path d="M2.5 6.5h11M4.5 6.5v6h7v-6M6 6.5V4.5h4v2" />
+                    </template>
+                  </svg>
+                  {{ t(stampKey(item.paidStatus), locale) }}
+                </span>
               </span>
             </span>
-          </a>
+          </div>
         </li>
       </ul>
     </section>
+
+    <!-- 详情右侧抽屉：与需求池同款，关闭（×/遮罩/Esc）回到票据墙原位，URL 不变 -->
+    <FeedbackDetailDrawer
+      v-if="selectedPost"
+      :post-no="selectedPost"
+      :api-base="apiBase"
+      :locale="locale"
+      @close="selectedPost = null"
+      @open-post="selectedPost = $event"
+    />
 
     <!-- 打款凭证大图查看：Esc / 点遮罩关闭，关闭后可键盘回到原缩略图 -->
     <UiModal
@@ -191,12 +211,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useData } from 'vitepress'
 import BountyStats from './BountyStats.vue'
 import BountyPolicy from './BountyPolicy.vue'
 import BountyForm from './BountyForm.vue'
 import BountyLookup from './BountyLookup.vue'
+import FeedbackDetailDrawer from '../feedback/FeedbackDetailDrawer.vue'
 import KanbanBoard from '../kanban/KanbanBoard.vue'
 import KanbanCard from '../kanban/KanbanCard.vue'
 import UiButton from '../ui/UiButton.vue'
@@ -242,6 +263,40 @@ function openLookup(no?: string) {
   showLookup.value = true
 }
 
+// 票据详情抽屉：只打开合法 FR 编号，URL 始终保持 /about/bounty，关闭回到票据墙原位
+const selectedPost = ref<string | null>(null)
+let wallScrollY = 0
+
+function isValidPostNo(postNo: string): boolean {
+  return /^FR-\d{1,6}$/.test(postNo)
+}
+
+function openCase(item: PublicCase, event?: Event) {
+  if (!isValidPostNo(item.postNo)) return
+  // 凭证缩略图（含键盘回车/空格触发的 click）优先走大图，不打开抽屉
+  if (event && event.target instanceof Element && event.target.closest('.ticket-proof')) return
+  wallScrollY = window.scrollY
+  selectedPost.value = item.postNo
+}
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && selectedPost.value) {
+    selectedPost.value = null
+  }
+}
+
+watch(selectedPost, (postNo) => {
+  if (postNo) {
+    document.documentElement.style.overflow = 'hidden'
+    return
+  }
+  document.documentElement.style.overflow = ''
+  // 解除滚动锁后个别浏览器会回顶，显式恢复票据墙滚动位置
+  if (Math.abs(window.scrollY - wallScrollY) > 1) {
+    window.scrollTo(0, wallScrollY)
+  }
+})
+
 // 打款凭证大图查看；只展示后端 proofUrl，不拼接任何猜测路径
 const activeProofUrl = ref('')
 let proofTrigger: HTMLElement | null = null
@@ -268,6 +323,12 @@ const budgetMessage = computed(() =>
 onMounted(() => {
   loadPolicy()
   loadStats()
+  window.addEventListener('keydown', onKeydown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  document.documentElement.style.overflow = ''
 })
 
 function fallbackPolicy(): BountyPolicyData {
@@ -312,6 +373,8 @@ interface PublicCase {
   releaseVersion: string
   paidStatus: PaidStatus
   paidMonth: string | null
+  /** 发放金额（分，CNY 整数）；仅已发放且 >0 时有值，旧后端/异常按 null 兜底 */
+  rewardAmount: number | null
   /** 已人工审核通过的脱敏打款凭证路径；旧后端或缺字段按 null 兜底 */
   proofUrl: string | null
 }
@@ -339,7 +402,12 @@ function caseStatusLabel(status: number, localeValue: Locale): string {
   return key ? t(key, localeValue) : ''
 }
 
-/** 案例归一化：缺 publicCases 按 [] 兜底整块隐藏；缺 paidStatus/paidMonth/proofUrl 按 none/null 兜底 */
+/** 仅已发放且金额 > 0 时展示；no_reward / none / null / 0 不渲染金额栏 */
+function showAmount(item: PublicCase): boolean {
+  return item.paidStatus === 'paid' && item.rewardAmount !== null && item.rewardAmount > 0
+}
+
+/** 案例归一化：缺 publicCases 按 [] 兜底整块隐藏；缺 paidStatus/paidMonth/rewardAmount/proofUrl 按 none/null 兜底 */
 function normalizePublicCases(raw: unknown): PublicCase[] {
   if (!Array.isArray(raw)) return []
   return raw
@@ -351,6 +419,12 @@ function normalizePublicCases(raw: unknown): PublicCase[] {
       const paidMonth =
         typeof row.paidMonth === 'string' && /^\d{4}-\d{2}$/.test(row.paidMonth)
           ? row.paidMonth
+          : null
+      const rewardAmount =
+        typeof row.rewardAmount === 'number' &&
+        Number.isInteger(row.rewardAmount) &&
+        row.rewardAmount >= 0
+          ? row.rewardAmount
           : null
       // 仅接受后端给出的站内相对路径，避免外部/协议相对地址混入；不拼接任何猜测 URL
       const proofUrl =
@@ -367,16 +441,11 @@ function normalizePublicCases(raw: unknown): PublicCase[] {
         releaseVersion: typeof row.releaseVersion === 'string' ? row.releaseVersion : '',
         paidStatus,
         paidMonth,
+        rewardAmount,
         proofUrl,
       }
     })
     .filter((row) => row.postNo && row.title)
-}
-
-/** 与 BountyLookup.vue 的 feedbackHref 同口径：英文站加 /en 前缀 */
-function caseHref(postNo: string): string {
-  const prefix = locale.value === 'en' ? '/en' : ''
-  return `${prefix}/about/feedback?postNo=${encodeURIComponent(postNo)}`
 }
 
 async function loadStats() {
@@ -584,7 +653,7 @@ const flowColumns = computed(() => {
   color: var(--ui-fg-muted);
 }
 
-/* 奖励发放记录贴图卡墙：纯 CSS/SVG 自绘票据，不承载金额/收款方式/单号 */
+/* 奖励发放记录贴图卡墙：纯 CSS/SVG 自绘票据，仅展示已发放金额，不承载收款方式/单号 */
 .cases-section {
   padding-top: 3.5rem;
 }
@@ -613,11 +682,16 @@ const flowColumns = computed(() => {
   background: var(--ui-surface);
   box-shadow: var(--ui-shadow-sm);
   color: var(--ui-fg);
-  text-decoration: none;
+  text-align: left;
+  font: inherit;
   transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
 }
 
-.case-ticket:hover {
+.case-ticket.is-clickable {
+  cursor: pointer;
+}
+
+.case-ticket.is-clickable:hover {
   border-color: var(--ui-accent);
   box-shadow: var(--ui-shadow-md);
   transform: translateY(-2px);
@@ -761,6 +835,7 @@ const flowColumns = computed(() => {
 
 .ticket-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 10px;
@@ -782,6 +857,32 @@ const flowColumns = computed(() => {
 
 .ticket-footer.has-proof .ticket-footer-left {
   align-items: center;
+}
+
+.ticket-footer-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 独立等宽金额栏：清晰但不过分抢眼，底色/描边/文字全跟随深浅色 token */
+.ticket-amount {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface-muted);
+  color: var(--ui-fg);
+  font-family: var(--vp-font-family-mono, monospace);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 /* 票据贴花式脱敏凭证缩略图：64×96 竖版小票，细描边 + 轻投影像贴在票据上 */
@@ -928,7 +1029,7 @@ const flowColumns = computed(() => {
     transition: none;
   }
 
-  .case-ticket:hover {
+  .case-ticket.is-clickable:hover {
     transform: none;
   }
 }

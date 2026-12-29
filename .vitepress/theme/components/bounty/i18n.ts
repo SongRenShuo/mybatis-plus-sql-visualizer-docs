@@ -108,12 +108,13 @@ const messages = {
 
     // 奖励发放记录贴图卡墙（复用 /bounty/stats 的 publicCases，空时整个区块隐藏）
     'cases.title': '奖励发放记录',
-    'cases.subtitle': '已转为公开需求帖的悬赏报告；每张票据仅记录发放状态，点击可查看完整讨论。',
+    'cases.subtitle': '已转为公开需求帖的悬赏报告；点击票据在右侧打开详情，凭证小图可查看打款凭证。',
     'cases.aria.wall': '奖励发放记录票据墙',
-    'cases.aria.card': '查看 {postNo}「{title}」的完整讨论',
+    'cases.aria.card': '在右侧打开 {postNo}「{title}」的详情',
     'cases.aria.category': '分类',
     'cases.aria.status': '帖子状态',
     'cases.aria.version': '发布版本',
+    'cases.aria.amount': '发放金额',
     'cases.stamp.paid': '已发放',
     'cases.stamp.no_reward': '已通过·本轮无奖励',
     'cases.stamp.none': '已公开',
@@ -392,12 +393,13 @@ const messages = {
 
     // Reward payout ticket wall (reuses /bounty/stats publicCases; hidden when empty)
     'cases.title': 'Reward payout records',
-    'cases.subtitle': 'Bounty reports promoted to public feedback posts. Each ticket shows payout status only; open it to read the full discussion.',
+    'cases.subtitle': 'Bounty reports promoted to public feedback posts. Click a ticket to open its details in the side panel; click the proof thumbnail to view the payout proof.',
     'cases.aria.wall': 'Reward payout record tickets',
-    'cases.aria.card': 'Open the full discussion for {postNo}: {title}',
+    'cases.aria.card': 'Open details for {postNo}: {title} in the side panel',
     'cases.aria.category': 'Category',
     'cases.aria.status': 'Post status',
     'cases.aria.version': 'Release version',
+    'cases.aria.amount': 'Payout amount',
     'cases.stamp.paid': 'Paid',
     'cases.stamp.no_reward': 'Approved · No reward this round',
     'cases.stamp.none': 'Public',
