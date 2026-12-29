@@ -145,12 +145,26 @@ export type AiState = (typeof AI_STATES)[number]
 export const AI_ACTIVITIES = ['代码实施中', '调研中', '界面验收中', '文档整理中', '空闲', '暂未上报'] as const
 export type AiActivityName = (typeof AI_ACTIVITIES)[number]
 
+/** 角色分布计数（仅 coder/researcher/designer 三个白名单键，0..99 整数） */
+export interface AiActivityRoles {
+  coder?: number
+  researcher?: number
+  designer?: number
+}
+
 export interface PublicAiActivityItem {
   workspace: AiWorkspace
   state: AiState
   activity: AiActivityName
   updatedAt: string
   agentCount?: number
+  roles?: AiActivityRoles
+  /** 当前最早运行中子任务开始时间（ISO），用于算「已持续」 */
+  startedAt?: string
+  /** 最近至多 3 个活动时间点（ISO，升序），无任何活动文本 */
+  recent?: string[]
+  /** 脱敏后的任务一句话（≤40 字，无编号/分支/commit/路径/凭据） */
+  task?: string
 }
 
 export interface DevBoardPayload {
@@ -625,7 +639,81 @@ function normalizeCi(raw: unknown): CiSnapshot {
   }
 }
 
-/** 逐字段白名单重建 aiActivity：只放行 5 个工作区代号、固定中性枚举、ISO 时间与纯数字，忽略 detail 等任何额外字段 */
+/** 角色白名单键（与后端 AI_ROLE_KEYS 逐字对齐） */
+const AI_ROLE_KEYS = ['coder', 'researcher', 'designer'] as const
+const MAX_AI_ROLE_COUNT = 99
+/** recent 最多 3 个活动时间点 */
+const MAX_AI_RECENT_POINTS = 3
+
+/** roles 逐字段白名单重建：只收 coder/researcher/designer 的 0..99 整数；任一键非法则整条字段丢弃 */
+function normalizeAiRoles(raw: unknown): AiActivityRoles | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const src = raw as Record<string, unknown>
+  const roles: AiActivityRoles = {}
+  for (const key of Object.keys(src)) {
+    if (!AI_ROLE_KEYS.includes(key as (typeof AI_ROLE_KEYS)[number])) return undefined
+    const value = src[key]
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > MAX_AI_ROLE_COUNT) {
+      return undefined
+    }
+    roles[key as (typeof AI_ROLE_KEYS)[number]] = value
+  }
+  return Object.keys(roles).length ? roles : undefined
+}
+
+/** 任务一句话公开长度上限 */
+const AI_TASK_MAX_LEN = 40
+/**
+ * 任务一句话禁用词/泄漏面（与后端 FORBIDDEN_PUBLIC_TEXT 同口径，另加 URL 与路径）：
+ * 需求/悬赏/平台编号、分支名、commit、路径、URL、邮箱、凭据、金额、内网 IP —— 命中即整字段丢弃。
+ */
+const AI_TASK_LEAK_RE = new RegExp(
+  [
+    'https?:\\/\\/\\S+',
+    '[\\w.+-]+@[^\\s，。；、]+',
+    'T-\\d|SEC-|FR-\\d|BB-\\d|IJPL-',
+    'token|signature|private_key|secret|password|bearer|gh[pousr]_',
+    '[A-Za-z]:\\\\|\\\\{2,}|\\/{2,}|(?:^|\\s)\\/[\\w.-]+\\/',
+    '\\b[0-9a-f]{40}\\b',
+    '(?:feature|fix|hotfix|bugfix|chore|refactor)\\/',
+    '¥|\\d+(?:\\.\\d+)?\\s*元|收款|订单号',
+    '\\b10\\.\\d+\\.\\d+\\.\\d+\\b|\\b192\\.168\\.\\d+\\.\\d+\\b|\\b127\\.0\\.0\\.1\\b'
+  ].join('|'),
+  'i'
+)
+
+/** task 白名单重建：折叠空白、去控制符，命中禁用词整字段丢弃，超长按字边界截到 40 字 */
+function normalizeAiTask(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const clean = raw
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+  if (!clean || AI_TASK_LEAK_RE.test(clean)) return undefined
+  if (clean.length <= AI_TASK_MAX_LEN) return clean
+  const cut = clean.slice(0, AI_TASK_MAX_LEN - 1).trimEnd()
+  return cut ? `${cut}…` : undefined
+}
+
+/** recent 逐条白名单重建：只收合法 ISO，升序、去重、至多 3 个；无有效值返回 undefined */
+function normalizeAiRecent(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const out: string[] = []
+  for (const entry of raw.slice(0, MAX_AI_RECENT_POINTS * 2)) {
+    const iso = str(entry)
+    if (!iso) continue
+    const ts = Date.parse(iso)
+    if (Number.isNaN(ts)) continue
+    const normalized = new Date(ts).toISOString()
+    if (!out.includes(normalized)) out.push(normalized)
+  }
+  if (!out.length) return undefined
+  out.sort()
+  return out.slice(-MAX_AI_RECENT_POINTS)
+}
+
+/** 逐字段白名单重建 aiActivity：只放行 5 个工作区代号、固定中性枚举、ISO 时间与纯数字，
+ *  以及 roles/startedAt/recent 三个可选字段；忽略 detail 等任何额外字段 */
 function normalizeAiActivity(raw: unknown): PublicAiActivityItem[] | undefined {
   if (!Array.isArray(raw)) return undefined
   const seen = new Set<AiWorkspace>()
@@ -648,6 +736,14 @@ function normalizeAiActivity(raw: unknown): PublicAiActivityItem[] | undefined {
     }
     const count = positiveInt(o.agentCount)
     if (count !== null) item.agentCount = count
+    const roles = normalizeAiRoles(o.roles)
+    if (roles) item.roles = roles
+    const startedTs = Date.parse(str(o.startedAt))
+    if (!Number.isNaN(startedTs)) item.startedAt = new Date(startedTs).toISOString()
+    const recent = normalizeAiRecent(o.recent)
+    if (recent) item.recent = recent
+    const task = normalizeAiTask(o.task)
+    if (task) item.task = task
     seen.add(workspace as AiWorkspace)
     items.push(item)
   }
@@ -912,17 +1008,88 @@ export const AI_STATE_NAMES: Record<AiState, { zh: string; en: string }> = {
   offline: { zh: '暂未上报', en: 'Not Reported' }
 }
 
+/** 角色键 → 中性双语短名（不含任务内容） */
+export const AI_ROLE_NAMES: Record<(typeof AI_ROLE_KEYS)[number], { zh: string; en: string }> = {
+  coder: { zh: '开发', en: 'Coder' },
+  researcher: { zh: '调研', en: 'Researcher' },
+  designer: { zh: '设计', en: 'Designer' }
+}
+
+/** 白名单代号 → 工作区全称（仅公开仓库名与中性别名，抽屉标题用） */
+export const AI_WORKSPACE_FULL: Record<AiWorkspace, { zh: string; en: string }> = {
+  'main-plugin': { zh: '主仓 · mybatis-plus-sql-visualizer', en: 'Main Plugin · mybatis-plus-sql-visualizer' },
+  admin: { zh: '管理台 · Admin Console', en: 'Admin Console' },
+  docs: { zh: '文档站 · Docs Site', en: 'Docs Site' },
+  'jvtools-home': { zh: '工具站 · JVTools Home', en: 'JVTools Home' },
+  'openidea-port': { zh: 'OpenIdea 端口', en: 'OpenIdea Port' }
+}
+
+/** 时长跨度：秒级 → 分钟 → 小时，保持短小可读 */
+function aiSpanText(ms: number, locale: Locale): string {
+  const sec = Math.max(0, Math.floor(ms / 1000))
+  if (sec < 60) return locale === 'en' ? '<1m' : '不到 1 分钟'
+  const min = Math.floor(sec / 60)
+  if (min < 60) return locale === 'en' ? `${min}m` : `${min} 分钟`
+  const hour = Math.floor(min / 60)
+  const rest = min % 60
+  if (locale === 'en') return rest ? `${hour}h ${rest}m` : `${hour}h`
+  return rest ? `${hour} 小时 ${rest} 分` : `${hour} 小时`
+}
+
+/** 角色分布：`开发 1 · 调研 1` / `Coder 1 · Researcher 1`；无 roles 或全 0 返回空串 */
+function aiRolesText(roles: AiActivityRoles | undefined, locale: Locale): string {
+  if (!roles) return ''
+  const parts: string[] = []
+  for (const key of AI_ROLE_KEYS) {
+    const count = roles[key]
+    if (!count) continue
+    parts.push(`${AI_ROLE_NAMES[key][locale]} ${count}`)
+  }
+  return parts.join(' · ')
+}
+
+/**
+ * 持续/空闲时长：运行中用 startedAt（缺失时不猜，留空），idle 用 updatedAt 算空闲，
+ * offline 固定「已离线」，不编造时间。
+ */
+function aiDurationText(item: PublicAiActivityItem, clockMs: number, locale: Locale): string {
+  if (item.state === 'offline') return locale === 'en' ? 'Offline' : '已离线'
+  if (item.state === 'running') {
+    const started = Date.parse(item.startedAt || '')
+    if (Number.isNaN(started) || clockMs < started) return ''
+    const span = aiSpanText(clockMs - started, locale)
+    return locale === 'en' ? `Running ${span}` : `已持续 ${span}`
+  }
+  const updated = Date.parse(item.updatedAt)
+  if (Number.isNaN(updated) || clockMs < updated) return ''
+  const span = aiSpanText(clockMs - updated, locale)
+  return locale === 'en' ? `Idle ${span}` : `空闲 ${span}`
+}
+
 export interface AiActivityRow {
   item: PublicAiActivityItem
   workspace: string
+  workspaceFull: string
   activity: string
   state: string
   count: string
   countRaw: string
   time: string
+  /** 上次活动绝对时间（抽屉用） */
+  updatedAtText: string
+  /** 角色分布短句，无 roles 为空串 */
+  rolesText: string
+  /** 已持续 / 空闲 / 已离线 时长，无法计算时为空串 */
+  durationText: string
+  /** 当前最早运行中子任务开始时间（抽屉用），缺失为空串 */
+  startedAtText: string
+  /** 最近活动时间线（时间点，无任何文本） */
+  recentTexts: string[]
+  /** 「正在做：…」任务一句话（已脱敏），无 task 为空串 */
+  taskLine: string
 }
 
-/** 仅由白名单枚举 + 纯数字 + 相对时间生成展示行；无数据或全 offline 返回空数组 */
+/** 仅由白名单枚举 + 纯数字 + 角色计数 + ISO 时间生成展示行；无数据或全 offline 返回空数组 */
 export function buildAiActivityRows(
   items: PublicAiActivityItem[] | undefined,
   clockMs: number,
@@ -931,9 +1098,11 @@ export function buildAiActivityRows(
   if (!items?.length || items.every((item) => item.state === 'offline')) return []
   return items.map((item) => {
     const countRaw = item.agentCount === undefined ? '' : String(item.agentCount)
+    const startedTs = Date.parse(item.startedAt || '')
     return {
       item,
       workspace: AI_WORKSPACE_NAMES[item.workspace][locale],
+      workspaceFull: AI_WORKSPACE_FULL[item.workspace][locale],
       activity: AI_ACTIVITY_NAMES[item.activity][locale],
       state: AI_STATE_NAMES[item.state][locale],
       count: countRaw
@@ -942,7 +1111,13 @@ export function buildAiActivityRows(
           : `${countRaw} 个子任务`
         : '',
       countRaw,
-      time: formatRelative(item.updatedAt, clockMs, locale) || t('empty', locale)
+      time: formatRelative(item.updatedAt, clockMs, locale) || t('empty', locale),
+      updatedAtText: formatEventTime(item.updatedAt, clockMs, locale),
+      rolesText: aiRolesText(item.roles, locale),
+      durationText: aiDurationText(item, clockMs, locale),
+      startedAtText: Number.isNaN(startedTs) ? '' : formatEventTime(item.startedAt as string, clockMs, locale),
+      recentTexts: (item.recent || []).map((iso) => formatEventTime(iso, clockMs, locale)),
+      taskLine: item.task ? `${t('aiTaskLabel', locale)}${item.task}` : ''
     }
   })
 }
@@ -1603,10 +1778,18 @@ const MESSAGES = {
     aiMeta: '白名单工作区 · 中性状态',
     aiDrawerTag: 'AI ACTIVITY',
     aiDrawerSource: '白名单工作区中性状态摘要',
-    aiDrawerPolicy: '仅显示白名单工作区的中性活动状态，任务内容不对外公开',
+    aiDrawerPolicy:
+      '仅显示白名单工作区的中性活动状态与脱敏后的一句话任务摘要，任务原文不对外公开；采集自本机 Alma，30 分钟无活动转离线',
+    aiTimelineCap: '最近活动时间线',
+    aiTaskLabel: '正在做：',
     kWorkspace: 'WORKSPACE',
     kActivity: 'ACTIVITY',
-    kSubtasks: 'SUBTASKS'
+    kSubtasks: 'SUBTASKS',
+    kRoles: 'ROLES',
+    kStarted: 'STARTED',
+    kLastActivity: 'LAST ACTIVITY',
+    kDataUpdated: 'DATA UPDATED',
+    kTask: 'TASK'
   },
   en: {
     titlePrefix: 'Dev ',
@@ -1777,10 +1960,18 @@ const MESSAGES = {
     aiMeta: 'Whitelisted workspaces · neutral status',
     aiDrawerTag: 'AI ACTIVITY',
     aiDrawerSource: 'Neutral status summary from whitelisted workspaces',
-    aiDrawerPolicy: 'Only neutral activity status of whitelisted workspaces is shown; task content is not public.',
+    aiDrawerPolicy:
+      'Only neutral activity status and a sanitized one-line task summary of whitelisted workspaces are shown; raw task content is not public. Collected from the local Alma instance; goes offline after 30 minutes without activity.',
+    aiTimelineCap: 'Recent activity timeline',
+    aiTaskLabel: 'Now: ',
     kWorkspace: 'WORKSPACE',
     kActivity: 'ACTIVITY',
-    kSubtasks: 'SUBTASKS'
+    kSubtasks: 'SUBTASKS',
+    kRoles: 'ROLES',
+    kStarted: 'STARTED',
+    kLastActivity: 'LAST ACTIVITY',
+    kDataUpdated: 'DATA UPDATED',
+    kTask: 'TASK'
   }
 } as const
 
