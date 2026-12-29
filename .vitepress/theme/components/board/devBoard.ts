@@ -165,6 +165,8 @@ export interface PublicAiActivityItem {
   recent?: string[]
   /** 脱敏后的任务一句话（≤40 字，无编号/分支/commit/路径/凭据） */
   task?: string
+  /** 并行子任务脱敏短句（≤3 条，按活跃时间倒序；无并行时等价于 task） */
+  tasks?: string[]
 }
 
 export interface DevBoardPayload {
@@ -695,6 +697,17 @@ function normalizeAiTask(raw: unknown): string | undefined {
   return cut ? `${cut}…` : undefined
 }
 
+/** tasks 逐条走同一套脱敏白名单清洗：至多 3 条、去重；无有效值返回 undefined */
+function normalizeAiTasks(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const out: string[] = []
+  for (const entry of raw.slice(0, 3)) {
+    const task = normalizeAiTask(entry)
+    if (task && !out.includes(task)) out.push(task)
+  }
+  return out.length ? out : undefined
+}
+
 /** recent 逐条白名单重建：只收合法 ISO，升序、去重、至多 3 个；无有效值返回 undefined */
 function normalizeAiRecent(raw: unknown): string[] | undefined {
   if (!Array.isArray(raw)) return undefined
@@ -744,6 +757,8 @@ function normalizeAiActivity(raw: unknown): PublicAiActivityItem[] | undefined {
     if (recent) item.recent = recent
     const task = normalizeAiTask(o.task)
     if (task) item.task = task
+    const tasks = normalizeAiTasks(o.tasks)
+    if (tasks) item.tasks = tasks
     seen.add(workspace as AiWorkspace)
     items.push(item)
   }
@@ -1085,8 +1100,12 @@ export interface AiActivityRow {
   startedAtText: string
   /** 最近活动时间线（时间点，无任何文本） */
   recentTexts: string[]
-  /** 「正在做：…」任务一句话（已脱敏），无 task 为空串 */
+  /** 「正在做：…」任务摘要（并行时取前两条，已脱敏），无 task 为空串 */
   taskLine: string
+  /** 并行任务逐条脱敏短句（≤3 条，详情抽屉逐行展示） */
+  tasks: string[]
+  /** 并行项数短句，如「2 项并行」；无并行为空串 */
+  parallelText: string
 }
 
 /** 仅由白名单枚举 + 纯数字 + 角色计数 + ISO 时间生成展示行；无数据或全 offline 返回空数组 */
@@ -1099,6 +1118,13 @@ export function buildAiActivityRows(
   return items.map((item) => {
     const countRaw = item.agentCount === undefined ? '' : String(item.agentCount)
     const startedTs = Date.parse(item.startedAt || '')
+    const tasks: string[] = []
+    for (const raw of [...(Array.isArray(item.tasks) ? item.tasks : []), ...(item.task ? [item.task] : [])]) {
+      const text = cleanText(raw)
+      if (!text || tasks.includes(text)) continue
+      tasks.push(text)
+      if (tasks.length >= 3) break
+    }
     return {
       item,
       workspace: AI_WORKSPACE_NAMES[item.workspace][locale],
@@ -1117,7 +1143,9 @@ export function buildAiActivityRows(
       durationText: aiDurationText(item, clockMs, locale),
       startedAtText: Number.isNaN(startedTs) ? '' : formatEventTime(item.startedAt as string, clockMs, locale),
       recentTexts: (item.recent || []).map((iso) => formatEventTime(iso, clockMs, locale)),
-      taskLine: item.task ? `${t('aiTaskLabel', locale)}${item.task}` : ''
+      taskLine: tasks.length ? `${t('aiTaskLabel', locale)}${tasks[0]}` : '',
+      tasks,
+      parallelText: item.agentCount && item.agentCount > 1 ? fmt('aiParallel', locale, item.agentCount) : ''
     }
   })
 }
@@ -1783,6 +1811,8 @@ const MESSAGES = {
       '仅显示白名单工作区的中性活动状态与脱敏后的一句话任务摘要，任务原文不对外公开；采集自本机 Alma，30 分钟无活动转离线',
     aiTimelineCap: '最近活动时间线',
     aiTaskLabel: '正在做：',
+    aiParallel: '{n} 项并行',
+    aiParallelTask: '并行任务 {n}',
     kWorkspace: 'WORKSPACE',
     kActivity: 'ACTIVITY',
     kSubtasks: 'SUBTASKS',
@@ -1966,6 +1996,8 @@ const MESSAGES = {
       'Only neutral activity status and a sanitized one-line task summary of whitelisted workspaces are shown; raw task content is not public. Collected from the local Alma instance; goes offline after 30 minutes without activity.',
     aiTimelineCap: 'Recent activity timeline',
     aiTaskLabel: 'Now: ',
+    aiParallel: '{n} in parallel',
+    aiParallelTask: 'Parallel task {n}',
     kWorkspace: 'WORKSPACE',
     kActivity: 'ACTIVITY',
     kSubtasks: 'SUBTASKS',

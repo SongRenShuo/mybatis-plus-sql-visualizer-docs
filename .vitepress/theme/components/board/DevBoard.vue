@@ -812,8 +812,10 @@ function openAiActivityDetail(idx: number): void {
       { k: t('kWorkspace', locale.value), v: row.workspace },
       { k: t('kState', locale.value), v: row.state },
       { k: t('kActivity', locale.value), v: row.activity },
-      ...(row.taskLine ? [{ k: t('kTask', locale.value), v: row.taskLine }] : []),
-      ...(row.countRaw ? [{ k: t('kSubtasks', locale.value), v: row.countRaw }] : []),
+      ...(row.tasks.length > 1
+        ? row.tasks.map((task, i) => ({ k: String(i + 1), v: task }))
+        : (row.taskLine ? [{ k: t('kTask', locale.value), v: row.taskLine }] : [])),
+      ...(row.tasks.length > 1 ? [] : (row.countRaw ? [{ k: t('kSubtasks', locale.value), v: row.countRaw }] : [])),
       ...(row.rolesText ? [{ k: t('kRoles', locale.value), v: row.rolesText }] : []),
       ...(row.startedAtText ? [{ k: t('kStarted', locale.value), v: row.startedAtText }] : []),
       ...(row.durationText ? [{ k: t('kDuration', locale.value), v: row.durationText }] : []),
@@ -920,10 +922,10 @@ function openAiActivityDetail(idx: number): void {
               <span class="db-ai-act">{{ row.activity }}</span>
             </span>
             <span v-if="row.taskLine" class="db-ai-task">{{ row.taskLine }}</span>
-            <span v-if="row.rolesText" class="db-ai-roles">{{ row.rolesText }}</span>
+            <span v-if="row.rolesText && !row.parallelText" class="db-ai-roles">{{ row.rolesText }}</span>
             <span class="db-ai-foot">
               <span class="db-ai-side">
-                <span v-if="row.count" class="db-ai-count">{{ row.count }}</span>
+                <span v-if="row.parallelText || row.count" class="db-ai-count">{{ row.parallelText || row.count }}</span>
                 <span v-if="row.count && row.durationText" class="db-ai-sep" aria-hidden="true">·</span>
                 <span v-if="row.durationText" class="db-ai-dur">{{ row.durationText }}</span>
               </span>
@@ -2314,10 +2316,9 @@ function openAiActivityDetail(idx: number): void {
   font-size: 10.5px;
   line-height: 1.5;
   overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 .db-ai-roles {
   min-width: 0;
