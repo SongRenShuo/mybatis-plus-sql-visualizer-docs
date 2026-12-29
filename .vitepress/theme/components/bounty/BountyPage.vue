@@ -92,11 +92,29 @@
 
             <span class="ticket-perforation" aria-hidden="true"></span>
 
-            <span class="ticket-footer">
-              <span v-if="item.paidStatus === 'paid' && item.paidMonth" class="ticket-month">
-                {{ t('cases.paidMonth', locale, { month: item.paidMonth }) }}
+            <span class="ticket-footer" :class="{ 'has-proof': !!item.proofUrl }">
+              <span class="ticket-footer-left">
+                <!-- 仅渲染后端 /bounty/stats 给出的人工审核脱敏凭证；无 proofUrl 时不渲染任何图框 -->
+                <button
+                  v-if="item.proofUrl"
+                  type="button"
+                  class="ticket-proof"
+                  :aria-label="t('cases.aria.proof', locale, { postNo: item.postNo })"
+                  :title="t('cases.proof.view', locale)"
+                  @click.stop.prevent="openProof(item, $event)"
+                >
+                  <img
+                    class="ticket-proof-img"
+                    :src="item.proofUrl"
+                    :alt="t('cases.proof.alt', locale)"
+                    decoding="async"
+                  />
+                </button>
+                <span v-if="item.paidStatus === 'paid' && item.paidMonth" class="ticket-month">
+                  {{ t('cases.paidMonth', locale, { month: item.paidMonth }) }}
+                </span>
+                <span v-else class="ticket-month" aria-hidden="true"></span>
               </span>
-              <span v-else class="ticket-month" aria-hidden="true"></span>
               <span class="ticket-stamp">
                 <svg class="ticket-stamp-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <template v-if="item.paidStatus === 'paid'">
@@ -118,6 +136,24 @@
         </li>
       </ul>
     </section>
+
+    <!-- 打款凭证大图查看：Esc / 点遮罩关闭，关闭后可键盘回到原缩略图 -->
+    <UiModal
+      v-if="activeProofUrl"
+      :title="t('cases.proof.title', locale)"
+      :close-label="t('cases.proof.close', locale)"
+      width="760px"
+      @close="closeProof"
+    >
+      <div class="proof-viewer" @click.stop>
+        <img
+          class="proof-viewer-img"
+          :src="activeProofUrl"
+          :alt="t('cases.proof.alt', locale)"
+        />
+        <p class="proof-viewer-note">{{ t('cases.proof.note', locale) }}</p>
+      </div>
+    </UiModal>
 
     <!-- 提交报告弹窗 -->
     <UiModal
@@ -155,7 +191,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useData } from 'vitepress'
 import BountyStats from './BountyStats.vue'
 import BountyPolicy from './BountyPolicy.vue'
@@ -204,6 +240,24 @@ function openLookup(no?: string) {
   if (no) lastNo.value = no
   showSubmit.value = false
   showLookup.value = true
+}
+
+// 打款凭证大图查看；只展示后端 proofUrl，不拼接任何猜测路径
+const activeProofUrl = ref('')
+let proofTrigger: HTMLElement | null = null
+
+function openProof(item: PublicCase, event: Event) {
+  if (!item.proofUrl) return
+  proofTrigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  activeProofUrl.value = item.proofUrl
+}
+
+async function closeProof() {
+  activeProofUrl.value = ''
+  const trigger = proofTrigger
+  proofTrigger = null
+  await nextTick()
+  trigger?.focus({ preventScroll: true })
 }
 
 // 预算状态文案（normal 为空串）；策略就绪前不显示，避免首屏闪出提示
@@ -258,6 +312,8 @@ interface PublicCase {
   releaseVersion: string
   paidStatus: PaidStatus
   paidMonth: string | null
+  /** 已人工审核通过的脱敏打款凭证路径；旧后端或缺字段按 null 兜底 */
+  proofUrl: string | null
 }
 
 const PAID_STATUSES: PaidStatus[] = ['paid', 'no_reward', 'none']
@@ -283,7 +339,7 @@ function caseStatusLabel(status: number, localeValue: Locale): string {
   return key ? t(key, localeValue) : ''
 }
 
-/** 案例归一化：缺 publicCases 按 [] 兜底整块隐藏；缺 paidStatus/paidMonth 按 none/null 兜底 */
+/** 案例归一化：缺 publicCases 按 [] 兜底整块隐藏；缺 paidStatus/paidMonth/proofUrl 按 none/null 兜底 */
 function normalizePublicCases(raw: unknown): PublicCase[] {
   if (!Array.isArray(raw)) return []
   return raw
@@ -296,6 +352,11 @@ function normalizePublicCases(raw: unknown): PublicCase[] {
         typeof row.paidMonth === 'string' && /^\d{4}-\d{2}$/.test(row.paidMonth)
           ? row.paidMonth
           : null
+      // 仅接受后端给出的站内相对路径，避免外部/协议相对地址混入；不拼接任何猜测 URL
+      const proofUrl =
+        typeof row.proofUrl === 'string' && row.proofUrl.startsWith('/') && !row.proofUrl.startsWith('//')
+          ? row.proofUrl
+          : null
       return {
         postNo: typeof row.postNo === 'string' ? row.postNo : '',
         bountyNo: typeof row.bountyNo === 'string' ? row.bountyNo : '',
@@ -306,6 +367,7 @@ function normalizePublicCases(raw: unknown): PublicCase[] {
         releaseVersion: typeof row.releaseVersion === 'string' ? row.releaseVersion : '',
         paidStatus,
         paidMonth,
+        proofUrl,
       }
     })
     .filter((row) => row.postNo && row.title)
@@ -704,6 +766,87 @@ const flowColumns = computed(() => {
   gap: 10px;
   min-height: 56px;
   padding: 10px 16px 14px;
+  box-sizing: border-box;
+}
+
+.ticket-footer.has-proof {
+  align-items: center;
+}
+
+.ticket-footer-left {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ticket-footer.has-proof .ticket-footer-left {
+  align-items: center;
+}
+
+/* 票据贴花式脱敏凭证缩略图：64×96 竖版小票，细描边 + 轻投影像贴在票据上 */
+.ticket-proof {
+  display: block;
+  width: 64px;
+  height: 96px;
+  flex: 0 0 64px;
+  padding: 0;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 4px;
+  background: var(--ui-surface-muted);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--ui-fg) 14%, transparent);
+  overflow: hidden;
+  cursor: zoom-in;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ticket-proof:hover {
+  border-color: var(--ui-accent);
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--ui-fg) 18%, transparent);
+}
+
+.ticket-proof:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+  border-color: var(--ui-accent);
+}
+
+.ticket-proof-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 打款凭证大图：不裁剪、不放大超出视口，深浅色跟随 --ui-* */
+.proof-viewer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.proof-viewer-img {
+  display: block;
+  max-width: min(90vw, 720px, 100%);
+  max-height: 85vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-surface-muted);
+  box-shadow: var(--ui-shadow-md);
+}
+
+.proof-viewer-note {
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ui-fg-muted);
 }
 
 .ticket-month {
@@ -712,6 +855,10 @@ const flowColumns = computed(() => {
   color: var(--ui-fg-muted);
   padding-bottom: 3px;
   white-space: nowrap;
+}
+
+.ticket-footer.has-proof .ticket-month {
+  padding-bottom: 0;
 }
 
 /* 斜盖式印章：绿 = 已发放 / 橙 = 已通过·本轮无奖励 / 中性 = 已公开 */
@@ -776,7 +923,8 @@ const flowColumns = computed(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .case-ticket {
+  .case-ticket,
+  .ticket-proof {
     transition: none;
   }
 
