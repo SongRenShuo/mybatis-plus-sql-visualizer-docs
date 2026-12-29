@@ -137,6 +137,22 @@ export interface FbSummary {
   releaseCount: number | null
 }
 
+/** T-AiLiveActivityBoard 公开契约：白名单工作区 + 固定中性枚举 + 纯数字 + ISO 时间，绝不含 detail */
+export const AI_WORKSPACES = ['main-plugin', 'admin', 'docs', 'jvtools-home', 'openidea-port'] as const
+export type AiWorkspace = (typeof AI_WORKSPACES)[number]
+export const AI_STATES = ['running', 'idle', 'offline'] as const
+export type AiState = (typeof AI_STATES)[number]
+export const AI_ACTIVITIES = ['代码实施中', '调研中', '界面验收中', '文档整理中', '空闲', '暂未上报'] as const
+export type AiActivityName = (typeof AI_ACTIVITIES)[number]
+
+export interface PublicAiActivityItem {
+  workspace: AiWorkspace
+  state: AiState
+  activity: AiActivityName
+  updatedAt: string
+  agentCount?: number
+}
+
 export interface DevBoardPayload {
   generatedAt: string
   stale: boolean
@@ -146,6 +162,7 @@ export interface DevBoardPayload {
   recentReleases: RecentRelease[]
   ci: CiSnapshot
   fbSummary: FbSummary | null
+  aiActivity?: PublicAiActivityItem[]
 }
 
 const MARKETPLACE_URL = 'https://plugins.jetbrains.com/plugin/33633-mybatis-sql-visualizer'
@@ -608,9 +625,41 @@ function normalizeCi(raw: unknown): CiSnapshot {
   }
 }
 
+/** 逐字段白名单重建 aiActivity：只放行 5 个工作区代号、固定中性枚举、ISO 时间与纯数字，忽略 detail 等任何额外字段 */
+function normalizeAiActivity(raw: unknown): PublicAiActivityItem[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const seen = new Set<AiWorkspace>()
+  const items: PublicAiActivityItem[] = []
+  for (const entry of arr(raw).slice(0, AI_WORKSPACES.length * 2)) {
+    const o = obj(entry)
+    const workspace = str(o.workspace)
+    if (!AI_WORKSPACES.includes(workspace as AiWorkspace) || seen.has(workspace as AiWorkspace)) continue
+    const state = str(o.state)
+    if (!AI_STATES.includes(state as AiState)) continue
+    const activity = str(o.activity)
+    if (!AI_ACTIVITIES.includes(activity as AiActivityName)) continue
+    const ts = Date.parse(str(o.updatedAt))
+    if (Number.isNaN(ts)) continue
+    const item: PublicAiActivityItem = {
+      workspace: workspace as AiWorkspace,
+      state: state as AiState,
+      activity: activity as AiActivityName,
+      updatedAt: new Date(ts).toISOString()
+    }
+    const count = positiveInt(o.agentCount)
+    if (count !== null) item.agentCount = count
+    seen.add(workspace as AiWorkspace)
+    items.push(item)
+  }
+  if (!items.length) return undefined
+  items.sort((a, b) => AI_WORKSPACES.indexOf(a.workspace) - AI_WORKSPACES.indexOf(b.workspace))
+  return items
+}
+
 export function normalizeDevBoard(raw: unknown): DevBoardPayload {
   const o = obj(raw)
   const ci = normalizeCi(o.ci)
+  const aiActivity = normalizeAiActivity(o.aiActivity)
   return {
     generatedAt: str(o.generatedAt),
     stale: bool(o.stale),
@@ -619,7 +668,8 @@ export function normalizeDevBoard(raw: unknown): DevBoardPayload {
     inDevelopment: normalizeDevelopment(o.inDevelopment),
     recentReleases: normalizeRecentReleases(o.recentReleases),
     ci,
-    fbSummary: normalizeFbSummary(o.fbSummary)
+    fbSummary: normalizeFbSummary(o.fbSummary),
+    ...(aiActivity ? { aiActivity } : {})
   }
 }
 
@@ -837,6 +887,66 @@ export function formatRelative(iso: string, nowMs: number, locale: Locale): stri
   const day = Math.floor(hour / 24)
   return locale === 'en' ? `${day}d ago` : `${day} 天前`
 }
+
+/** 白名单代号 → 中性中文/英文别名（不含路径、任务号、分支等内部信息） */
+export const AI_WORKSPACE_NAMES: Record<AiWorkspace, { zh: string; en: string }> = {
+  'main-plugin': { zh: '主仓', en: 'Main Plugin' },
+  admin: { zh: '管理台', en: 'Admin' },
+  docs: { zh: '文档站', en: 'Docs' },
+  'jvtools-home': { zh: '工具站', en: 'JVTools Home' },
+  'openidea-port': { zh: 'OpenIdea 端口', en: 'OpenIdea Port' }
+}
+
+export const AI_ACTIVITY_NAMES: Record<AiActivityName, { zh: string; en: string }> = {
+  代码实施中: { zh: '代码实施中', en: 'Implementing' },
+  调研中: { zh: '调研中', en: 'Researching' },
+  界面验收中: { zh: '界面验收中', en: 'UI Review' },
+  文档整理中: { zh: '文档整理中', en: 'Docs Work' },
+  空闲: { zh: '空闲', en: 'Idle' },
+  暂未上报: { zh: '暂未上报', en: 'Not Reported' }
+}
+
+export const AI_STATE_NAMES: Record<AiState, { zh: string; en: string }> = {
+  running: { zh: '运行中', en: 'Active' },
+  idle: { zh: '空闲', en: 'Idle' },
+  offline: { zh: '暂未上报', en: 'Not Reported' }
+}
+
+export interface AiActivityRow {
+  item: PublicAiActivityItem
+  workspace: string
+  activity: string
+  state: string
+  count: string
+  countRaw: string
+  time: string
+}
+
+/** 仅由白名单枚举 + 纯数字 + 相对时间生成展示行；无数据或全 offline 返回空数组 */
+export function buildAiActivityRows(
+  items: PublicAiActivityItem[] | undefined,
+  clockMs: number,
+  locale: Locale
+): AiActivityRow[] {
+  if (!items?.length || items.every((item) => item.state === 'offline')) return []
+  return items.map((item) => {
+    const countRaw = item.agentCount === undefined ? '' : String(item.agentCount)
+    return {
+      item,
+      workspace: AI_WORKSPACE_NAMES[item.workspace][locale],
+      activity: AI_ACTIVITY_NAMES[item.activity][locale],
+      state: AI_STATE_NAMES[item.state][locale],
+      count: countRaw
+        ? locale === 'en'
+          ? `${countRaw} ${item.agentCount === 1 ? 'task' : 'tasks'}`
+          : `${countRaw} 个子任务`
+        : '',
+      countRaw,
+      time: formatRelative(item.updatedAt, clockMs, locale) || t('empty', locale)
+    }
+  })
+}
+
 
 /** 要点展示层：按中英文逗号切分，取前两段 ≤22 字短句，不改写接口原文、不透出百分比 */
 export function shortSegments(texts: string[], limit = 2, maxLen = 22, truncate = false): string[] {
@@ -1488,7 +1598,15 @@ const MESSAGES = {
     kPolicy: 'POLICY',
     kTtl: 'TTL',
     kLastSampled: 'LAST SAMPLED',
-    kStale: 'STALE'
+    kStale: 'STALE',
+    aiTitle: 'AI 正在做什么',
+    aiMeta: '白名单工作区 · 中性状态',
+    aiDrawerTag: 'AI ACTIVITY',
+    aiDrawerSource: '白名单工作区中性状态摘要',
+    aiDrawerPolicy: '仅显示白名单工作区的中性活动状态，任务内容不对外公开',
+    kWorkspace: 'WORKSPACE',
+    kActivity: 'ACTIVITY',
+    kSubtasks: 'SUBTASKS'
   },
   en: {
     titlePrefix: 'Dev ',
@@ -1654,7 +1772,15 @@ const MESSAGES = {
     kPolicy: 'POLICY',
     kTtl: 'TTL',
     kLastSampled: 'LAST SAMPLED',
-    kStale: 'STALE'
+    kStale: 'STALE',
+    aiTitle: 'What AI is doing',
+    aiMeta: 'Whitelisted workspaces · neutral status',
+    aiDrawerTag: 'AI ACTIVITY',
+    aiDrawerSource: 'Neutral status summary from whitelisted workspaces',
+    aiDrawerPolicy: 'Only neutral activity status of whitelisted workspaces is shown; task content is not public.',
+    kWorkspace: 'WORKSPACE',
+    kActivity: 'ACTIVITY',
+    kSubtasks: 'SUBTASKS'
   }
 } as const
 
