@@ -87,3 +87,12 @@
 **门禁**：`typecheck` / `typecheck:tests` / `lint` / `test` 121 files / 1391 tests 0 failed / `check:doc` 39 迁移 / `admin build` 18.73s 全绿；反向探针（白名单、撤销过期、预测、自适应、公开红线）摘除即红、还原全绿。
 
 **部署与线上复验**：Worker + 管理台 Pages 部署 `a997a7d9`；admin Gitee 推 `165d0e7`；线上 `/todo/overview` 200：`actions=30`、`safeHigh=26`、`autopilot.enabled=false`（默认关）、`predictions` 三条有值；`/todo/autopilot/preview` 200（0 写，返回 #406/#405/#404 永久失败通知归档等白名单动作 + why + undoable）；页面「Auto-Pilot 关 / 预演 / 执行一次 / 撤销上次 / 今日 3 件事一键执行 / 三条预测 / 四 SLI」；ego 1440/1280/390 三视口 0 溢出，双视口截图已发用户；公开载荷 §3.1 白名单与 `FORBIDDEN_PUBLIC_GREP` 0 命中不变。
+
+### §8.1 开关开启与撤销落库修复（2026-12-30 22:22–22:50 UTC+8）
+
+用户「现在够智能了吗，够的话可以开一下那个开关」→ 线上预演 26 条全 `safe×high` 且可撤销（20 条 `archive_notify` 999 永久失败 + 6 条 `remind_feedback` >7 天催办），0 条触碰 `visible`/公开载荷，判定可开。
+
+- `POST /todo/autopilot/config {"enabled":true}` 200，开关已开；首轮 `POST /todo/autopilot/run` 26 条全执行（通知失败 118→98、送达率 73%→77.6%、逐条 `ops_autopilot_run` 审计带 `undo_token`）。
+- **真故障**：`sys_settings` 只有 `ops.autopilot_enabled='1'`，缺 `ops.autopilot.last_run` 与 `ops.autopilot.undo:<token>` → 末尾 `DB.batch` 未落库（26 条含 6 条发信超时中断），「撤销上次」暂不可用。
+- 修复：`b1e6984`（121 files / 1395 tests 0 failed、反向 2/2 恰红）新增 `AUTOPILOT_MAX_ACTIONS_PER_RUN=10`、每执行 1 条立即 `DB.batch` 增量落 `undo:<token>`/`last_run`/`outcomes`、新增只读诊断 `diagnoseAutopilotUndoRecords`。部署 `4540d2af`、admin Gitee 推 `b1e6984`。
+- **复验**：再跑一轮 `applied=10 / skipped=10 / failed=0`，`lastRunAt` 与 `lastUndoToken` 均落库，通知 98→88、送达率 77.6%→79.9%；HTTP 响应返回 Cloudflare 524（发信导致响应超时，但动作与状态已逐条落库，日批 cron 不依赖该 HTTP 响应）。后续可把单轮上限压到 5 或将发信移入 `waitUntil` 消除 524。
