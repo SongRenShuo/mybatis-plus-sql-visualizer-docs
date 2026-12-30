@@ -139,7 +139,7 @@ Java 里运行期拼接出来的语句（字符串变量、三元、循环 `appe
 
 ### 方言分页渲染
 
-方言总数 11 → 14：GaussDB 从 openGauss 的并入形态拆为独立方言——设置页下拉、日志库角标与 MCP 方言名都如实显示 GaussDB，不再一律写 openGauss；新增瀚高 HighGo（`jdbc:highgo:`）与海量 Vastbase（`jdbc:vastbase:` / `jdbc:dws:iam:`）两方言；金仓的 PG 协议版驱动（`postgresql-for-kingbase`）也不再被误认成 PostgreSQL。另外，GaussDB / 达梦 / 瀚高 / 海量四种方言下预览此前恒降级为简化模式（顶部横幅提示、表 / 列补全不可用），缺平台所需的语法解析器注册所致，已修复。此后中兴 GoldenDB（`jdbc:goldendb://`）作为第 15 种方言并入 MySQL 族行——分页 `LIMIT [offset,] count`、反引号标识符、upsert `ON DUPLICATE KEY UPDATE`、`DELETE ... LIMIT` 文法级支持，完整验证口径见[方言支持矩阵](./dialect-support)。
+按当前方言把分页子句渲染成该库真实接受的形式，共 15 种方言，完整验证口径见[方言支持矩阵](./dialect-support)。
 
 | 方言 | 分页语法 |
 |------|---------|
@@ -153,11 +153,15 @@ Java 里运行期拼接出来的语句（字符串变量、三元、循环 `appe
 | Oracle | 按 Hibernate 大版本分档：**5.x（含 `Oracle12cDialect`）** 一律 `ROWNUM` 包装整条语句（`SELECT * FROM (…) WHERE ROWNUM <= m`；带 offset 时双层包装、外层 `WHERE rownum_ > n`）；**6.x + 12c** 才是 `OFFSET n ROWS FETCH NEXT m ROWS ONLY`（无 offset 时 `FETCH FIRST m ROWS ONLY`） |
 | SQL Server | `OFFSET {offset\|0} ROWS FETCH NEXT count ROWS ONLY` |
 
-Oracle 这一行**按 Hibernate 大版本分档**：5.x（含 `Oracle12cDialect`）把整条语句包成 `ROWNUM` 子查询（Hibernate 5.x 的 `LimitHandler` 对 Oracle 从不输出 `FETCH FIRST`，11g 也确实没有这个语法），6.x + 12c 才用 `OFFSET … FETCH`。预览按三档探测定档——依赖里的 `hibernate-core` 版本、`javax` / `jakarta.persistence` 命名空间、`hibernate.dialect` 配置；三档都判不出时按 `OFFSET … FETCH` 渲染（12c+ 合法），并在面板给一条信息级提示说明「分页形态未定档」。
+::: details Oracle 三档判定与 SQL Server 的 ORDER BY 补位（何时看：分页形态和你预期的不一样，或产物在真机报语法错）
+**Oracle 这一行按 Hibernate 大版本分档**：5.x（含 `Oracle12cDialect`）把整条语句包成 `ROWNUM` 子查询（Hibernate 5.x 的 `LimitHandler` 对 Oracle 从不输出 `FETCH FIRST`，11g 也确实没有这个语法），6.x + 12c 才用 `OFFSET … FETCH`。预览按三档探测定档——依赖里的 `hibernate-core` 版本、`javax` / `jakarta.persistence` 命名空间、`hibernate.dialect` 配置；三档都判不出时按 `OFFSET … FETCH` 渲染（12c+ 合法），并在面板给一条信息级提示说明「分页形态未定档」。
 
-SQL Server 要注意一点：`OFFSET … FETCH NEXT` 子句必须跟在 `ORDER BY` 之后，语句没有排序时预览会自动补 `ORDER BY (SELECT NULL)` 占位（T-SQL 社区标准写法，表示「不指定顺序」）——否则产物在真机直接报 `Incorrect syntax near '0'.`；已有排序时不补。
+**SQL Server 要注意一点**：`OFFSET … FETCH NEXT` 子句必须跟在 `ORDER BY` 之后，语句没有排序时预览会自动补 `ORDER BY (SELECT NULL)` 占位（T-SQL 社区标准写法，表示「不指定顺序」）——否则产物在真机直接报 `Incorrect syntax near '0'.`；已有排序时不补。
 
 OceanBase 与 openGauss 的 upsert 冲突子句亦按各自真实形态渲染（openGauss 实为 `ON DUPLICATE KEY UPDATE` MySQL 形态，非 PG 的 `ON CONFLICT`）。
+
+**方言族怎么分**：GaussDB 从 openGauss 的并入形态拆为独立方言——设置页下拉、日志库角标与 MCP 方言名都如实显示 GaussDB，不再一律写 openGauss；瀚高 HighGo（`jdbc:highgo:`）与海量 Vastbase（`jdbc:vastbase:` / `jdbc:dws:iam:`）是两门独立方言；金仓的 PG 协议版驱动（`postgresql-for-kingbase`）不再被误认成 PostgreSQL；中兴 GoldenDB（`jdbc:goldendb://`）作为第 15 种方言并入 MySQL 族行——分页 `LIMIT [offset,] count`、反引号标识符、upsert `ON DUPLICATE KEY UPDATE`、`DELETE ... LIMIT` 文法级支持。GaussDB / 达梦 / 瀚高 / 海量四种方言下的预览此前恒降级为简化模式（顶部横幅提示、表 / 列补全不可用，缺平台所需的语法解析器注册所致），现已修复。
+:::
 
 <GifPlayer src="/demo/dialect-pagination.gif" alt="方言分页：设置页数据库方言从 MySQL 切到 Oracle 后，同一处重新预览，分页子句由 LIMIT 5, 5 变为 ORDER BY id DESC OFFSET 5 ROWS FETCH NEXT 5 ROWS ONLY，表名引号也从反引号换成双引号" />
 
@@ -205,6 +209,18 @@ UPDATE / DELETE 缺少有效过滤条件时，点「执行 SQL」的确认弹窗
 <GifPlayer src="/demo/perf-advice.gif" alt="预览一条单表 LAMBDA_QUERY 时，面板顶部元信息行下方出现静态性能建议分段：红色 ⚠ 的「LIKE '%xxx' 含前导通配符 —— 无法利用 B-Tree 索引，建议改用全文搜索或后缀匹配」；悬停元信息行可看全部建议全文（含 ℹ 前缀的 INFO 级条目，如「ORDER BY 无 LIMIT」）" />
 
 预览出 SQL 的同时，面板顶部元信息行下方按静态规则逐条给出性能建议（如 `ORDER BY` 无 `LIMIT`、`LIKE` 含前导通配符、缺少 `WHERE`、子查询过深等）；红前缀 `⚠` 为警告、蓝前缀 `ℹ` 为提示，与 EXPLAIN 的真实执行计划同屏对照。可见文案按宽度预算截断（末尾补 `…`），**悬停可看全部建议的完整文本**。
+
+::: details 静态规则覆盖的常见形态（何时看：想知道某条建议对应哪种写法，或没收到预期提示）
+- `SELECT *`（含 JOIN 时冗余字段传输更明显）
+- 查询或写操作没有 `WHERE` 条件（全表扫 / 全表改风险）
+- `LIKE '%xxx'` 前导通配符（B-Tree 索引无法利用）
+- `ORDER BY` 没有 `LIMIT`、`ORDER BY RAND()`、`ORDER BY` 的列不在 SELECT 列表
+- `JOIN` 缺少 `ON` 条件（笛卡尔积风险）
+- 列被函数包裹、隐式类型转换（都会让索引失效）
+- 子查询嵌套过深、关联子查询（每行外查询执行一次）
+- `IN` 子句过长、深分页的大 `OFFSET`
+- `UNION` 未用 `UNION ALL`、`GROUP BY` 没有聚合函数
+:::
 
 信息各归各位：警告正文只在顶部黄色横幅里出现一次（横幅悬停给全文），元信息行不再重复贴一遍，表名与判型依据因此不会被警告挤掉；性能建议从元信息行搬到工具栏下方整行展示，不再被工具栏挤成半句，放不下时整行尾部省略、悬停给全文。
 
@@ -319,15 +335,16 @@ Oracle 的计划行落在会话级 `PLAN_TABLE` 里、语句本身返回 0 行�
 
 #### 跨次对比与计划历史（实验特性）
 
-> 本节的基线对比与历史能力只在结构化视图里存在；默认形态下执行计划走内嵌原生控制台，没有基线下拉与历史对比。
+> 这一节的能力只在**结构化执行计划视图**里存在，且需要先在设置页「SQL 预览」组开启「预览面板内结构化渲染 EXPLAIN」（实验特性，默认关闭）；默认关闭时执行计划直接走原生数据库控制台，没有基线下拉与历史对比。
 
 同一条 SQL 改完索引、加了条件之后，计划到底变没变——只要本会话里已经存过这条 SQL 的历史计划，视图顶部就会出现「选择历史基线对比（不重新执行 SQL）」与一个基线下拉，默认选中「上次执行（当前会话）」，把两次结果做树对齐 diff，标注 cost / rows 的变化；节点的稳定标识是「结构路径 + 同型节点出现序」，兄弟节点增删不会让后面的节点串位。MySQL / MariaDB / 达梦 的表格族与 PG / KingBase / openGauss 的 JSON 族可比；Oracle / SQL Server 的文本计划诚实降级为不可比，不硬做 diff。
 
-> 这条能力只在**结构化执行计划视图**里存在，且需要先在设置页「SQL 预览」组开启「预览面板内结构化渲染 EXPLAIN」（实验特性，默认关闭）；默认关闭时执行计划直接走原生数据库控制台，没有基线下拉。
-
 <GifPlayer src="/demo/explain-history-compare.gif" alt="结构化执行计划与基线下拉：同一语句第二次执行计划后，视图顶部出现「选择历史基线对比（不重新执行 SQL）」与「上次执行（当前会话）」下拉" />
 
-默认只在当前会话内比较。要把计划留到下次开 IDE 还能比，需要在设置页「SQL 预览」组单独打开**「跨会话保留原始 EXPLAIN 计划」**——它默认关闭，因为原始计划未经脱敏，谓词里可能带业务值、凭据或密钥。开启后：
+默认只在当前会话内比较。要把计划留到下次开 IDE 还能比，需要在设置页「SQL 预览」组单独打开**「跨会话保留原始 EXPLAIN 计划」**——它默认关闭，因为原始计划未经脱敏，谓词里可能带业务值、凭据或密钥。
+
+::: details 跨会话保留的隔离粒度与配额（何时看：要开这个开关，或计划没能存下来时）
+开启后：
 
 - 计划按「项目 + 数据源稳定 UUID + 方言 + 格式 + SQL 指纹」隔离，不会串到别的库或别的语句上
 - 表格族（MySQL / MariaDB / 达梦）与 JSON 族（PG / KingBase / openGauss / 瀚高 / 海量 / GaussDB）按结构化快照保存；文本族（Oracle / SQLite / H2 等）按计划原文保存——**这意味着那些以前不落盘的文本计划，开启这个开关后也会写进本地历史**，同样未脱敏
@@ -336,6 +353,7 @@ Oracle 的计划行落在会话级 `PLAN_TABLE` 里、语句本身返回 0 行�
 - 清除预览 SQL 历史会一并删掉已保留的计划；关闭这个开关只停止新增保存，不删已有计划
 
 保存失败时会如实说明原因，不假装存上了：缺稳定数据源 UUID 或同项目历史条目时降级为「仅保留本会话」；计划过大时说明未保存；历史已清空或原条目被删时说明这次迟到结果没有写入。
+:::
 
 ### 最近执行记录
 
@@ -374,9 +392,13 @@ Oracle 的计划行落在会话级 `PLAN_TABLE` 里、语句本身返回 0 行�
 
 <GifPlayer src="/demo/replay-script-export.gif" alt="导出回放脚本：预览面板「更多」→「导出回放脚本」→ 勾选「事务包裹（BEGIN … COMMIT）」→ 保存为 .sql → 打开可见注释头标注方言与条数、语句参数已回填、逐条带尾分号" />
 
-可选「事务包裹（BEGIN … COMMIT）」：勾上后脚本以本方言的显式事务开始语句起头（MySQL `START TRANSACTION`、PG `BEGIN`、SQL Server `BEGIN TRANSACTION`），以 `COMMIT;` 收尾，整批回退把末行改成 `ROLLBACK;` 即可。Oracle / DM 没有可靠的显式事务开始语句，该选项不可用并说明原因，脚本按原样导出。
+可选「事务包裹（BEGIN … COMMIT）」：勾上后脚本以本方言的显式事务开始语句起头（MySQL `START TRANSACTION`、PG `BEGIN`、SQL Server `BEGIN TRANSACTION`），以 `COMMIT;` 收尾，整批回退把末行改成 `ROLLBACK;` 即可。
+
+::: details 事务包裹的方言边界与脱敏交互（何时看：Oracle / 达梦脚本，或开了脱敏再导出）
+Oracle / DM 没有可靠的显式事务开始语句，该选项不可用并说明原因，脚本按原样导出。
 
 如果开了「展示与导出脱敏」，导出前会逐语句打码，注释头标 `masked`——此时脚本不再逐字可执行，属预期（你选了脱敏这一交付形态）。
+:::
 
 #### 复制为 AI 上下文
 
@@ -384,11 +406,15 @@ Oracle 的计划行落在会话级 `PLAN_TABLE` 里、语句本身返回 0 行�
 
 <GifPlayer src="/demo/ai-context-copy.gif" alt="复制为 AI 上下文：预览面板「更多」→「复制为 AI 上下文」→ 通知「AI 上下文 v2 已在本地复制（已遮蔽 N 个值、隐藏标识符，缺失项已标注；未请求数据库或网络）」；再演示「含表列名」出口" />
 
-两个出口：默认出口把表名、列名也匿名化；**「复制为 AI 上下文（含表列名）」**保留结构与标识符，便于 AI 理解语义，但字面量照样打码、引号内容不复制。结构词（SELECT / FROM / WHERE / JOIN 等）在任何模式下都原样保留，聚合函数与关键字（COUNT / SUM / JSON / FIRST / NEXT 等）仍按匿名处理。
+两个出口：默认出口把表名、列名也匿名化；**「复制为 AI 上下文（含表列名）」**保留结构与标识符，便于 AI 理解语义，但字面量照样打码、引号内容不复制。
+
+::: details 两个出口的保留/匿名边界（何时看：要把这段上下文贴给外部 AI）
+结构词（SELECT / FROM / WHERE / JOIN 等）在任何模式下都原样保留，聚合函数与关键字（COUNT / SUM / JSON / FIRST / NEXT 等）仍按匿名处理。
 
 复制过程**不请求数据库、不调用网络、也不触发 MCP**——计划摘要只取本会话已经拿到的结果，不会为了补全上下文去补跑一次 EXPLAIN。计划摘要只保留白名单节点与数值，不附原计划的条件与 NOTICE。
 
 需要说清边界：**非命中规则的普通字符串仍会保留原文**（比如 `name = 'tom'` 不会被当成敏感值），所以这个块不承诺整段无机密——复制到外部 AI 之前请自己看一遍再删改。它只写剪贴板，不自动上传。
+:::
 
 #### 导出诊断报告
 
@@ -404,7 +430,9 @@ Oracle 的计划行落在会话级 `PLAN_TABLE` 里、语句本身返回 0 行�
 
 HTML 版自包含（样式内联），可以直接发给同事或贴进 issue。IDE 侧拿不到真实计划数据时该段诚实标注缺失，不编造。
 
-分享对话框里还有第三项**「审阅诊断报告并反馈」**：它把同一批诊断信息整理成一份**反馈草稿**并打开需求池提交对话框。草稿默认隐藏 SQL 值、注释、参数名与标识符，不附参数、路径、原始计划与附件；遇到不支持的引号形式直接省略 SQL 段，绝不退回原文。正文可逐段删除、可编辑，目的地（公开需求池）与 16 KiB 预算都写明后**逐次同意**才提交——编辑过或提交失败重试，都要重新同意一次。
+::: details 「审阅诊断报告并反馈」的脱敏与同意流程（何时看：要把诊断信息发到需求池）
+分享对话框里的第三项把同一批诊断信息整理成一份**反馈草稿**并打开需求池提交对话框。草稿默认隐藏 SQL 值、注释、参数名与标识符，不附参数、路径、原始计划与附件；遇到不支持的引号形式直接省略 SQL 段，绝不退回原文。正文可逐段删除、可编辑，目的地（公开需求池）与 16 KiB 预算都写明后**逐次同意**才提交——编辑过或提交失败重试，都要重新同意一次。
+:::
 
 ## 示例
 

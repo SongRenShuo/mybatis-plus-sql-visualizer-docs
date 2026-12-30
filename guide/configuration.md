@@ -30,7 +30,7 @@ import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
 | 格式化输出 | 开 | 多行缩进（关 = 单行） |
 | 竖向排列值行列名标注 | 开 | 预览竖排展示时 INSERT 每个值行尾显示 `-- 列名` 配对注释（竖排按钮 tooltip 同步提示可在此关闭） |
 | 零占位符字面量参数恢复 | 开 | 日志 SQL 无 `?` 占位符时，把字符串字面量识别为可编辑参数；数值常量仅在比较 / IN / BETWEEN / VALUES 语境识别，`LIMIT` 与投影列常量不会误认成分页参数 |
-| SQL 预览字段较多时自动折叠 | 关 | 开启后预览编辑器把超长字段列表（SELECT / INSERT 列清单、VALUES 组、UPDATE SET）收起为「… N 列」占位符，点折叠标记还原；主预览、单击预览、历史预览、Log → SQL 结果区与原生控制台一并生效 |
+| SQL 预览字段较多时自动折叠 | 关 | 超长字段列表（SELECT / INSERT 列清单、VALUES 组、UPDATE SET）收起为「… N 列」占位符，点标记还原。见下方折叠说明 |
 | 自动折叠字段数阈值 | 10 | 字段列表元素数达到该值且跨多行才折叠；仅勾选自动折叠后可编辑 |
 | 逻辑删除注入 | 开 | `@TableLogic` 时自动追加 `AND deleted = 值` |
 | 逻辑删除值 | 0 | 逻辑删除条件的值 |
@@ -39,14 +39,14 @@ import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
 | 租户列名 | `tenant_id` | 注入的租户列列名，可按业务调整（如 `org_id` / `shop_id`） |
 | 租户列默认值 | 1 | UPDATE SET / INSERT 追加租户列时的字面量默认值 |
 | INSERT 时追加租户列 | 开 | 子开关：开启后 INSERT 列清单追加租户列（对齐 MP `TenantLineInnerInterceptor` INSERT 语义）；仅 INSERT 生效，需同时开启多租户注入，UPDATE / DELETE 不受影响 |
-| 模拟分页拦截器（COUNT 查询预览） | 开 | mapper 方法 / XML / 注解语句带 `Page` / `IPage` 参数时，预览**尾追分页子句**并**并列产出** COUNT 包裹（`SELECT COUNT(*) FROM (...) TOTAL`），对齐 MyBatis-Plus `PaginationInnerInterceptor` 运行时行为（`searchCount=false` 时跳过）。详见 [Wrapper → SQL 预览 · 分页模拟](../features/wrapper-preview.md#方言分页渲染) |
-| 附分页 COUNT 查询预览 | 开 | 分页模拟的子开关：关闭后只追加 `LIMIT`、不再生成 COUNT 语句；总开关关闭时本项不生效（父开关优先） |
+| 模拟分页拦截器（COUNT 查询预览） | 开 | 带 `Page` / `IPage` 参数时尾追分页子句并并列产出 COUNT 包裹，对齐 MP `PaginationInnerInterceptor` 行为。详见 [Wrapper → SQL 预览 · 分页模拟](../features/wrapper-preview.md#方言分页渲染) |
+| 附分页 COUNT 查询预览 | 开 | 分页模拟的子开关：关闭后只追加 `LIMIT`、不再生成 COUNT；总开关关闭时本项不生效 |
 | 启用 JdbcTemplate SQL 字符串预览 | 开 | 为 `queryForList` / `update` 等方法的字符串 SQL 实参显示预览图标并支持 `Alt+Shift+Q`；命名参数（`NamedParameterJdbcTemplate` 的 `:name` 占位符）可回填 |
 | 自研框架数据源语言 | 自动 | 自研框架 `<pages>` 页面 XML 的 `<datasource>` 源语言：自动（按 entityClass 相关性判定）/ 仅 SQL / 仅 HQL 三档，自动误判时用后两档固定。详见 [XML / HQL 动态 SQL 预览](../features/xml-preview.md) |
 | 显示 DataPermissionInterceptor 运行时差异提示 | 关 | 开启后 SELECT / UPDATE / DELETE 预览的警告区提示「运行时该拦截器会动态追加条件」 |
 | 数据权限模拟条件 | 空 | 手动填写的 WHERE 片段（如 `dept_id IN (1,2,3)`），追加到 SELECT / UPDATE / DELETE 语句末尾，用于预览数据权限生效后的形态 |
-| 预览面板内结构化渲染 EXPLAIN | 关（实验特性） | 默认走原生数据库控制台；开启后 MySQL 家族（表格行）与 PostgreSQL 家族（FORMAT JSON 树）的计划在预览面板内结构化渲染并附索引建议，其余方言与任何失败路径自动回退原生控制台（双通道并存）。不想改设置时，可用预览面板「更多」菜单的「查看计划树」单次查看，见 [Wrapper → SQL 预览 · EXPLAIN](../features/wrapper-preview.md#explain-真实执行计划) |
-| 跨会话保留原始 EXPLAIN 计划 | 关 | 关闭时计划只在当前会话内可比；开启后按「项目 + 数据源 UUID + 方言 + 格式 + SQL 指纹」保存快照供下次对比，每条最多 5 份、单份上限 256 KiB。**默认关闭**：原始计划未脱敏，谓词可能含业务值与凭据；清除预览历史会一并删除已保留的计划。详见 [Wrapper → SQL 预览 · 跨次对比与计划历史](../features/wrapper-preview.md#跨次对比与计划历史-实验特性) |
+| 预览面板内结构化渲染 EXPLAIN | 关（实验特性） | 默认走原生控制台；开启后 MySQL 家族（表格行）与 PostgreSQL 家族（FORMAT JSON 树）的计划在面板内结构化渲染并附索引建议，其余方言与失败路径自动回退原生控制台。不想改设置可用「更多」→「查看计划树」单次查看，见 [Wrapper → SQL 预览 · EXPLAIN](../features/wrapper-preview.md#explain-真实执行计划) |
+| 跨会话保留原始 EXPLAIN 计划 | 关 | 关闭时计划只在当前会话内可比；开启后按「项目 + 数据源 UUID + 方言 + 格式 + SQL 指纹」保存快照供下次对比。**默认关闭**：原始计划未脱敏，谓词可能含业务值与凭据。详见 [Wrapper → SQL 预览 · 跨次对比与计划历史](../features/wrapper-preview.md#跨次对比与计划历史-实验特性) |
 | 执行超时 | 30 秒 | 执行 / EXPLAIN 链的超时护栏（0 = 不限）：挂死的查询不再永远停在加载态，超时先请求取消再报错；多语句脚本的预算随语句数放大（封顶 8 倍） |
 | 按数据源校正列名 | 开 | 实体字段名与库真实列名不一致时，用数据源真实列集合纠正预览 SQL 的列名；全局与项目级各有开关。详见 [Wrapper → SQL 预览 · 参数回填](../features/wrapper-preview.md#参数回填) |
 | 空参数填充策略 | 占位符 `?` | 带签名信息的参数输入行留空时的填充方式，占位符 `?`（默认）/ NULL 字面量 / 空字符串三选一。详见 [XML / HQL 动态 SQL 预览 · 参数面板](../features/xml-preview.md#参数面板) |
@@ -144,8 +144,8 @@ import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
 | 在插件自建编辑器中显示空白符 | 关 | 插件自建的编辑器（SQL 预览、日志转 SQL、点击预览、回滚 SQL、SQL 输入、参数导入、SQL→Java 等）中显示空格、Tab 与行尾标记，便于排查动态拼接 SQL 的多余空白；纯显示层不改 SQL 文本，默认关闭时沿用 IDE 全局「显示空白符」偏好 |
 | 使用 IDE 原生图框架渲染 JOIN 图 | 开 | JOIN 图走 IDEA 原生 Diagrams 引擎（缩放 / 自动布局 / 折叠 / 导出），Diagrams 插件缺席或渲染异常自动回退自绘渲染 |
 | 首次捕获 SQL 时显示一次性提示 | 开 | 指路 SQL 日志工具窗的引导提示**每台机器至多出现一次**；日志窗口已打开、本次捕获刚把它自动展开、或开关被关掉时不再提示 |
-| 在调用处也显示预览图标（上一层） | 关 | 开启后调用方上一层也出 SQL 预览图标：iBatis 的调用行（`entity.qryXxx(...)`）、经 helper 透传 HQL 的调用行，以及 MyBatis 里 Service 调 Mapper 接口方法的行；产物与定义处同源。默认关闭：反查要多做一次方法解析，方法内含多条语句时点击会让你选。详见 [调用处的预览与跳转图标](../features/xml-preview.md#调用处的预览与跳转图标-上一层)、[iBatis 2.x SQL 预览与跳转](../features/ibatis-preview.md) |
-| 在调用处也显示跳转图标（上一层） | 关 | 开启后 Service 调 Mapper 接口方法的行上也出跳转箭头，点击直达对应 XML 语句、光标落在语句 `id` 上。默认关闭：同样要多做一次方法解析。调用处不参与同类导航插件让位（竞品在调用行不画图标，无冲突）。详见 [调用处的预览与跳转图标](../features/xml-preview.md#调用处的预览与跳转图标-上一层) |
+| 在调用处也显示预览图标（上一层） | 关 | 调用方上一层也出 SQL 预览图标：iBatis 调用行、经 helper 透传 HQL 的调用行、Service 调 Mapper 接口方法的行；产物与定义处同源。详见 [调用处的预览与跳转图标](../features/xml-preview.md#调用处的预览与跳转图标-上一层) |
+| 在调用处也显示跳转图标（上一层） | 关 | Service 调 Mapper 接口方法的行上也出跳转箭头，点击直达 XML 语句、光标落在语句 `id` 上。两项默认关因反查需多一次方法解析；调用处不参与同类插件让位 |
 | SQL 方言无法确定时显示一次性提示 | 开 | 打开含 SQL 的文件时后台判一次方言，推断走到死路（无数据源、配置、依赖坐标也无语法特征可依）才弹一条提示——说明按 MySQL 兜底渲染、遇 Oracle / PostgreSQL / SQL Server 会有差异，附「去设置方言」与「本项目不再提示」两个动作；每台机器至多一条，方言有歧义或冲突时不弹 |
 | 在来源位置前显示模块名与启动类名（模块名#启动类名） | 关 | 开启后在每条 SQL 的来源位置前追加一段「模块名#启动类名」，如 `[mybatis-plus-join-demo#JoinDemoApplication] [UserMapper.java:41]`；模块名取启动类所在模块，启动类名取启动该应用的 Java 主类（增强捕获通道由 IDE 在挂载时采集；控制台桥条目、旧日志、未挂载进程无该信息，保持原样）。与「来源位置显示类名#方法名」（来源后）不是同一项。详见 [SQL 日志工具窗口 · 日志来源身份与按启动类筛选](../features/sql-log.md#日志来源身份与按启动类筛选) |
 | 执行控制台 | 按需准备（带入口） | 预览打开时只显示 SQL，执行控制台留到第一次执行时再准备。准备控制台要写一份带方言映射的临时文件，可能让工程短暂进入索引态，默认延后就不付这笔开销；想先看控制台、或执行前先换数据源，点预览面板状态行的「显示执行控制台」，只准备不执行。另两档：「按需准备（不放入口）」连这个入口也不放；「打开即准备」回到旧行为。背景见 [Wrapper 预览 · 执行 SQL](../features/wrapper-preview.md#执行-sql) |
@@ -156,7 +156,7 @@ import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
 
 ![UI and Actions 页：六组 gutter 来源开关 + mapper XML 语法高亮总开关](/demo/settings-gutter-groups.webp)
 
-**调用处图标**：上表中两枚「在调用处也显示…图标（上一层）」默认关，管的是「上一层」——Service 调 Mapper 接口方法的那一行、iBatis 的 DAO 调用行、经 helper 透传的 HQL 调用行。开启后调用行同时出预览与跳转两枚图标（预览在左、跳转在右）。调用处不参与同类导航插件让位。详见 [XML 预览 · 调用处的预览与跳转图标](../features/xml-preview.md#调用处的预览与跳转图标-上一层)。
+**调用处图标**：上表中两枚「在调用处也显示…图标（上一层）」默认关，开启后 Service 调 Mapper 接口方法的行、iBatis 的 DAO 调用行、经 helper 透传的 HQL 调用行同时出预览与跳转两枚图标（预览在左、跳转在右），调用处不参与同类导航插件让位。详见 [XML 预览 · 调用处的预览与跳转图标](../features/xml-preview.md#调用处的预览与跳转图标-上一层)。
 
 ![设置页「界面与操作」：红框内为两枚调用处开关，均默认关](/demo/settings-callsite-icons.webp)
 
@@ -167,7 +167,7 @@ import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
   <figcaption class="visually-hidden">OrderMapper.xml 的注入着色：select 标签与 SQL 关键字着色、${orderBy} 占位单独高亮</figcaption>
 </figure>
 
-**Mapper 双向跳转图标与共存让位**：mapper XML 语句行与 Mapper 接口方法行之间互跳的 gutter 图标（见 [XML 预览 · Mapper 双向跳转](../features/xml-preview.md#mapper-双向跳转)）受上面的总开关与「mapper XML 语句」组开关控制。另有设置项「**与同类 MyBatis 导航插件共存时让出 XML 与 Mapper 跳转图标**」（默认开，与 gutter 分组开关同区块）：检测到同类 MyBatis 导航插件（当前登记 MyBatisCodeHelperPro、MyBatisX、MyBatisPlus）启用时隐藏跳转图标，避免与对方自带的箭头叠在一行；让位覆盖 XML 语句行与 Mapper 接口方法行两侧，切换后已打开的文件立即重算。关闭则即使对方在位也保留本插件图标。
+**Mapper 双向跳转图标与共存让位**：mapper XML 语句行与 Mapper 接口方法行之间互跳的 gutter 图标（见 [XML 预览 · Mapper 双向跳转](../features/xml-preview.md#mapper-双向跳转)）受上面的总开关与「mapper XML 语句」组开关控制。另有设置项「**与同类 MyBatis 导航插件共存时让出 XML 与 Mapper 跳转图标**」（默认开，与 gutter 分组开关同区块）：检测到同类导航插件（当前登记 MyBatisCodeHelperPro、MyBatisX、MyBatisPlus）启用时隐藏跳转图标，避免两套箭头叠在一行。让位机理与能力边界见 [XML 预览 · 与同类导航插件共存](../features/xml-preview.md#与同类导航插件共存)。
 
 ## MCP 工具
 

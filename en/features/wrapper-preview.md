@@ -138,7 +138,7 @@ Once filled, **preview / copy executable SQL / export replay script / execute di
 
 ### Dialect pagination
 
-The dialect count goes from 11 to 14: GaussDB is split out of the merged openGauss form into its own dialect — the settings dropdown, log badges and MCP dialect names now all show GaussDB instead of openGauss; two new dialects join the list, HighGo (`jdbc:highgo:`) and Vastbase (`jdbc:vastbase:` / `jdbc:dws:iam:`); and KingBase's PostgreSQL-protocol driver (`postgresql-for-kingbase`) is no longer mistaken for PostgreSQL. Also, previews under GaussDB / DM / HighGo / Vastbase used to always degrade to simplified mode (banner shown, table/column completion unavailable) because the parser registrations the platform requires were missing — fixed. Since then ZTE GoldenDB (`jdbc:goldendb://`) joins as the 15th dialect, folded into the MySQL family row — pagination `LIMIT [offset,] count`, backtick identifiers, upsert `ON DUPLICATE KEY UPDATE`, and grammar-level `DELETE ... LIMIT` support; the full verification record lives in the [Dialect Support Matrix](./dialect-support).
+The pagination clause is rendered in whatever form your current dialect actually accepts — 15 dialects in total; the full verification record lives in the [Dialect Support Matrix](./dialect-support).
 
 | Dialect | Syntax |
 |---------|--------|
@@ -152,11 +152,15 @@ The dialect count goes from 11 to 14: GaussDB is split out of the merged openGau
 | Oracle | Version-dependent: **5.x (including `Oracle12cDialect`)** always wraps the whole statement with `ROWNUM` (`SELECT * FROM (…) WHERE ROWNUM <= m`; double-wrapped with an outer `WHERE rownum_ > n` when there is an offset); **6.x + 12c** uses `OFFSET n ROWS FETCH NEXT m ROWS ONLY` (or `FETCH FIRST m ROWS ONLY` when there is no offset) |
 | SQL Server | `OFFSET {offset\|0} ROWS FETCH NEXT count ROWS ONLY` |
 
+::: details Oracle tiering, SQL Server ORDER BY padding, and how dialect families split (when to read: the pagination shape differs from what you expect, or the rendered SQL fails with a syntax error on a real server)
 The Oracle row is **tiered by Hibernate major version**: 5.x (including `Oracle12cDialect`) wraps the whole statement in a `ROWNUM` subquery (Hibernate 5.x's `LimitHandler` never emits `FETCH FIRST` for Oracle, and 11g has no such syntax anyway), while 6.x + 12c uses `OFFSET … FETCH`. The preview decides the tier from three probes — the `hibernate-core` version in the dependencies, the `javax` / `jakarta.persistence` namespace, and the `hibernate.dialect` configuration; when none of them resolves, it renders `OFFSET … FETCH` (legal on 12c+) and shows an informational note in the panel saying the pagination shape is undecided.
 
 One thing to know about SQL Server: the `OFFSET … FETCH NEXT` clause must follow an `ORDER BY`. When the statement has none, the preview appends an `ORDER BY (SELECT NULL)` placeholder (the community-standard way to say "no particular order") — without it the rendered SQL fails on a real server with `Incorrect syntax near '0'.`; no placeholder is added when an ORDER BY is already present.
 
 Upsert conflict clauses for OceanBase and openGauss also render in their real forms (openGauss uses the MySQL-style `ON DUPLICATE KEY UPDATE`, not PG's `ON CONFLICT`).
+
+**How the families split**: GaussDB is carved out of the merged openGauss form into its own dialect — the settings dropdown, log badges and MCP dialect names now all show GaussDB instead of openGauss; HighGo (`jdbc:highgo:`) and Vastbase (`jdbc:vastbase:` / `jdbc:dws:iam:`) are two separate dialects; KingBase's PostgreSQL-protocol driver (`postgresql-for-kingbase`) is no longer mistaken for PostgreSQL; ZTE GoldenDB (`jdbc:goldendb://`) joins as the 15th dialect in the MySQL family row — pagination `LIMIT [offset,] count`, backtick identifiers, upsert `ON DUPLICATE KEY UPDATE`, and grammar-level `DELETE ... LIMIT` support. Previews under GaussDB / DM / HighGo / Vastbase used to always degrade to simplified mode (banner shown, table/column completion unavailable) because the parser registrations the platform requires were missing — fixed.
+:::
 
 <GifPlayer src="/demo/dialect-pagination.gif" alt="Dialect pagination: after switching the settings-page database dialect from MySQL to Oracle, re-previewing at the same place turns the pagination clause from LIMIT 5, 5 into ORDER BY id DESC OFFSET 5 ROWS FETCH NEXT 5 ROWS ONLY, and the table quoting changes from backticks to double quotes" />
 
@@ -204,6 +208,18 @@ Both kinds share the one dialog with the unbounded-write traits and add no extra
 <GifPlayer src="/demo/perf-advice.gif" alt="Previewing a single-table LAMBDA_QUERY shows a static performance-advice segment right below the panel meta row: the red ⚠ entry reads LIKE '%xxx' with a leading wildcard — the B-Tree index cannot be used, consider full-text search or suffix matching; hovering the meta row reveals the full text of every suggestion (including ℹ INFO entries such as ORDER BY without LIMIT)" />
 
 As soon as the preview renders SQL, the panel lists static performance advice line by line below the meta row (`ORDER BY` without `LIMIT`, `LIKE` with a leading wildcard, a missing `WHERE`, overly deep subqueries and so on). A red `⚠` prefix marks warnings and a blue `ℹ` prefix marks hints, sitting side by side with the real EXPLAIN plan. The visible text is truncated to a width budget (an ellipsis at the end); **hover to read the full text of every suggestion**.
+
+::: details Common shapes the static rules cover (when to read: you want to know which construct triggers an item, or an expected hint did not appear)
+- `SELECT *` (worse with JOIN, where redundant columns are transferred)
+- A query or write without a `WHERE` condition (full-scan / full-table-update risk)
+- `LIKE '%xxx'` with a leading wildcard (a B-tree index cannot be used)
+- `ORDER BY` without `LIMIT`, `ORDER BY RAND()`, or an `ORDER BY` column missing from the SELECT list
+- `JOIN` without an `ON` condition (Cartesian-product risk)
+- A column wrapped in a function, or an implicit type conversion (both disable the index)
+- Deeply nested subqueries, correlated subqueries (executed once per outer row)
+- An overlong `IN` clause, or deep pagination with a large `OFFSET`
+- `UNION` where `UNION ALL` would do, `GROUP BY` with no aggregate function
+:::
 
 Each piece of information stays in its own place: warning text appears once, in the yellow banner at the top (hover for the full text), and the meta row no longer repeats it — so the table name and the type-inference basis are not squeezed out by a warning. Performance advice moved out of the meta row onto a full line below the toolbar, no longer cut to half a sentence by the toolbar; when it does not fit the line end is ellipsized and hover reveals the full text.
 
@@ -318,15 +334,16 @@ To look at a structured plan once without touching any setting, click "View Plan
 
 #### Cross-Run Comparison and Plan History (experimental)
 
-> The baseline comparison and history in this section exist only in the structured view; with the default form, Explain goes through the embedded native console and there is no baseline dropdown or history comparison.
+> Everything in this section exists only in the **structured Explain view**, which requires enabling "Render EXPLAIN structurally inside the preview panel" under SQL Preview in Settings (experimental, off by default). With it off, Explain goes straight to the native database console and there is no baseline dropdown or history comparison.
 
 After you add an index or change a condition, did the plan actually change? As soon as this session holds a previous plan for the same SQL, the view shows a "Choose a history baseline to compare (does not re-execute the SQL)" row with a baseline dropdown, defaulting to "Previous execution (current session)"; it aligns the two results into a tree diff and marks cost / rows changes. Nodes are identified stably by "structural path + occurrence index among same-type siblings", so adding or removing a sibling never shifts later nodes. MySQL / MariaDB / Dameng table families and PG / KingBase / openGauss JSON families are comparable; Oracle / SQL Server text plans degrade honestly to "not comparable" rather than forcing a diff.
 
-> This only exists in the **structured Explain view**, which requires enabling "Render EXPLAIN structurally inside the preview panel" under SQL Preview in Settings (experimental, off by default). With it off, Explain goes straight to the native database console and there is no baseline dropdown.
-
 <GifPlayer src="/demo/explain-history-compare.gif" alt="Structured Explain view with a baseline dropdown: after a second Explain of the same statement, the header shows the history-baseline row and a Previous execution (current session) selector" />
 
-By default comparison only happens within the current session. To keep plans across IDE restarts, turn on **"Keep raw EXPLAIN plans across sessions"** in the settings SQL Preview group — it is off by default because raw plans are not redacted and predicates may contain business values, credentials or keys. Once enabled:
+By default comparison only happens within the current session. To keep plans across IDE restarts, turn on **"Keep raw EXPLAIN plans across sessions"** in the settings SQL Preview group — it is off by default because raw plans are not redacted and predicates may contain business values, credentials or keys.
+
+::: details Isolation granularity and quotas for cross-session retention (when to read: you are enabling this switch, or a plan failed to save)
+Once enabled:
 
 - Plans are isolated by "project + stable data-source UUID + dialect + format + SQL fingerprint", so they never bleed into another database or another statement
 - Table families (MySQL / MariaDB / Dameng) and JSON families (PG / KingBase / openGauss / HighGo / Vastbase / GaussDB) are stored as structured snapshots; text families (Oracle / SQLite / H2 and others) are stored as the raw plan text — **which means those text plans, previously never persisted, now also land in local history** once this switch is on, equally unredacted
@@ -335,6 +352,7 @@ By default comparison only happens within the current session. To keep plans acr
 - Clearing preview SQL history also deletes retained plans; turning the switch off only stops new saves and deletes nothing
 
 Save failures are reported honestly rather than pretending success: missing a stable data-source UUID or a same-project history entry degrades to "this session only"; oversized plans say they were not saved; a cleared history or deleted entry says the late result was not written.
+:::
 
 ### Recent Executions
 
@@ -373,9 +391,13 @@ Export the panel's SQL as a **single directly executable `.sql` file** — param
 
 <GifPlayer src="/demo/replay-script-export.gif" alt="Export replay script: More then Export Replay Script, tick Transaction wrap (BEGIN ... COMMIT), save as .sql; reopening it shows a comment header with dialect and statement count, parameters already filled in, and a trailing semicolon per statement" />
 
-Optionally tick "Transaction wrap (BEGIN … COMMIT)": the script then opens with the dialect's explicit transaction-start statement (MySQL `START TRANSACTION`, PG `BEGIN`, SQL Server `BEGIN TRANSACTION`) and ends with `COMMIT;`; to roll the whole batch back, change the last line to `ROLLBACK;`. Oracle / DM have no reliable explicit transaction-start statement, so that option is unavailable there with the reason stated, and the script exports unchanged.
+Optionally tick "Transaction wrap (BEGIN … COMMIT)": the script then opens with the dialect's explicit transaction-start statement (MySQL `START TRANSACTION`, PG `BEGIN`, SQL Server `BEGIN TRANSACTION`) and ends with `COMMIT;`; to roll the whole batch back, change the last line to `ROLLBACK;`.
+
+::: details Dialect limits of the transaction wrap and how masking interacts (when to read: Oracle / DM scripts, or exporting with masking on)
+Oracle / DM have no reliable explicit transaction-start statement, so that option is unavailable there with the reason stated, and the script exports unchanged.
 
 With "display and export masking" enabled, statements are masked before export and the header is marked `masked` — the script is then no longer byte-for-byte executable, which is expected (you chose that delivery form).
+:::
 
 #### Copy as AI Context
 
@@ -383,11 +405,15 @@ Put the current SQL on the clipboard as a context block for AI. The block is a *
 
 <GifPlayer src="/demo/ai-context-copy.gif" alt="Copy as AI Context: More then Copy as AI Context produces the notification “AI context v2 copied locally (N values masked, identifiers hidden, missing items marked; no database or network access)”; the second demo uses the include-identifiers variant" />
 
-Two exits: the default one anonymises table and column names too; **"Copy as AI Context (with identifiers)"** keeps structure and identifiers so the AI can follow the semantics, while literals are still masked and quoted content is not copied. Structural words (SELECT / FROM / WHERE / JOIN and so on) are always kept verbatim in either mode, while aggregate functions and keywords (COUNT / SUM / JSON / FIRST / NEXT and so on) stay anonymised.
+Two exits: the default one anonymises table and column names too; **"Copy as AI Context (with identifiers)"** keeps structure and identifiers so the AI can follow the semantics, while literals are still masked and quoted content is not copied.
+
+::: details What each exit keeps versus anonymises (when to read: pasting this context into an external AI)
+Structural words (SELECT / FROM / WHERE / JOIN and so on) are always kept verbatim in either mode, while aggregate functions and keywords (COUNT / SUM / JSON / FIRST / NEXT and so on) stay anonymised.
 
 Copying **never touches the database, the network or MCP** — the plan summary only reuses what this session already acquired, and never runs an extra EXPLAIN just to fill the block. The summary keeps only whitelisted plan nodes and numbers, without the original plan's conditions or NOTICEs.
 
 The boundary matters: **ordinary strings that do not match a rule keep their original text** (e.g. `name = 'tom'` is not treated as sensitive), so the block makes no promise of being entirely secret-free — read it over before pasting into an external AI. It only writes the clipboard and never uploads anything.
+:::
 
 #### Export Diagnostic Report
 
@@ -403,7 +429,9 @@ The boundary matters: **ordinary strings that do not match a rule keep their ori
 
 The HTML version is self-contained (inline styles), so you can send it to a colleague or paste it into an issue. When the IDE side cannot obtain real plan data, that section says so honestly instead of inventing content.
 
-The share dialog has a third entry, **"Review diagnostic report and give feedback"**: it turns the same diagnostic information into a **feedback draft** and opens the request-pool submission dialog. The draft hides SQL values, comments, parameter names and identifiers by default and attaches no parameters, paths, raw plans or files; when the quoting form is unsupported the SQL section is omitted outright, never falling back to the raw text. You can delete sections and edit the body, and it is submitted only after the destination (the public request pool) and the 16 KiB budget are stated and you **agree each time** — editing or retrying after a failure requires agreeing again.
+::: details "Review diagnostic report and give feedback": masking and consent flow (when to read: sending diagnostics to the request pool)
+The share dialog has a third entry that turns the same diagnostic information into a **feedback draft** and opens the request-pool submission dialog. The draft hides SQL values, comments, parameter names and identifiers by default and attaches no parameters, paths, raw plans or files; when the quoting form is unsupported the SQL section is omitted outright, never falling back to the raw text. You can delete sections and edit the body, and it is submitted only after the destination (the public request pool) and the 16 KiB budget are stated and you **agree each time** — editing or retrying after a failure requires agreeing again.
+:::
 
 ## Example
 
