@@ -46,22 +46,20 @@ Whether the write-back uses a plain string literal or a text block (`"""`) follo
 In other words, formatting never upgrades your syntax form — it only improves the layout.
 :::
 
-## When the `<script>` wrapper is malformed, nothing is formatted
+::: details When the `<script>` wrapper is malformed, nothing is formatted (when to read: formatting does nothing, or the wrapper is reported malformed)
+Dynamic SQL in an annotation wrapped in `<script>` needs a proper wrapper (matching `<script>…</script>`). When it is malformed the plugin refuses outright: "Not formatted: the &lt;script&gt; wrapper is malformed (…). Fix it to &lt;script&gt;...&lt;/script&gt; first, then format again". Fix the wrapper first — with an unclear shell there is no safe way to determine SQL boundaries, so it would rather do nothing.
+:::
 
-Dynamic SQL in an annotation wrapped in `<script>` needs a proper wrapper (matching `<script>…</script>`). When it is malformed the plugin refuses outright:
+## Boundaries and what it does not do
 
-> Not formatted: the &lt;script&gt; wrapper is malformed (…). Fix it to &lt;script&gt;...&lt;/script&gt; first, then format again
-
-Fix the wrapper first, then format. This is a hard refusal — with an unclear shell there is no safe way to determine SQL boundaries, so it would rather do nothing.
-
-## What it does not do
-
-- **No new setting**: it works out of the box, nothing to enable in Settings
-- **No key binding of its own**: the plugin declares no `<keyboard-shortcut>`; `Ctrl+Alt+L` is a takeover of an existing platform action
-- **Provider annotations untouched**: `@SelectProvider` and friends generate SQL from Java code — there is no SQL text in the source to reformat
-- **Runtime concatenation untouched**: variables, ternaries, static references or method calls inside the annotation make that SQL statically unknowable, so it is skipped (same degrade semantics as the preview chain — no guessing)
-- **No auto-repair of a malformed `<script>` wrapper**
-- **Not selection-based**: the granularity is the statement under the cursor, not the selected range
+| | Notes |
+|---|---|
+| Settings | **None added** — works out of the box |
+| Key binding | **None of its own**; no `<keyboard-shortcut>` is declared — `Ctrl+Alt+L` is a takeover of an existing platform action |
+| Provider annotations | Untouched — `@SelectProvider` and friends generate SQL from Java code, so there is no SQL text in the source to reformat |
+| Runtime concatenation | Untouched — variables, ternaries, static references or method calls inside the annotation make that SQL statically unknowable, so it is skipped (same degrade semantics as the preview chain — no guessing) |
+| `<script>` wrapper | No auto-repair of a malformed wrapper |
+| Selection | Not selection-based — the granularity is the statement under the cursor |
 
 ## How this differs from formatting in the preview panel
 

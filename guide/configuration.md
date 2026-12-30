@@ -102,7 +102,7 @@ import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
 | 时间戳显示 | 开 | 条目列表是否显示时间列 |
 | 时间来源 | 日志时间 | 「日志时间」显示日志行中解析出的原始时间（自动识别常见日志格式，未解析到时回退捕获时间），「捕获时间」显示插件捕获到日志的时刻；时间戳格式设置对两种来源同样生效 |
 | 来源位置显示类名#方法名 | 关 | 每条 SQL 的来源位置后追加方法段（如 `[UserMapper#selectById]`）：控制台桥取捕获的 mapper 语句 id，增强捕获取调用栈业务方法，无方法信息的条目保持原样；与「在来源位置前显示模块名与启动类名（模块名#启动类名）」不是同一项。详见 [SQL 日志工具窗口](../features/sql-log.md) |
-| SQL 显示模式 | 关键字换行 | 单行 / 关键字换行 / 格式化三档，同时对「SQL 日志」与「SQL 历史」两列表生效；右键「复制 SQL（按显示模式）」按当前档位重排复制产物（不带脱敏与 160 字摘要），旧「复制 SQL」与 Ctrl+C 恒纯 SQL。详见 [SQL 日志工具窗口 · 复制 SQL（按显示模式）](../features/sql-log.md#复制-sql按显示模式) |
+| SQL 显示模式 | 关键字换行 | 单行 / 关键字换行 / 格式化三档，同时对「SQL 日志」与「SQL 历史」两列表生效；右键「复制 SQL（按显示模式）」按当前档位重排复制产物（不带脱敏与 160 字摘要），旧「复制 SQL」与 Ctrl+C 恒纯 SQL。详见 [SQL 日志工具窗口 · 复制 SQL（按显示模式）](../features/sql-log.md#复制-sql-按显示模式) |
 | 去重窗口 | 60000 ms | 相同 SQL（忽略空白差异）在窗口内重复不显示；勾选「移除重复的sql」后已有重复条目立即裁剪 |
 | 耗时前缀 | `Time:` | 从日志解析执行耗时的自定义前缀（兼容 p6spy / MyBatis-Plus 耗时输出） |
 | 慢查询阈值 | 1000 ms | 耗时达到该值判为慢查询，列表红色标示 |
@@ -167,7 +167,7 @@ import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
   <figcaption class="visually-hidden">OrderMapper.xml 的注入着色：select 标签与 SQL 关键字着色、${orderBy} 占位单独高亮</figcaption>
 </figure>
 
-**Mapper 双向跳转图标与共存让位**：mapper XML 语句行与 Mapper 接口方法行之间互跳的 gutter 图标（见 [XML 预览 · Mapper 双向跳转](../features/xml-preview.md#mapper-双向跳转)）受上面的总开关与「mapper XML 语句」组开关控制。另有设置项「**与同类 MyBatis 导航插件共存时让出 XML 与 Mapper 跳转图标**」（默认开，与 gutter 分组开关同区块）：检测到同类导航插件（当前登记 MyBatisCodeHelperPro、MyBatisX、MyBatisPlus）启用时隐藏跳转图标，避免两套箭头叠在一行。让位机理与能力边界见 [XML 预览 · 与同类导航插件共存](../features/xml-preview.md#与同类导航插件共存)。
+**Mapper 双向跳转图标与共存让位**：mapper XML 语句行与 Mapper 接口方法行之间互跳的 gutter 图标（见 [XML 预览 · Mapper 双向跳转](../features/xml-preview.md#mapper-双向跳转)）受上面的总开关与「mapper XML 语句」组开关控制。另有设置项「**与同类 MyBatis 导航插件共存时让出 XML 与 Mapper 跳转图标**」（默认开，与 gutter 分组开关同区块）：检测到同类导航插件（当前登记 MyBatisCodeHelperPro、MyBatisX、MyBatisPlus）启用时隐藏跳转图标，避免两套箭头叠在一行。让位机理与能力边界见 [XML 预览 · Mapper 双向跳转](../features/xml-preview.md#mapper-双向跳转)。
 
 ## MCP 工具
 
