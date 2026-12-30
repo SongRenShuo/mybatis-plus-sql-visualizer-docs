@@ -31,6 +31,7 @@ Windows / Linux 与 macOS 的默认键位，以及各功能的入口方式。
 | 调用处图标（上一层） | Service 调 Mapper 接口方法的行左侧两枚 gutter 图标：左预览、右跳转 XML 语句。需在设置页「界面与操作」打开「在调用处也显示预览图标（上一层）」与「在调用处也显示跳转图标（上一层）」，两者默认关、不受同类插件让位影响，详见 [调用处的预览与跳转图标](../features/xml-preview.md#调用处的预览与跳转图标-上一层) |
 | iBatis 2.x 预览与跳转 | `<sqlMap>` 语句行 gutter 图标；语句行与 Java DAO 调用行双向箭头（不受同类插件让位影响），详见 [iBatis 2.x SQL 预览与跳转](../features/ibatis-preview.md) |
 | EXPLAIN 执行计划 | 预览面板按钮行「执行计划」按钮（英文界面 EXPLAIN） |
+| 源码 SQL 就地格式化 | 光标落在 MyBatis 注解串接或 mapper XML 语句体内 → 右键菜单「格式化注解/XML 中的 SQL」；或按 `Ctrl+Alt+L`（接管平台 `Reformat Code`，键位跟随活动 keymap），详见 [源码 SQL 就地格式化](../features/source-format.md) |
 | SQL 快捷模板（EXPLAIN / COUNT / 抽样 10 行） | 在 mapper XML 或预览编辑器里选中表名 → 右键菜单「SQL 快捷模板」组；默认不占键位，可在插件设置页「快捷键」节或 Keymap 自绑 |
 | SQL → Java | 选中 SQL 文本 → 右键菜单；或工具窗口侧边栏 tab |
 | SQL 日志工具窗口 | 底部工具窗口栏；自动捕获控制台 MyBatis 日志，可开启「项目启动时自动开始监听」 |

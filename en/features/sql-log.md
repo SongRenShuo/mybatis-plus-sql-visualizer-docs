@@ -85,7 +85,9 @@ With enhanced capture none of this applies — skip it, along with the "log form
 - **Driver-internal statements**: the batch of system-variable queries an older driver runs when establishing a connection (mysql-connector 5.1's `SELECT @@session...` and friends) is recognized as driver-internal and filtered by default, instead of filling the top of the log
 :::
 
-Manual log pasting lives in the panel's "Log → SQL" tab — paste MyBatis / Hibernate / JdbcTemplate log text and it is restored into executable SQL, or read straight from the clipboard in one click:
+Manual log pasting lives in the panel's "Log → SQL" tab — paste MyBatis / Hibernate / JdbcTemplate / ShardingSphere log text and it is restored into executable SQL, or read straight from the clipboard in one click.
+
+Conversion **starts automatically** the moment you paste — no need to press "Convert": every document change arms a 400 ms debounce, so rapid clicks or consecutive pastes only convert the last one; clearing the input cancels any in-flight request instead of flashing an "input is empty" error. The input placeholder states this behaviour: "Paste log here (MyBatis / Hibernate / JdbcTemplate / ShardingSphere) to restore executable SQL automatically". The "Convert" button still works if you want to force a recompute.
 
 <GifPlayer src="/demo/log-to-sql-clipboard.gif" alt="Log to SQL tab: paste Preparing/Parameters log lines and the formatted SQL is restored automatically" />
 
@@ -160,7 +162,13 @@ The criterion is twofold: either the column-name hint matches (`password` / `pwd
 
 Hunting a slow SQL has two steps: **find it** in the list, then **understand it** in the preview.
 
-**Find it in the list** (details in the previous section): entries whose duration reaches the slow-query threshold (default 1000ms, configurable in settings) have their duration marked red, not the entire row. Use the "All" dropdown to show only slow queries, or switch to "duration descending" using the left-side icon group to bring the slowest ones to the top. The slow-query counter applies network attribution: a credential-free TCP connect RTT probe runs against the entry's `host:port` endpoint, and when the endpoint reading is abnormal that entry is **excluded from "Slow N"**, carrying an orange "[network link {0}ms]" or "[network probe timeout]" badge while the toolbar shows "Slow {0} (network-suspect {1})"; the "Only slow queries" filter still **filters solely by the duration threshold** and does not exclude network-suspect entries. When a driver exposes no endpoint reading or readings aren't comparable, the check fails open and the entry still counts toward "Slow N". Repeated statements are also clustered — **once three entries share the same structure**, a "same shape (N)" badge appears on the meta line, and right-clicking it opens a focus tab showing only that shape. Different literals still count as the same structure (`IN ('a')` and `IN ('b')` group together), so an N+1 loop becomes obvious at a glance. The log page and the History page share these markers.
+**Find it in the list** (details in the previous section) — three jobs, each with its own lever:
+
+- **Spot it**: entries whose duration reaches the threshold (default 1000ms, configurable in settings) have their duration marked red; pick "Only slow queries" in the "All" dropdown to filter, and switch the left-side icon group to "duration descending" to bring the slowest to the top
+- **Don't get fooled by the network**: the slow-query counter applies network attribution — a credential-free TCP connect RTT probe runs against the entry's `host:port` endpoint, and when the reading is abnormal that entry is **excluded from "Slow N"**, carrying an orange "[network link {0}ms]" or "[network probe timeout]" badge while the toolbar shows "Slow {0} (network-suspect {1})". Note the "Only slow queries" filter still **filters solely by the duration threshold** and does not exclude network-suspect entries; when a driver exposes no endpoint reading or readings aren't comparable, the check fails open and the entry still counts toward "Slow N"
+- **See the repeats**: repeated statements are clustered — **once three entries share the same structure** a "same shape (N)" badge appears on the meta line, and right-clicking it opens a focus tab showing only that shape. Different literals still count as the same structure (`IN ('a')` and `IN ('b')` group together), so an N+1 loop becomes obvious at a glance
+
+The log page and the History page share these markers.
 
 <GifPlayer src="/demo/slow-query-highlight.gif" alt="Slow-query durations appear in red, the panel shows a slow-query count, and the All dropdown is used to show only slow queries" />
 
@@ -182,17 +190,7 @@ Click the badge to see the whole picture: the list filters down to that template
 
 Detection is independent of SQL deduplication: turning dedup off only stops duplicate rows from collapsing for display, and N+1 detection keeps working. Both the threshold and the switch can be adjusted for those who need to tune them.
 
-**Understand it in the preview**: open any preview (double-click a log entry, or use a Wrapper / XML / JPA gutter icon) and the panel's meta line is followed by static performance advice — each item starts with `⚠` (warning, red) or `ℹ` (suggestion, blue) and items are separated by `；`; when the line runs out of room it truncates with an ellipsis and the full text appears on hover. The rules target the usual "index unusable / full scan / oversized result set" shapes, for example:
-
-- `SELECT *` (worse with JOIN, where redundant columns are transferred)
-- A query or write without a `WHERE` condition (full-scan / full-table-update risk)
-- `LIKE '%xxx'` with a leading wildcard (a B-tree index cannot be used)
-- `ORDER BY` without `LIMIT`, `ORDER BY RAND()`, or an `ORDER BY` column missing from the SELECT list
-- `JOIN` without an `ON` condition (Cartesian-product risk)
-- A column wrapped in a function, or an implicit type conversion (both disable the index)
-- Deeply nested subqueries, correlated subqueries (executed once per outer row)
-- An overlong `IN` clause, or deep pagination with a large `OFFSET`
-- `UNION` where `UNION ALL` would do, `GROUP BY` with no aggregate function
+**Understand it in the preview**: open any preview (double-click a log entry, or use a Wrapper / XML / JPA gutter icon) and the panel's meta line is followed by static performance advice — each item starts with `⚠` (warning, red) or `ℹ` (suggestion, blue) and items are separated by `；`; when the line runs out of room it truncates with an ellipsis and the full text appears on hover. The rules target "index unusable / full scan / oversized result set" shapes; the full rule list lives in [Wrapper → SQL Preview · Static Performance Advice](/en/features/wrapper-preview#static-performance-advice).
 
 Static advice only says "this looks problematic"; to see the real cost, click "EXPLAIN" in the preview panel — the static rules and the plan the database actually returns are shown side by side. See [Wrapper → SQL Preview · Real EXPLAIN Plan](/en/features/wrapper-preview#real-explain-plan). With MCP connected, an agent can pull the same advice through `sqlv_perf_advice` (see [MCP Server Tools](/en/features/mcp)).
 

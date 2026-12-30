@@ -51,12 +51,9 @@ Beyond the icons, navigation is also wired into IDEA's native entries: Ctrl+B / 
 
 ### Preview and navigation icons at call sites (one level up)
 
-Preview and navigation used to be available only on the Mapper interface method line, so a line like `this.baseMapper.selectUserListByXml(...)` inside a Service gave you nothing — you had to jump into the Mapper interface first just to see the SQL. Both icons have now moved one level up to the call site. One toggle controls each, both under UI and Actions in Settings, and both are **off by default**.
+Preview and navigation icons move one level further up from the Mapper interface method line, straight onto the call line inside a Service — `this.baseMapper.selectUserListByXml(...)` now shows the SQL and jumps to the XML without going through the interface first. One toggle controls each icon, both under UI and Actions in Settings, and both are **off by default**.
 
 ![The two icons left of line 257 in a Service call line: SQL preview (purple magnifier) on the left, navigation (red arrow) on the right](/demo/callsite-icons.webp)
-
-- **"Also show navigation icons at call sites (one level up)"**: a Service line calling a Mapper interface method gains the navigation arrow too; clicking it lands on the XML statement with the caret on the statement `id`
-- **"Also show preview icons at call sites (one level up)"**: this toggle previously covered only iBatis call lines and HQL forwarded through a helper; this version extends it to MyBatis Mapper call lines. Clicking pops the SQL preview, served by the same renderer as the Mapper method line, and multiple `databaseId` variants still bring up a chooser
 
 ![Preview at the call site: clicking the left icon opens the SQL preview, whose header echoes the statement id used for resolution, followed by dynamic conditions, the parameter table and the fully rendered SQL](/demo/callsite-preview.webp)
 
@@ -64,7 +61,14 @@ Preview and navigation used to be available only on the Mapper interface method 
 
 ![Settings → UI and Actions: the two call-site toggles are outlined in red](/demo/settings-callsite-icons.webp)
 
-When both icons sit on the same line the order is fixed at **preview on the left, navigation on the right**, mirroring the Mapper interface method line. Call-site icons do **not** take part in "yield XML and Mapper navigation icons when a peer MyBatis navigation plugin is present" — all three peers draw arrows only on XML statement lines and interface method lines and draw nothing on call lines, so there is no conflict and call-site icons stay visible even with yielding on.
+When both icons sit on the same line the order is fixed at **preview on the left, navigation on the right**, mirroring the Mapper interface method line.
+
+::: details What each toggle covers (When to read: you only want one of them, or want to know which call lines the preview icon reaches)
+- **"Also show navigation icons at call sites (one level up)"**: a Service line calling a Mapper interface method gains the navigation arrow too; clicking it lands on the XML statement with the caret on the statement `id`
+- **"Also show preview icons at call sites (one level up)"**: this toggle previously covered only iBatis call lines and HQL forwarded through a helper; this version extends it to MyBatis Mapper call lines. Clicking pops the SQL preview, served by the same renderer as the Mapper method line, and multiple `databaseId` variants still bring up a chooser
+
+Call-site icons do **not** take part in "yield XML and Mapper navigation icons when a peer MyBatis navigation plugin is present" — all three peers draw arrows only on XML statement lines and interface method lines and draw nothing on call lines, so there is no conflict and call-site icons stay visible even with yielding on.
+:::
 
 ::: details Why off by default, and how the lookup works (When to read: an icon is missing, or it points at a statement you did not expect)
 The lookup starts from the call line, resolves the called Mapper method's declaration and then the XML statement it binds to — that is one extra method resolution compared with clicking at the definition site. In a very large project that index cost should not be paid by default, which is why both toggles start off.
@@ -279,6 +283,8 @@ When the snapshot statement's dialect does not match the target data source, the
 <GifPlayer src="/demo/rollback-snapshot-dual.gif" alt="UPDATE rollback dialog: it explains the original values are unknowable and offers a snapshot query; clicking Run snapshot query shows the result grid (1 row × 13 columns) in place and generates the reverse UPDATE rollback statement immediately; then the Text view is opened to show the hand-editable statement" />
 
 Primary-key columns can be filled comma-separated in the input box and apply to UPDATE originals: fill them to locate rows by primary key, leave them empty to mirror the whole old row. Rows or statement volume beyond the limits are truncated with a notice, and "Execute rollback" and "Copy" stay disabled until something has been generated.
+
+Primary-key column names are **matched after identifier normalisation**, so quoted and unquoted forms line up with the columns in the statement: `id` / `"id"` / `` `id` `` / `[id]` are equivalent; table-qualified forms `t.id` / `"t"."id"` / `[dbo].[t].[id]` work too — only the column part after the last unquoted dot is compared, case-insensitively. If a primary key is supplied but the statement has no such column, the warning says so plainly ("primary key columns … not matched in the statement columns") and notes that the predicate is a **full-row** one which may match multiple rows, attaching a COUNT self-check to run first.
 
 ### Other Statements and Multi-Statement Judgement
 
