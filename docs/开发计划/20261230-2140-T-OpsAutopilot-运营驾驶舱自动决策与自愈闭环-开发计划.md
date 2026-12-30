@@ -73,3 +73,17 @@
 - **红线（不变）**：`visible` 绝不自动写；公开 §3.1 白名单与 `FORBIDDEN_PUBLIC_GREP` 0 命中；Bell 三路 id 水位不动；不新增 KV key；不扩 `sys_api_tokens` scope；Auto-Pilot 默认关、仅白名单 4 类、每笔审计 + 24h 可撤销；不接 LLM、不自动发版/推远端。
 - **门禁**：`npm run typecheck && npm run typecheck:tests && npm run lint && npm run test && npm run check:doc`；`cd admin && npm run build`；每批至少 1 条反向探针（摘掉白名单/自适应/预测即红）；ego 1440/1280/390 三视口 0 溢出；线上复验 Auto-Pilot 开关默认关 + 预演 + 执行 + 撤销全链路（用临时测试条目，不污染生产公开数据）。
 - **运维**：部署前核生产 D1 `d1_migrations`（本次不新增迁移，但沿用核对方针）。
+
+---
+
+## §8 实施与验收回填（2026-12-30 21:36–22:08 UTC+8）
+
+**拍板**：用户「接着迭代吧 现在还差得多 目前我看更偏向查看 我希望更智能一些」→ D1–D4 全按推荐，P0+P1+P2 全落地，保持亮色控制室。
+
+**提交（admin 仓 master）**
+- `3de5f3d` 前端：`Ops.vue` 顶部「今日 3 件事 + 一键执行」（`safe×high` 前 3 条，附 why）、Auto-Pilot 开关（默认关）+ 预演 + 执行一次 + 24h 撤销、三条确定性预测条；`DevBoard.vue` 效果面板「自动调整记录」折叠表；`endpoints.ts` 补契约
+- `165d0e7` 后端 + 主控联调：新建 `src/services/ops-autopilot.ts`（逐条 `OpsDecision`、白名单 4 类执行内核、24h 撤销令牌 `sys_settings.ops.autopilot.undo:<token>`、7 天效果回看 `reviewAutopilotOutcomes`、自适应抑制 `applyAdaptiveHintSuppression`、三个预测 `buildPredictions`）；`todo.ts` 增 `actions/autopilot/predictions` 与 `preview/run/undo/config` 端点；`index.ts` 日批挂自动执行；`dev-board-sync.ts` 与 `board.ts` 补 `autoAdjustments`/`frStaleDaysSuggestion`；主控补齐前端开关改调专用 `POST /todo/autopilot/config`、修正两处测试断言
+
+**门禁**：`typecheck` / `typecheck:tests` / `lint` / `test` 121 files / 1391 tests 0 failed / `check:doc` 39 迁移 / `admin build` 18.73s 全绿；反向探针（白名单、撤销过期、预测、自适应、公开红线）摘除即红、还原全绿。
+
+**部署与线上复验**：Worker + 管理台 Pages 部署 `a997a7d9`；admin Gitee 推 `165d0e7`；线上 `/todo/overview` 200：`actions=30`、`safeHigh=26`、`autopilot.enabled=false`（默认关）、`predictions` 三条有值；`/todo/autopilot/preview` 200（0 写，返回 #406/#405/#404 永久失败通知归档等白名单动作 + why + undoable）；页面「Auto-Pilot 关 / 预演 / 执行一次 / 撤销上次 / 今日 3 件事一键执行 / 三条预测 / 四 SLI」；ego 1440/1280/390 三视口 0 溢出，双视口截图已发用户；公开载荷 §3.1 白名单与 `FORBIDDEN_PUBLIC_GREP` 0 命中不变。
