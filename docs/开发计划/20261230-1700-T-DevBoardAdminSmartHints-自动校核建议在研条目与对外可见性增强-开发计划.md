@@ -36,7 +36,8 @@
 | 自动流转边界 | `reconcileDevBoardIntent` / `inferReleaseTags` / `applyReleaseTransitions` 均**不写 visible**，不自动新增、不自动转「已发布」；`editDevBoardItem` 强制 `source='manual'`、保护 CI 读数 | `dev-board-sync.ts:1914-2014,2314-2348,2461-2467,2989-2991,3007-3088` |
 | 公开投影 | `buildPublicBoard` 仅 `.filter(item => item.visible)`，逐字段白名单 `topic/stage/summary/window/updatedAt` + `stripPublicRefs` 剥编号；不按 `stage` 过滤 | `dev-board-sync.ts:2864-2877,461-479`；公开侧 `devBoard.ts:447-460` |
 
----
+- **审计核查结论（2026-12-30，只读）**：生产 `sys_audit_logs` #735/#736/#740 显示 2026-12-29 03:02–03:03 UTC 连续三次人工切换 `visible`（true→false、false→false、false→true），`item.auditTrail` 末条 `changes.visible:false` 是 `editDevBoardItem` 把**编辑前值**写入 `changes` 的口径所致，其对应 #740 的 `after.visible=1`，故现值 `true` 与审计一致、非误操作或串写，本期不擅自改现值。
+
 
 ## §1 目标与红线
 
@@ -160,3 +161,26 @@
 | P2 | ETA 口径 / 建条审核流 / 暂不立项公开策略 | 待拍板 | P1 |
 
 **建议开工方式**：P0 四批一次合并提交、一次门禁、一次部署复验；P1 视用户确认后另起一轮。所有改动先落本地与本地预览，确认后再部署推送。
+
+---
+
+## §8 实施与验收回填（2026-12-30 17:00–17:45 UTC+8）
+
+**拍板**：用户「全部按推荐开工 全部做 你自己复验没问题部署推送」→ D1=A / D2=B / D3=B / D4=B / D5=B，P0+P1+P2-1+P2-2 全落地；P2-3 因 D1 选 A（不改公开契约）不做。
+
+**提交（admin 仓 master）**
+- `08ff2fa` 管理台 3 文件：12 类建议、忽略/推迟、直达、公开预览、批量工具条、可见性二次确认 + reason、暂缓标记、状态推导、ETA 校核角标、390 适配
+- `b628993` 后端：12 类 kind、内容指纹 hintId、同条目抑制、D1 迁移 0037 + ignore/snooze 路由与审计、preview/batch 端点、预览采纳契约收口、7 条新用例 + 5 条反向探针、迁移文档登记
+- `bff85b5` 联调补齐：UI 批量传 `confirmVisible=true`（无 id 批量 visible 变更会 400）、后端 `createDevBoardItemFromReview` 支持 P2-2 审核建条默认 `visible=false`、审核建条用例
+
+**门禁（全绿）**：`typecheck` / `typecheck:tests` / `lint` / `check:doc`（37 迁移全登记）/ `test` 117 files 1324 tests 0 failed / `cd admin && npm run build` 14.40s。
+**反向探针（5/5 恰红，还原全绿）**：摘 12 类补齐、摘指纹、摘 `filterHintState`、摘同条目抑制、摘批量统一 KV 写。
+
+**部署与线上复验**
+- Worker `npx wrangler deploy` + 管理台 `cd admin && npm run deploy` 成功（67 files uploaded，2.90s）
+- 主动 sync `code=0 / stale=false / calls=6`；新路由未鉴权 401（preview/ignore/batch 均 401）
+- 后台真实读数：`items=11`、`reviewHints=3`（`fb_link`、`fr_stale_followup`、**新增 `stage_visibility_conflict` 命中 MyBatis-Flex 暂缓仍对外可见**），hintId 6 位指纹（`wrapper-sql-preview:fb_link:f91be8` 等）
+- 只读 `POST /items/preview` 200，返回 `willAppear/beforePublic/afterPublic/strippedRefs/forbiddenHit`，0 KV 写
+- 公开 `GET /api/v1/public/dev-board`：`inDevelopment=11`、`reviewHints` / `hint_state` / `FR-` 均 0、stale=false
+- ego 实机 1440 与 390 双视口截图目视通过：12 类建议徽标、忽略/推迟/采纳/定位条目、公开预览、selection checkbox、可见开关副文案、手机卡片布局均无重叠，`scrollWidth == innerWidth`（390/390）
+- 忽略/推迟/批量/审核建条为写操作，线上未污染生产数据，由本地 1324 例测试 + 5 条反向探针覆盖
