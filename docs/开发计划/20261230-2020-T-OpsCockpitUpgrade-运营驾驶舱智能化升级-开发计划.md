@@ -102,3 +102,20 @@
 - ✗ 照搬多租户 dashboard 变量/模板体系、Sentry Autofix 自动改代码/开 PR、GitHub 自动安全修复 PR：单人后台无多集群，且我们的建议会影响公开载荷与 KV 预算。
 - ✗ 静默吞告警的 Inhibition rules（无可见 UI）：所有抑制必须显式展示「静默中 N 条」与原因。
 - ✗ Story Points / Velocity / DORA 四件套考核、WIP 硬卡上限：无真实事件源，易变虚荣指标。
+
+---
+
+## §8 实施与验收回填（2026-12-30 20:56–21:26 UTC+8）
+
+**拍板**：用户「还有你的推荐拍板 派活」→ D1–D4 全按推荐，P0+P1+P2-1+P2-2 全落地，保持亮色控制室皮肤。
+
+**提交（admin 仓 master）**
+- `9269512` P0-1/P1-2/P1-3 后端：`/todo/overview` 保留 6 桶并新增 `focus` 三段、`groups` 按 `(kind,channel,errorCode,ip)` 分组去重、`suppressed` 显式静默计数、`sli` 四指标 + `trend7d`、`p50/p90AgeHours`；`POST/DELETE /todo/snooze` 落 `sys_settings` 不动 Bell 水位；`ReviewHint` 补 `primaryAction/confidence/why`；`hint-metrics` 补 `noActionRate/repeatTriggerRate/effectAfterAdopt/P50/P90` 并高噪音降权
+- `836412e` P0-2/P1-1/P1-3/P2-1/P2-2 前端：顶部取消裸 `142 PENDING` 改「今日必做 N 件 + 超龄 >3 天 + 6 类状态灯 + 46px sparkline」；三节焦点队列、空组折叠、分组样本展开、按 `route` 带筛选直达；建议主操作/置信度/理由；`J/K/Enter/H/U` 快捷键与 5s 撤销 toast、静默中显式可恢复；四个运营 SLI 预算条 + 预算快速消耗上浮；480px 非模态详情抽屉
+- `e68e902` + `518a8f9` 补 `suppressed.categories` 回传支持跨会话精确恢复 + 同步测试断言
+
+**重要运维发现与修复**：首次部署后线上 `/todo/overview` 返回 500，wrangler tail 定位 `D1_ERROR: no such table: dev_board_hint_state`。生产 D1 此前只应用到 0036，`0037`/`0038`/`0039` 三张表未建（此前多次只跑 `wrangler deploy`、漏跑 `wrangler d1 migrations apply --remote`）。已执行 `npx wrangler d1 migrations apply sql-visualizer-admin --remote`，三条迁移全部 ✅。以后每次涉及迁移的 Worker 部署必须同步核生产 D1 迁移状态。
+
+**门禁**：`typecheck` / `typecheck:tests` / `lint` / `test` 120 files / 1378 tests 0 failed / `check:doc` 39 迁移 / `admin build` 15.70s 全绿；反向探针（通知分组、snooze DELETE 恢复、高噪音降权）摘除即红、还原全绿。
+
+**部署与线上复验**：Worker + 管理台 Pages 部署 `f2f48de9`；admin Gitee 推 `518a8f9`；线上 `/todo/overview` 200：`focus {immediate:2, decide:1, observe:3}`、`groups {alerts:5, notify:5, reviewHints:3}`、`sli {采集 100%, 通知送达 73%, 待审超龄 100%, 建议采纳 0%, trend7d}`、`suppressed {count:0, categories:[]}`；页面「今日必做 16 件 / 超龄 6 件 / 预算快速消耗上浮 / 焦点三节 / 四 SLI 预算条 / 系统脉搏 6 路全绿 / 超龄上浮催办」；ego 1440/1280/390 三视口 0 溢出，双视口截图已发用户；公开载荷白名单与禁用词 0 命中不变。
