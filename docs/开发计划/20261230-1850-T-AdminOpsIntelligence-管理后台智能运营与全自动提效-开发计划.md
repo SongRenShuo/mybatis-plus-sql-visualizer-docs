@@ -180,3 +180,25 @@
 | P2-2/3 | 采纳结果日批回验 / 语义辅助（另拍板） | 2h / 待定 | P1-1 |
 
 **建议开工方式**：P0 三批一次合并提交、一次门禁、一次部署复验，先拿到采集提速 + 通知积压下降 + 一处驾驶舱的即时收益；P1 再让建议形成学习闭环；P2 视实际使用频率决定范围。所有改动先本地门禁 + 线上复验，确认后再推送。
+
+---
+
+## §8 实施与验收回填（2026-12-30 18:52–19:50 UTC+8）
+
+**拍板**：用户「按推荐开工，全部都做」→ D1–D7 全按推荐，P0+P1+P2-1+P2-2 全落地；P2-3 语义辅助按 D4 推荐列后置单独立项，本期不实施。
+
+**提交（admin 仓 master）**
+- Wave 1 三路并行（写集互斥）：`21f0fa4` P0-2 通知分级补发 + P0-3 `/ops` 运营驾驶舱；`805ac1e` P2-1 四视图批量补齐 + 审计效果回看；`dc91956` P0-1 采集并行提速、Gitee 差异化、D1 租约单飞、年龄型 stale、幂等抑制与告警
+- `5c54cbe` 主控收口 Wave 1 联调缺陷并登记 0038：修 `failureFingerprint` 含 `checkedAt` 导致失败态幂等失效、新增 `isSnapshotAgeStale` 避免 `isSnapshotStale` 对 `stale=true` 恒真阻断幂等、告警触发加持续失败门槛、修测试权限 helper 与 `/bans/*` 路径
+- Wave 2：`e6c86f1` P1-1~P1-4 + P2-2 建议学习闭环与采纳结果日批回验（0039 台账、效果指标、忽略原因枚举与高噪声降权、活跃度动态打分、主题映射建议、7/30 天回验）
+- `c948824` 登记 0039 迁移；admin 已推 Gitee（`f3ce1ae..c948824`）
+
+**门禁（全绿）**：`typecheck` / `typecheck:tests` / `lint` / `test` 118 files / 1354 tests 0 failed / `check:doc` 39 迁移全登记 / `cd admin && npm run build` 17.17s。
+**反向验证**：Wave 1 每项核心改动与 Wave 2 四项（台账曝光、原因枚举、活跃度打分、日批回验）摘除即红、还原全绿。
+
+**部署与线上复验**
+- Worker + 管理台 Pages 部署成功（9e08ac32）
+- 主动 sync `code=0 / stale=false / calls=6`；公开 `GET /api/v1/public/dev-board` 顶层键集不变、`inDevelopment=11`、`reviewHints`/`hint_state`/`reason`/`FR-` 0 命中
+- 新路由未鉴权 401（`/todo/overview`、`/hint-metrics`）；带 JWT 实测 `GET /todo/overview` 200、`total=141`（alerts 14 / bounty 0 / notify 117 / reviewHints 3 / 采集源失败 1（Gitee 超时）/ 待审反馈超龄 6）；`GET /hint-metrics` 200（12 类按 kind 指标，新表首曝后逐步累积）
+- ego 实机 `/ops` 1440 三列与 390 单列、`#/dev-board` 建议效果面板截图目视通过，`scrollWidth == innerWidth`（1440/1440、390/390）
+- 通知 status=2 分级补发、批量操作与 7/30 天日批回验由本地 1354 例 + 反向探针覆盖，线上未做破坏性写操作
