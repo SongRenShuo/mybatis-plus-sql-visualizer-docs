@@ -1,0 +1,75 @@
+# T-OpsAutopilot · 运营驾驶舱自动决策与自愈闭环开发计划
+
+- **立项时间**：2026-12-30 21:36（Asia/Shanghai，用户消息 13:36 UTC）
+- **任务来源**：用户「接着迭代吧 现在还差得多 目前我看更偏向查看 我希望更智能一些」
+- **状态**：🔵 已立项 · 待实施 → 按推荐直接开工
+- **基线**：`sql-visualizer-admin` master `518a8f9`（T-OpsCockpitUpgrade 全量落地，120 files / 1378 tests 全绿，生产 D1 已应用 0037–0039）
+- **前序**：`20261230-2020-T-OpsCockpitUpgrade-…`（已把计数墙升级为焦点队列 + 分组 + SLI + 建议主操作）
+
+---
+
+## §0 现状定性：为什么「还偏向查看」
+
+上一轮解决的仍是**信息组织**：归并、排序、给建议主操作，但所有动作都要人点。真正缺的是三件事：
+
+1. **不会替人执行**：16 条「立即处理」只是分类计数，没有逐条给出「建议动作 + 置信度 + 风险档」并自动把高置信低风险项做掉。
+2. **不会自己调参**：`fr_stale_days=14`、`MAX=12`、`hint_noise_threshold=2`、`snooze` 阈值仍是常量，0039 台账的 `noActionRate` / `repeatTriggerRate` / `effectAfterAdopt` 只用于排序降权，没有闭环调阈值。
+3. **不会提前预警**：SLI 预算条是回看已发生的，不会预测「明日新增多少超龄」「渠道即将熔断」。
+
+---
+
+## §1 待拍板决策点（含推荐，本轮按推荐执行）
+
+| 编号 | 议题 | 推荐与理由 |
+|---|---|---|
+| **D1** | 自动执行边界 | **新增 Auto-Pilot 开关，默认关**；开启后仅执行「白名单低风险、不碰 `visible`、不改公开载荷」的 4 类动作（回填版本建议采纳、历史永久失败通知归档、超龄反馈自动催办【7 天冷却】、采集源手动重同步触发）；每笔 `operator='system'` + `auto_reason` 审计 + 24h 一键撤销。理由：先建立信任与可回滚，再谈扩大范围 |
+| **D2** | 自适应阈值形态 | **按 0039 台账每 24h 自动重算排序权重与 snooze 天数**（高噪音 kind 自动延长 snooze、降权），并在效果面板显式展示「自动调整记录」；`sys_settings` 里的硬阈值（如 `fr_stale_days`）只生成建议值、不自动改写。理由：排序/抑制可安全自调，硬阈值改动影响面大需人工确认 |
+| **D3** | 预测能力 | **做 3 个轻量确定性预测**（不接 LLM）：未来 24h 新增 >7 天超龄数、通知渠道熔断风险、采集源下一次降级窗口；复用已有 D1 只读表与 7 天趋势，0 额外 KV 写。理由：确定性、可解释、可反向验证，不引入外部 API 预算 |
+| **D4** | 驾驶舱交互升级 | 顶部从「今日必做 16 件」升级为「今日 3 件事 + 一键执行」的具体动作清单（采纳 / 催办 / 归档 / 重同步），与 Auto-Pilot 开关并列；保留焦点队列与 SLI 作为下钻。理由：把「数字」变成「动作」，这是查看→执行的分水岭 |
+
+---
+
+## §2 实施清单
+
+### P0 · 自动决策引擎与可执行动作（核心）
+
+#### P0-1 逐条决策与 Auto-Pilot 策略内核
+- **文件/行号**：新增 `src/services/ops-autopilot.ts`；`src/modules/admin/todo.ts`（`/todo/overview` 增 `actions` 与 `autopilot` 状态）；`src/index.ts`（日批 `0 1` 挂自动执行）；`tests/ops-autopilot.test.ts`。
+- **改动**：
+  1. 对焦点队列与 12 类建议逐条算 `OpsDecision`：`{ targetKey, action: 'adopt_hint'|'archive_notify'|'remind_feedback'|'resync_source'|'review_required', confidence:'high'|'medium'|'low', risk:'safe'|'needs_confirm'|'public', why, undoable }`；`visible` / 公开类一律 `review_required`，绝不进入自动白名单。
+  2. Auto-Pilot 策略内核 `runOpsAutopilot(env, { now, dryRun })`：仅在 `sys_settings.ops.autopilot_enabled='1'` 时执行白名单 4 类动作；每笔写 `sys_audit_logs` action `ops_autopilot_run` + `auto_reason` + `undo_token`（24h TTL，D1 存撤销记录）；失败不中断整批，汇总 `applied/skipped/failed`。
+  3. 执行前 `dryRun=true` 返回将要执行的动作清单（供 UI 预览）；日批执行后再返回效果回看。
+- **预算**：0 额外 KV 写；D1 读 ≤3、写仅实际执行笔数；不动 Bell 水位。
+- **验收**：默认关 → 0 自动写；开启后白名单 4 类执行且每笔有审计+撤销令牌；混入 `publish_candidate`/`visible` 一律跳过；反向摘掉白名单必红。
+
+#### P0-2 一键撤销与动作闭环
+- **文件/行号**：`src/modules/admin/todo.ts`（`POST /todo/autopilot/run`、`POST /todo/autopilot/undo`、`GET /todo/autopilot/preview`）、`admin/src/views/Ops.vue`、`admin/src/api/endpoints.ts`。
+- **改动**：驾驶舱顶部「今日 3 件事」每条带「执行」；Auto-Pilot 开关 + 「预演」按钮（先看将执行什么再开）；24h 内「撤销自动执行」按 `undo_token` 恢复（撤销本身也写审计）；执行后对应队列条目即时消失并反映到 SLI。
+- **红线**：撤销绝不回写 `visible`/公开载荷；公开类动作强制走现有 `items/preview` + `confirmVisible=true`。
+
+### P1 · 自适应阈值与预测预警
+
+#### P1-1 台账驱动的自适应抑制
+- **文件/行号**：`src/services/dev-board-sync.ts`（`computeHintMetrics`、`buildAllReviewHints`）、`src/modules/admin/board.ts`、`admin/src/views/DevBoard.vue`。
+- **改动**：每 24h 由 `hint_feedback` 台账算每 kind 的 `noiseScore = 0.5*noActionRate + 0.3*repeatTriggerRate + 0.2*(1-adoptionRate)`，超阈值自动延长 snooze（1~30 天）并降权；效果面板新增「自动调整记录」列表（kind / 旧权重 / 新权重 / 依据读数 / 时间），绝不静默；对硬阈值 `maintenance.fr_stale_days` 只输出「建议值」供人工点采纳。
+- **验收**：构造高噪音 kind → 自动延长 snooze 且面板可见调整记录；摘掉自适应逻辑对应用例必红。
+
+#### P1-2 三个确定性预测
+- **文件/行号**：`src/modules/admin/todo.ts`（`/todo/overview` 增 `predictions`）、`admin/src/views/Ops.vue`。
+- **改动**：
+  1. **超龄预测**：按近 7 天待审提交速率 + 当前 3~7 天Bucket 存量，预测未来 24h 新增 `>7天` 条数，附「建议先清哪 3 条」（按年龄降序）；
+  2. **渠道熔断预测**：按通知近 7 天 525/429/999 错误率趋势输出 `risk:'low'|'medium'|'high'` 与预计触发窗口；
+  3. **采集降级预测**：按 Gitee 连续超时 streak 与 30min 轮询周期预测下次降级窗口。
+  - 全部读已有 D1 / 快照，0 新增 KV、0 外部调用；预测文案一句、不堆解释。
+- **验收**：构造积压 3~7 天 6 条 → 预测次日 +6 超龄并列出最老 3 条；摘掉预测对应用例必红。
+
+### P2 · 效果回看闭环
+- 在 `/todo/overview` 增 `autopilot.outcomes`：自动执行后 7 天内核对「采纳后冲突是否消失 / 催办后是否有官方回复 / 归档后送达率是否回升 / 重同步后源是否恢复」，写回策略命中率，反哺 P1-1 权重；只在效果面板一行展示，不打扰主队列。
+
+---
+
+## §3 红线与门禁
+
+- **红线（不变）**：`visible` 绝不自动写；公开 §3.1 白名单与 `FORBIDDEN_PUBLIC_GREP` 0 命中；Bell 三路 id 水位不动；不新增 KV key；不扩 `sys_api_tokens` scope；Auto-Pilot 默认关、仅白名单 4 类、每笔审计 + 24h 可撤销；不接 LLM、不自动发版/推远端。
+- **门禁**：`npm run typecheck && npm run typecheck:tests && npm run lint && npm run test && npm run check:doc`；`cd admin && npm run build`；每批至少 1 条反向探针（摘掉白名单/自适应/预测即红）；ego 1440/1280/390 三视口 0 溢出；线上复验 Auto-Pilot 开关默认关 + 预演 + 执行 + 撤销全链路（用临时测试条目，不污染生产公开数据）。
+- **运维**：部署前核生产 D1 `d1_migrations`（本次不新增迁移，但沿用核对方针）。
