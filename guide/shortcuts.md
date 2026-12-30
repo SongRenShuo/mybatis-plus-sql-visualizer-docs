@@ -28,6 +28,7 @@ Windows / Linux 与 macOS 的默认键位，以及各功能的入口方式。
 | 注解 SQL 预览 | `@Select` / `@Update` 等注解行的 gutter 图标 |
 | JPA / Hibernate 预览 | 派生方法 / CRUD 调用 / `@Query` / `@NamedQuery` / Criteria 链 / `.hbm.xml` 命名查询所在行的 gutter 图标 |
 | Mapper 双向跳转 | mapper XML 语句行与 Mapper 接口方法行的跳转 gutter 图标，点击互跳（与同类导航插件共存时默认让位）；接口声明行与 `<mapper>` 根标签行另有「类 ↔ XML」两枚跳转图标；也可 `Ctrl+B` / `Ctrl+Click` 双向、`Ctrl+Alt+Home` 弹关联符号 |
+| 调用处图标（上一层） | Service 调 Mapper 接口方法的行左侧两枚 gutter 图标：左预览、右跳转 XML 语句。需在设置页「界面与操作」打开「在调用处也显示预览图标（上一层）」与「在调用处也显示跳转图标（上一层）」，两者默认关、不受同类插件让位影响，详见 [调用处的预览与跳转图标](../features/xml-preview.md#调用处的预览与跳转图标上一层) |
 | iBatis 2.x 预览与跳转 | `<sqlMap>` 语句行 gutter 图标；语句行与 Java DAO 调用行双向箭头（不受同类插件让位影响），详见 [iBatis 2.x SQL 预览与跳转](../features/ibatis-preview.md) |
 | EXPLAIN 执行计划 | 预览面板按钮行「执行计划」按钮（英文界面 EXPLAIN） |
 | SQL 快捷模板（EXPLAIN / COUNT / 抽样 10 行） | 在 mapper XML 或预览编辑器里选中表名 → 右键菜单「SQL 快捷模板」组；默认不占键位，可在插件设置页「快捷键」节或 Keymap 自绑 |

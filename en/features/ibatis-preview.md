@@ -21,6 +21,8 @@ The Java side starts previews too: a `SqlMapExecutor` call line (such as `client
 
 The caller one level up can get an icon too: DAO calls are usually wrapped in business methods (`entity.qryOpGuideModelByName(uInQModel)`), and you used to have to jump into the method body first. Turn on "Also show preview icons at call sites (one level up)" under UI and Actions in Settings and such call lines gain a preview icon — the plugin parses the callee's method body, finds the DAO call by statement id inside it and previews that; the output is identical to clicking at the definition site. It is off by default because the lookup costs one extra method resolution, and when a method contains several statements the icon is ambiguous, so clicking lets you choose.
 
+The same toggle also covers MyBatis Mapper call lines (the line where a Service calls a Mapper interface method). The MyBatis side additionally has its own "Also show navigation icons at call sites (one level up)"; iBatis jump arrows already sit on the call line and are unrelated to it. Both are described in [XML Preview · Preview and navigation icons at call sites](./xml-preview#preview-and-navigation-icons-at-call-sites-one-level-up).
+
 ## Placeholders and dynamic tags
 
 ### Placeholder forms

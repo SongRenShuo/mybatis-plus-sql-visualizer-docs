@@ -31,7 +31,7 @@ When the carrier tag itself or an ancestor carries `type="hql"` / `"jpql"`, the 
 
 ## Mapper Two-Way Navigation
 
-There are four navigation entry points between mapper XML and the Mapper interface, each with its own icon:
+There are five navigation entry points between mapper XML and the Mapper interface, each with its own icon:
 
 | Location | Icon | Jumps to |
 |----------|------|----------|
@@ -39,6 +39,7 @@ There are four navigation entry points between mapper XML and the Mapper interfa
 | `<mapper namespace="...">` root tag line | "Jump to Mapper interface" | The interface class itself, even when it has no methods at all |
 | Interface method line | Navigation arrow | The matching XML statement |
 | Interface declaration line | "Class → its XML root tag" | The mapper XML root tag |
+| Line calling a Mapper interface method from a Service (one level up) | Navigation arrow (off by default) | The matching XML statement, caret on the statement `id`; see [Preview and navigation icons at call sites](#preview-and-navigation-icons-at-call-sites-one-level-up) below |
 
 Targets are resolved by `namespace` + tag `id`; when resolution fails no icon is shown — the plugin never guesses a same-named method as a fallback. The icons obey the gutter master switch and the "mapper XML statements" group switch in settings.
 
@@ -47,6 +48,29 @@ Resolution runs on a custom IDE index: icons appear within milliseconds even in 
 Beyond the icons, navigation is also wired into IDEA's native entries: Ctrl+B / Ctrl+Click jumps both ways between Mapper interface methods and XML statements, and Ctrl+Alt+Home pops up the "related symbols" chooser — the keys are owned by platform actions, so rebinding in the Keymap follows automatically. The root-tag and class-name icons honour both entries too.
 
 <GifPlayer src="/demo/mapper-nav-jump.gif" alt="Mapper two-way navigation: in UserMapper.xml, clicking the navigation icon on the selectUserListByXml statement line jumps to the matching selectUserListByXml method in the UserMapper interface; clicking the icon on that interface method line jumps back to the XML statement" />
+
+### Preview and navigation icons at call sites (one level up)
+
+Preview and navigation used to be available only on the Mapper interface method line, so a line like `this.baseMapper.selectUserListByXml(...)` inside a Service gave you nothing — you had to jump into the Mapper interface first just to see the SQL. Both icons have now moved one level up to the call site. One toggle controls each, both under UI and Actions in Settings, and both are **off by default**.
+
+![The two icons left of line 257 in a Service call line: SQL preview (purple magnifier) on the left, navigation (red arrow) on the right](/demo/callsite-icons.webp)
+
+- **"Also show navigation icons at call sites (one level up)"**: a Service line calling a Mapper interface method gains the navigation arrow too; clicking it lands on the XML statement with the caret on the statement `id`
+- **"Also show preview icons at call sites (one level up)"**: this toggle previously covered only iBatis call lines and HQL forwarded through a helper; this version extends it to MyBatis Mapper call lines. Clicking pops the SQL preview, served by the same renderer as the Mapper method line, and multiple `databaseId` variants still bring up a chooser
+
+![Preview at the call site: clicking the left icon opens the SQL preview, whose header echoes the statement id used for resolution, followed by dynamic conditions, the parameter table and the fully rendered SQL](/demo/callsite-preview.webp)
+
+![Navigation at the call site: clicking the right icon lands on the selectUserListByXml statement at line 25 of UserMapper.xml, caret on the id attribute](/demo/callsite-jump.webp)
+
+![Settings → UI and Actions: the two call-site toggles are outlined in red](/demo/settings-callsite-icons.webp)
+
+When both icons sit on the same line the order is fixed at **preview on the left, navigation on the right**, mirroring the Mapper interface method line. Call-site icons do **not** take part in "yield XML and Mapper navigation icons when a peer MyBatis navigation plugin is present" — all three peers draw arrows only on XML statement lines and interface method lines and draw nothing on call lines, so there is no conflict and call-site icons stay visible even with yielding on.
+
+::: details Why off by default, and how the lookup works (When to read: an icon is missing, or it points at a statement you did not expect)
+The lookup starts from the call line, resolves the called Mapper method's declaration and then the XML statement it binds to — that is one extra method resolution compared with clicking at the definition site. In a very large project that index cost should not be paid by default, which is why both toggles start off.
+
+The lookup goes **one level only**: in a chain like `a() → b() → baseMapper.xxx()` only the line that calls the mapper method directly gets an icon; the line in `a()` that calls `b()` does not. When a method has several `databaseId` variants the icon is ambiguous, so clicking lets the chooser decide; when no XML statement can be resolved (including MyBatis-Plus built-in CRUD, which has none) no icon is shown and nothing is guessed.
+:::
 
 ### SQL preview on interface method lines
 

@@ -144,7 +144,8 @@ import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
 | 在插件自建编辑器中显示空白符 | 关 | 插件自建的编辑器（SQL 预览、日志转 SQL、点击预览、回滚 SQL、SQL 输入、参数导入、SQL→Java 等）中显示空格、Tab 与行尾标记，便于排查动态拼接 SQL 的多余空白；纯显示层不改 SQL 文本，默认关闭时沿用 IDE 全局「显示空白符」偏好 |
 | 使用 IDE 原生图框架渲染 JOIN 图 | 开 | JOIN 图走 IDEA 原生 Diagrams 引擎（缩放 / 自动布局 / 折叠 / 导出），Diagrams 插件缺席或渲染异常自动回退自绘渲染 |
 | 首次捕获 SQL 时显示一次性提示 | 开 | 指路 SQL 日志工具窗的引导提示**每台机器至多出现一次**；日志窗口已打开、本次捕获刚把它自动展开、或开关被关掉时不再提示 |
-| 在调用处也显示预览图标（上一层） | 关 | 开启后 iBatis 的调用方（`entity.qryXxx(...)` 这类调用行）与经 helper 透传 HQL 的调用行也出 SQL 预览图标，产物与定义处同源。默认关闭：反查要多做一次方法解析，方法内含多条语句时点击会让你选。详见 [iBatis 2.x SQL 预览与跳转](../features/ibatis-preview.md) |
+| 在调用处也显示预览图标（上一层） | 关 | 开启后调用方上一层也出 SQL 预览图标：iBatis 的调用行（`entity.qryXxx(...)`）、经 helper 透传 HQL 的调用行，以及 MyBatis 里 Service 调 Mapper 接口方法的行；产物与定义处同源。默认关闭：反查要多做一次方法解析，方法内含多条语句时点击会让你选。详见 [调用处的预览与跳转图标](../features/xml-preview.md#调用处的预览与跳转图标上一层)、[iBatis 2.x SQL 预览与跳转](../features/ibatis-preview.md) |
+| 在调用处也显示跳转图标（上一层） | 关 | 开启后 Service 调 Mapper 接口方法的行上也出跳转箭头，点击直达对应 XML 语句、光标落在语句 `id` 上。默认关闭：同样要多做一次方法解析。调用处不参与同类导航插件让位（竞品在调用行不画图标，无冲突）。详见 [调用处的预览与跳转图标](../features/xml-preview.md#调用处的预览与跳转图标上一层) |
 | SQL 方言无法确定时显示一次性提示 | 开 | 打开含 SQL 的文件时后台判一次方言，推断走到死路（无数据源、配置、依赖坐标也无语法特征可依）才弹一条提示——说明按 MySQL 兜底渲染、遇 Oracle / PostgreSQL / SQL Server 会有差异，附「去设置方言」与「本项目不再提示」两个动作；每台机器至多一条，方言有歧义或冲突时不弹 |
 | 在来源位置前显示模块名与启动类名（模块名#启动类名） | 关 | 开启后在每条 SQL 的来源位置前追加一段「模块名#启动类名」，如 `[mybatis-plus-join-demo#JoinDemoApplication] [UserMapper.java:41]`；模块名取启动类所在模块，启动类名取启动该应用的 Java 主类（增强捕获通道由 IDE 在挂载时采集；控制台桥条目、旧日志、未挂载进程无该信息，保持原样）。与「来源位置显示类名#方法名」（来源后）不是同一项。详见 [SQL 日志工具窗口 · 日志来源身份与按启动类筛选](../features/sql-log.md#日志来源身份与按启动类筛选) |
 | 执行控制台 | 按需准备（带入口） | 预览打开时只显示 SQL，执行控制台留到第一次执行时再准备。准备控制台要写一份带方言映射的临时文件，可能让工程短暂进入索引态，默认延后就不付这笔开销；想先看控制台、或执行前先换数据源，点预览面板状态行的「显示执行控制台」，只准备不执行。另两档：「按需准备（不放入口）」连这个入口也不放；「打开即准备」回到旧行为。背景见 [Wrapper 预览 · 执行 SQL](../features/wrapper-preview.md#执行-sql) |
@@ -154,6 +155,10 @@ import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
 **gutter 图标按来源分组显隐**：上表之外，左侧 gutter 的预览图标按语句来源分成六组独立开关（mapper XML 语句 / 注解 SQL（@Select 族）/ JPA·HQL 族 / JdbcTemplate 字符串 SQL / 通用 XML 内嵌兜底 / Wrapper 链与方法名字符串 SQL）——关掉哪组，哪类代码左侧就不再出图标，适合只想看某一类 SQL 的工程。
 
 ![UI and Actions 页：六组 gutter 来源开关 + mapper XML 语法高亮总开关](/demo/settings-gutter-groups.webp)
+
+**调用处图标**：上表中两枚「在调用处也显示…图标（上一层）」默认关，管的是「上一层」——Service 调 Mapper 接口方法的那一行、iBatis 的 DAO 调用行、经 helper 透传的 HQL 调用行。开启后调用行同时出预览与跳转两枚图标（预览在左、跳转在右）。调用处不参与同类导航插件让位。详见 [XML 预览 · 调用处的预览与跳转图标](../features/xml-preview.md#调用处的预览与跳转图标上一层)。
+
+![设置页「界面与操作」：红框内为两枚调用处开关，均默认关](/demo/settings-callsite-icons.webp)
 
 **mapper XML 语法高亮注入**：插件给 mapper XML 注入一套语法着色——语句关键字、`#{}` / `${}` 参数占位、内联 SQL 文本分别着色（上图中那条「mapper XML 语法高亮（关键字 + 参数占位着色）」就是它的总开关）。关闭后 mapper XML 回落 IDE 原生 XML 着色。
 

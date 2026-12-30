@@ -31,7 +31,7 @@ mapper XML 的 `<select>` / `<update>` / `<delete>` / `<insert>` 行左侧 gutte
 
 ## Mapper 双向跳转
 
-mapper XML 与 Mapper 接口之间有四个方向的跳转入口，各自独立出图标：
+mapper XML 与 Mapper 接口之间有五个方向的跳转入口，各自独立出图标：
 
 | 位置 | 图标 | 跳到 |
 |------|------|------|
@@ -39,6 +39,7 @@ mapper XML 与 Mapper 接口之间有四个方向的跳转入口，各自独立�
 | `<mapper namespace="...">` 根标签行 | 「跳 Mapper 接口类」 | 对应的接口类（接口里一个方法都没有也能跳） |
 | 接口方法行 | 跳转箭头 | 对应的 XML 语句 |
 | 接口声明行 | 「类 → 对应 XML 根标签」 | mapper XML 根标签 |
+| Service 调用 Mapper 接口方法的行（上一层） | 跳转箭头（默认关） | 对应的 XML 语句，光标落在语句 `id` 上；详见下方 [调用处的预览与跳转图标](#调用处的预览与跳转图标上一层) |
 
 跳转目标按 `namespace` + 标签 `id` 解析，解析不到就不显示图标，也不会猜一个同名方法凑数。图标受设置页 gutter 总开关与「mapper XML 语句」分组开关控制。
 
@@ -48,7 +49,30 @@ mapper XML 与 Mapper 接口之间有四个方向的跳转入口，各自独立�
 
 <GifPlayer src="/demo/mapper-nav-jump.gif" alt="Mapper 双向跳转：UserMapper.xml 里点 selectUserListByXml 语句行的跳转图标，编辑器落到 UserMapper 接口中同名的 selectUserListByXml 方法行；再点该接口方法行的跳转图标，跳回 XML 语句" />
 
-### 接口方法行的 SQL 预览
+### 调用处的预览与跳转图标（上一层）
+
+以前预览和跳转都只在 Mapper 接口方法行给，Service 里 `this.baseMapper.selectUserListByXml(...)` 这种调用行只能干看，想确认 SQL 得先跳进 Mapper 接口。现在两枚图标都往前推了一层，推到调用处——一个开关管一枚，都在设置页「界面与操作」，**默认关**。
+
+![Service 调用行 257 行左侧的两枚图标：左为 SQL 预览（紫色放大镜），右为跳转（红色箭头）](/demo/callsite-icons.webp)
+
+- **「在调用处也显示跳转图标（上一层）」**：Service 调 Mapper 接口方法的行上也出跳转箭头，点击直达 XML 语句，光标落在语句 `id` 上
+- **「在调用处也显示预览图标（上一层）」**：这枚开关原本只覆盖 iBatis 调用行与经 helper 透传的 HQL，本版扩到 MyBatis Mapper 调用行；点击弹 SQL 预览，与 Mapper 方法行同源，多个 `databaseId` 变体照样弹选择框
+
+![调用处预览：点左图标弹出 SQL 预览，头行回显解析用的语句 id，下面是动态条件、参数表与渲染后的完整 SQL](/demo/callsite-preview.webp)
+
+![调用处跳转：点右图标落在 UserMapper.xml 第 25 行的 selectUserListByXml 语句上，光标停在 id 属性](/demo/callsite-jump.webp)
+
+![设置页「界面与操作」：红框内为两枚调用处开关](/demo/settings-callsite-icons.webp)
+
+两枚图标在同一行时顺序固定为**预览在左、跳转在右**，与 Mapper 接口方法行同构。调用处的跳转图标**不参与**「与同类 MyBatis 导航插件共存时让出」——三家竞品在 Java 侧都只在 XML 语句行和接口方法行画箭头，调用行不画任何图标，不存在冲突，所以让位开关勾着调用处照显示。
+
+::: details 为什么默认关 / 反查口径（何时看：图标没出来，或图标指的不是你以为的那条语句）
+反查从调用行出发，解析被调 Mapper 方法的方法声明、再到它绑定的 XML 语句，比定义处点击多一次方法解析；工程很大时这一步的索引开销不该默认付，所以两个开关都默认关。
+
+反查只认**一层**：`a() → b() → baseMapper.xxx()` 这种链，只有直接调用 mapper 方法的那一行出图标，`a()` 里调 `b()` 的行不出。方法上有多个 `databaseId` 变体时图标含义不唯一，点击让选择框决定；解析不到 XML 语句（含 MyBatis-Plus 内置 CRUD 这类没有 XML 的）就不显示图标，不猜。
+:::
+
+
 
 Mapper 接口方法行除了跳转箭头，还有一枚 SQL 预览图标（与 XML 语句行、gutter 预览同一个渲染面）：
 
