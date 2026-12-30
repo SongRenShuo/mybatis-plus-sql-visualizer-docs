@@ -690,9 +690,20 @@ kbd {
 /* 宽屏把布局上限从 VitePress 默认 1440px 放宽到 1680px：1600 视口下默认上限会
    白白空掉两侧各 80px——放宽后侧栏左移、大纲右移，正文列与演示动图
    （见下方「正文宽度对齐动图宽度」规则，800px）有充足空间放下。
-   只影响横向排布，长表格/代码块顺带获得更多宽度。 */
-:root {
-  --vp-layout-max-width: 1680px;
+   只影响横向排布，长表格/代码块顺带获得更多宽度。
+
+   **必须限定在 ≥1680px 生效**（2026-12-30 修正）：VitePress 在 min-width:1440px
+   用 `--vp-layout-max-width` 算两处宽度——VPContent 的 padding-left 与 VPSidebar 的
+   width（`calc((100% - (layout-max-width - 64px)) / 2 + sidebar-width - 32px)`）。
+   布局上限大于当前视口时这个 calc 变成负数，侧栏被反向压窄：实测 1440 视口下
+   侧栏只剩 152px、扣掉左右各 32px 内边距后可用 88px，而最长条目需要 208px，
+   目录文字被裁掉一半（1536 剩 136px、1600 剩 168px，同样不够）。
+   限定生效区间后：≤1679 走 VitePress 默认 1440（侧栏 272px 足宽），
+   ≥1680 才放宽到 1680（侧栏回到 272px 并随视口继续变宽）。 */
+@media (min-width: 1680px) {
+  :root {
+    --vp-layout-max-width: 1680px;
+  }
 }
 
 /* 暗色主题下的手绘示意图：/demo/*.svg 是浅色底手绘（与站点其余素材相反——IDE 截图
