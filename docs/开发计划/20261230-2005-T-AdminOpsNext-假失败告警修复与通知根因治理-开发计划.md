@@ -79,3 +79,20 @@
 - **门禁**：`npm run typecheck && npm run typecheck:tests && npm run lint && npm run test && npm run check:doc`；`cd admin && npm run build`；ego 1440/1280/390 三视口 0 溢出。
 - **反向验证**：每项核心改动至少 1 条反向探针（摘掉即红、还原全绿）。
 - **部署与推送**：全绿后部署 Worker + 管理台 Pages（含待部署的 `41e7249` 深色驾驶舱），线上复验后推 admin Gitee、docs 双端、主仓索引双端。
+
+---
+
+## §8 实施与验收回填（2026-12-30 20:02–20:46 UTC+8）
+
+**拍板**：用户「全部立项派去做，还有有个警告邮件你也看一下」+ 纠正「主题色整个都是亮色，不能单独深色」。P0-1~P0-3、P1-1~P1-4 全落地；驾驶舱视觉按亮色控制室落地（否决 `41e7249` 深色版）。
+
+**提交（admin 仓 master）**
+- `5671e5b` P0-1 假失败告警修复与去重 + P0-2 通知失败根因治理（PushPlus 999 摘要化/分渠道降级、525/429 熔断退避、历史永久失败批量归档/重试）
+- `3a979ca` P0-3 采集器心跳告警 + P1-1 新 IP 登录 24h 合并 + P1-3 低风险建议批量采纳 + P1-4 超龄反馈上浮与一键催办 + **亮色控制室驾驶舱**（主控收口告警双发：去掉重复 system 投递，24h 合并窗口内只累加 `hit_count`、0 假失败占位行）
+- `003e55f` P1-2 Gitee 同字节镜像兜底（Gitee 超时/502 复用 GitHub 同版本，标 `skipped` 不置 stale，0 额外外部调用）
+
+**警告邮件结论**：生产 `fb_notifications` #441「开发看板采集持续失败 · 失败」为旧 `reportDevBoardSyncFailure` 硬插的 `status=2/channel=system` 假失败占位行；真实推送加告警 #440 已成功（wechat+mail code=200）。P0-1 已根治：只走 `hitAlert` + 24h 合并窗口，0 假失败行、0 重复推送。
+
+**门禁**：`typecheck` / `typecheck:tests` / `lint` / `test` 120 files / 1373 tests 0 failed / `check:doc` 39 迁移 / `cd admin && npm run build` 16.86s 全绿；反向探针（告警去重、24h 合并窗口、批量采纳白名单、Gitee 兜底）摘除即红、还原全绿。
+
+**部署与线上复验**：Worker + 管理台 Pages 部署成功（c90ecc92）；admin Gitee 推 `003e55f`；线上 `#/ops` 背景 `rgb(245,245,245)` 亮色、采集源 6 路全绿（`0 FAILED`，Gitee 兜底生效）、超龄 >7 天 6 项上浮带催办；1440/1280/390 三视口 0 溢出，截图已发用户；公开载荷 §3.1 白名单与禁用词 0 命中不变。
