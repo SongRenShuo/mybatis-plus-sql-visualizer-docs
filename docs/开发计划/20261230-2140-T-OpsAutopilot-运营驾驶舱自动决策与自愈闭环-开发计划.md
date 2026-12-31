@@ -105,3 +105,13 @@
 - `reviewAutopilotOutcomes` 仅在 `options.reviewOutcomes === true`（`src/index.ts` 日批 `0 1`）同步执行；手动/单条一键执行不跑回看；审计扫描 `LIMIT 200→60`。
 - `Ops.vue` catch 区分响应超时：提示「执行响应超时，可能已生效，正在刷新确认，请勿重复点击」并自动 `load()`。
 - 部署 `27726b58`、admin Gitee 推 `31a69db`；线上单条执行复验 **200**、`applied=1 / skipped=0 / failed=0`、`undoToken` 24 位落库。
+
+### §8.3 单轮 10 条上限提效与批量归档（2026-12-31 10:24–10:46 UTC+8）
+
+用户问「为什么一次只能处理十个 是不是有点低效了」。取证两处真实瓶颈：①`AUTOPILOT_MAX_ACTIONS_PER_RUN=10` 是一刀切保守值（修首轮 524 时设），把轻量 D1 归档和重型发信混在一起限流；②`buildOpsDecisions` 通知归档候选 `.slice(0, 20)`，积压 51 条时每次只能看到前 20 条。
+
+两笔提交落地：
+- `99de8c8`：按成本分档——轻量 `archive_notify`/`adopt_hint` 上限 **50**，重型 `remind_feedback`/`resync_source` 上限 **3**；通知候选集 `20→100`；补 26 条混合（一轮 19、余 7 分 3 轮）与 60 条轻量（50/10）两例回归。
+- `9800171`：线上批量 50 条复验仍 524（15.3s，但 41→12 已实际清 29 条），根因每条动作 3 次 D1 往返（UPDATE + 审计 + flushState）；改为轻量归档**每 3 条一批**一次 `DB.batch`（含 UPDATE + 审计 + UndoRecord/last_run/outcomes），`audit-log.ts` 新增 `buildAuditStatement`，往返从 `3×N` 降至 `N/3`，撤销令牌与逐条审计仍 100% 覆盖。
+
+读数：121 files / 1397 tests 全绿（两例时间敏感用例 300s / 发版日期边界各抖动一次，单独复跑全绿）、39 迁移、admin build 29.10s；成对反向探针摘掉分档/尾部归档提交均恰红→还原绿。部署 `16fb1088`（分档）→ `6958acf6`（批量归档）；线上 999 永久失败通知清零（41→12，剩余 12 均非 999，按设计不进白名单），批量复验 `200 / 9.6s / applied=1 / failed=0`，今日 3 件事已无归档项。
