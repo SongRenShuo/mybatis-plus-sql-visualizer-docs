@@ -236,10 +236,35 @@
 
 **闸门**：`gate_frame_scan.py` 红字簇 0/5 帧；跳行弹窗项 NOT RUN（模板缺失）。
 
-### 9.4 待办（下一批）
+### 9.4 D4 `crud-sql` 候选语句浮层 —— ✅ 已录制并落地（2026-12-31 09:3x–09:5x）
 
-- **D4** `crud-sql` 候选浮层（可复用 `record/scene_r01_crudsql.py`）。
+| 项 | 值 |
+|---|---|
+| 场景脚本 | `record/scene_d4_crud_sql_candidates.py`（从 `scene_r01_crudsql.py` 复制改） |
+| 靶子 | demo 仓 `mybatis-plus-demo/…/entity/User.java:27`（`public class User`，带 `@TableLogic` + `@Version`） |
+| 分镜 | 右键 → 生成 CRUD SQL → 候选浮层（6 项）→ 选 INSERT → 预览 → 取消勾选 password（11→10 列）→ 取消关闭 |
+| 时长 | 7.5s |
+| **MP4** | **299KB** |
+| GIF | 1112KB |
+| WebP poster | 39KB |
+| PSNR | inf |
+| loop seam diff | **0.04** |
 
-### 9.5 部署读数
+**成品**：`public/demo/d4_crud_sql_candidates.{mp4,gif,webp}`，中英双页「候选语句浮层 / Candidate Popup」节首嵌入。
+
+**抽帧核对**：候选浮层 6 项（SELECT 全表 / SELECT 按主键 / INSERT / UPDATE / DELETE / DELETE 逻辑删除）；预览面板 INSERT 11 列 → 取消勾选 password → `VALUES (?,…,?)` 从 11 个 `?` 变 10 个（像素 diff 0.47% 确认）。
+
+**本轮新坑（写进 skill 坑 98 扩写 + 101）**：
+- **收尾动作弹 balloon**：点「复制 SQL 并关闭」→ 右下角「SQL 已复制到剪贴板」气泡 → 首末差 3.14%、seam **1.11**（按行统计 99% 差异在 y 800-999）。改点「取消」收尾 → seam **0.04**。
+- **复用旧脚本坐标必须重标**：窗口左移 region 改内缩 `(148,26,1354,974)` 坐标要 -8/-1；且旧坐标本身已过期——r01 的 `CLASS_LINE=(300,383)` 实测应在 **y=419**（差 37px）。候选浮层「选择要预览的 SQL」是自绘的（robot 只拿到外层 564×381，12 个子组件文本全空）→ 子项只能从截图上量；右键菜单 `//div[@text='Generate CRUD SQL']` 可命中。
+
+**闸门**：`gate_frame_scan.py` 红字簇 0/5 帧；跳行弹窗项 NOT RUN（模板缺失）。
+
+### 9.5 待办（下一批）
+
+- 无。**T-DemoAssetGap 的 P0/P1（D1/D1b/D2/D3/D4）全部录完并落地**。
+- 低优先 D5（`wrapper-preview` 语句类型切换）按 §2.3 结论「边际收益低」不立项。
+
+### 9.6 部署读数
 
 待部署后回填（`npm run deploy` + 生产页核验）。
