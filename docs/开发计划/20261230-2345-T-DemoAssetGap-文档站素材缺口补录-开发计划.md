@@ -211,10 +211,35 @@
 
 **闸门**：`gate_frame_scan.py` 红字簇 0/5 帧；跳行弹窗项 NOT RUN（模板缺失，如实声明）。
 
-### 9.3 待办（下一批）
+### 9.3 D3 `annotation-preview` 调用处入口 —— ✅ 已录制并落地（2026-12-31 09:1x–09:2x）
 
-- **D3** `annotation-preview` 调用处入口；**D4** `crud-sql` 候选浮层（可复用 `record/scene_r01_crudsql.py`）。
+| 项 | 值 |
+|---|---|
+| 场景脚本 | `record/scene_d3_annotation_preview_template.py` |
+| 靶子 | demo 仓 `…/accept/AnnoEwAcceptService.java:26-29`（wrapper 链 + `mapper.selectByAnnotationEw(qw)` 调用行） |
+| 分镜 | 鼠标移到第 26 行 gutter 图标 → 点击 → 预览弹窗出注解骨架 SQL → 鼠标滑过 SQL → Esc 关闭 |
+| 时长 | 7.7s |
+| **MP4** | **336KB** |
+| GIF | 1141KB |
+| WebP poster | 66KB |
+| PSNR | inf |
+| loop seam diff | **0.00**（开录前鼠标移到中性位置 + 等 1s，消掉 hover 高亮差异） |
 
-### 9.4 部署读数
+**产物**：`SELECT id, order_no, status FROM t_order t1 WHERE (order_no = ? AND status = 1)` —— 三列取自注解（不是实体全列）、`t_order t1` 取自注解、WHERE 由 wrapper 填充。
+
+**实测入口（与文档措辞有出入，以实测为准）**：
+- ✅ **点第 26 行（wrapper 链起始行）的 gutter 图标** → 注解骨架产物
+- ❌ 光标在 28 行按 `Alt+Shift+Q` → 实体全列（普通 wrapper 链）
+- ❌ 光标在 29 行（调用行）按 `Alt+Shift+Q` → 轻通知「未在光标处找到可预览的 SQL 源」
+
+**成品**：`public/demo/d3_annotation_preview_template.{mp4,gif,webp}`，中英双页「注解 SQL 当模版」节首嵌入。
+
+**闸门**：`gate_frame_scan.py` 红字簇 0/5 帧；跳行弹窗项 NOT RUN（模板缺失）。
+
+### 9.4 待办（下一批）
+
+- **D4** `crud-sql` 候选浮层（可复用 `record/scene_r01_crudsql.py`）。
+
+### 9.5 部署读数
 
 待部署后回填（`npm run deploy` + 生产页核验）。
