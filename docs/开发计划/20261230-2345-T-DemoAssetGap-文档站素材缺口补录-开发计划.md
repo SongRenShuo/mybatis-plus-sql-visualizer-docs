@@ -184,11 +184,37 @@
 
 **环境要点（本轮新增经验）**：IDE 窗口左移到 `x=140`（录制区 `(148,26,1354,974)`，右边界 1502）避开屏幕右下 Alma 通知区（该区从 `x=1504` 起）；目标行用 <kbd>Ctrl</kbd>+<kbd>F</kbd> 搜方法名定位到视口中上部 `y≈406`（<kbd>Ctrl</kbd>+<kbd>G</kbd> 会往文档塞杂散空行，不用）。
 
-### 9.2 待办（下一批）
+### 9.2 D2 `sql-preview-workbench` —— ✅ 已录制并落地（2026-12-31 09:0x–09:1x）
 
-- **D2** `sql-preview-workbench`（零素材，86 行）：面板默认宽 438px 偏窄，需先拉宽再录；片段解析有 ~0.8s 静默（`SqlPreviewDialog` 400ms×2），不能急。
+| 项 | 值 |
+|---|---|
+| 场景脚本 | `record/scene_d2_sql_preview_workbench.py` |
+| 分镜 | 输入区贴 `SELECT * FROM t_user WHERE name LIKE #{keyword} AND status = #{status} ORDER BY id DESC` → 点「解析预览」→ 参数行 + 静态性能建议 → 点「清空」回空态 |
+| 时长 | 12.9s |
+| **MP4** | **156KB** |
+| GIF | 278KB |
+| WebP poster | 62KB |
+| PSNR | 84.1 |
+| loop seam diff | **0.04**（点「清空」收尾 → 首尾一致） |
+
+**成品**：`public/demo/d2_sql_preview_workbench.{mp4,gif,webp}`，中英双页 `## 解析出来能做什么` 节首嵌入。
+
+**抽帧核对（像素时间线，非目视）**：帧 8 空态 0% → 帧 30–45 输入 SQL（差异 0.72%）→ 帧 60–150 解析结果出现（差异 2.33%，其中帧45→帧100 差 1.62% 是解析产物）→ 帧 180 清空回空态（0.01%）。`keyword` / `status` 参数名经 robot 组件查询确认命中。
+
+**录制要点（本轮新踩，已写进 skill 坑 92–96）**：
+- 工具窗**默认窄、4 个页签被折叠进 ⌄ 溢出下拉**（`//div[@accessiblename='SQL 预览']` 查 0 不是不存在）；解法＝拉宽到 ~836px（像素扫描找分隔条 x=865..871，拖 368px 只换来 113px，受编辑器最小宽度钳制）或用 `Alt+Shift+P` 直接切页签
+- 目标控件全部 robot 语义 XPath 定位：输入区 `//div[contains(@class,'SqlStandalonePreviewPanel')]//div[contains(@class,'EditorComponentImpl')]`（类名要挑面板固定类，`SqlPreview` 清空后整类消失）
+- robot 的 XPath 引擎是子集：`@class='…'` 精确等号返回 0、不认 `[last()]`/属性谓词、序号索引会漂
+- `robot` 返回的 x,y 是相对父组件的 → 用 `click_component` 别自己算
+- `magpie`(WailsWebviewWindow) 在 `(-8,-8)` 全屏会盖住 IDE → SW_MINIMIZE（旧判据「坐标为负即无需处理」错）
+- 前置：`Alt+Shift+P` 在工具窗未创建（manager 懒创建）时静默失效，先点工具窗再按
+
+**闸门**：`gate_frame_scan.py` 红字簇 0/5 帧；跳行弹窗项 NOT RUN（模板缺失，如实声明）。
+
+### 9.3 待办（下一批）
+
 - **D3** `annotation-preview` 调用处入口；**D4** `crud-sql` 候选浮层（可复用 `record/scene_r01_crudsql.py`）。
 
-### 9.3 部署读数
+### 9.4 部署读数
 
 待部署后回填（`npm run deploy` + 生产页核验）。
