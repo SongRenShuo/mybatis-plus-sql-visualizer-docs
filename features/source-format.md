@@ -20,7 +20,11 @@ description: "在编辑器里直接格式化 MyBatis 注解串接与 mapper XML 
 
 **注解串接**——`@Select` / `@Update` / `@Insert` / `@Delete` 等注解里的字符串拼接，从注解起点到语句结束整段重排。单值、数组（`@Select({"a", "b"})`）与 `+` 串接三种写法都认。
 
+<GifPlayer src="/demo/d1_source_format_annot.gif" alt="注解 SQL 就地格式化：光标停在一行压到底的 @Select 注解里，按 Ctrl+Alt+L 后 10 个列名逐列展开、FROM/WHERE/ORDER BY 各占一行，再按 Ctrl+Z 一步回到压扁形态" />
+
 **mapper XML 语句体**——`<select>` / `<insert>` / `<update>` / `<delete>` 标签内的 SQL，以及 `<sql>` 片段。语句体含 `<if>` / `<where>` / `<foreach>` 等动态标签时，光标落在子标签内部也认，插件会一路向上找到最近的语句标签。
+
+<GifPlayer src="/demo/d1b_source_format_xml.gif" alt="XML 语句体就地格式化：光标停在挤成一行的 INSERT 语句体内，按 Ctrl+Alt+L 后拆成 INSERT / INTO 列清单 / VALUES 三行，所有 #{} 占位符原样保留，按 Ctrl+Z 一步回退" />
 
 只处理光标所在的这一处，改动范围不扩散到文件里的其它语句；XML 侧只替换「起始标签 `>` 之后到结束标签 `</` 之前」这一段语句体，`<select id="…">` 的属性与起止标签逐字节不动。
 

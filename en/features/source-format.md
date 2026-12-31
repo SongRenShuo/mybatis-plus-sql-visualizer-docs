@@ -20,7 +20,11 @@ No preview window, no copy-paste — put the cursor inside a MyBatis annotation 
 
 **Annotation concatenation** — string concatenation inside `@Select` / `@Update` / `@Insert` / `@Delete`. Single value, array (`@Select({"a", "b"})`) and `+` concatenation are all recognised.
 
+<GifPlayer src="/demo/d1_source_format_annot.gif" alt="In-place annotation SQL formatting: the caret sits in a single-line @Select annotation; pressing Ctrl+Alt+L expands the ten column names one per line with FROM / WHERE / ORDER BY each on its own line, and Ctrl+Z takes it back to the compressed form in one step" />
+
 **mapper XML statement body** — the SQL inside `<select>` / `<insert>` / `<update>` / `<delete>`, plus `<sql>` fragments. When the statement body contains `<if>` / `<where>` / `<foreach>` dynamic tags, a cursor inside a child tag still works — the plugin walks up to the nearest statement tag.
+
+<GifPlayer src="/demo/d1b_source_format_xml.gif" alt="In-place XML statement-body formatting: the caret sits in an INSERT squeezed onto one line; pressing Ctrl+Alt+L splits it into INSERT / INTO column list / VALUES lines with every #{} placeholder kept verbatim, and Ctrl+Z undoes it in one step" />
 
 Only the one statement under the cursor is touched. On the XML side, only the range between the start tag's closing `>` and the end tag's `</` is replaced — the `<select id="…">` attributes and both tags stay byte-for-byte identical.
 
