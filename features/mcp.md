@@ -11,127 +11,149 @@ import GeoFacts from '../.vitepress/theme/components/GeoFacts.vue'
 
 <GeoFacts />
 
-插件向 IDEA 2025.2+ 内置 MCP Server 注册 12 个 MCP 工具，供外部 AI agent 直接调用插件的 SQL 能力。你在 IDE 里照常写代码，agent 在旁边干活，两边互不打扰。
+插件向 IDEA 2025.2+ 内置 MCP Server 注册 12 个工具，供外部 AI agent 直接调用插件的 SQL 能力。你在 IDE 写代码，agent 在旁边干活，互不影响。
 
-![SQL Visualizer MCP Server 架构：外部 agent 经 MCP 连到 IDEA 内置 MCP Server，调用插件按工作流分组的 SQL 工具](/demo/mcp-overview.svg?v=20261224)
+![MCP Server 架构：外部 agent 经 IDE 内置 MCP Server 调用插件的 SQL 工具](/demo/mcp-overview.svg?v=20261224)
 
 ## 快速上手
 
-1. 确认 IDEA 为 2025.2 及以上，MCP Server 为平台内置，无需另装
-2. 在支持 MCP 的 agent 里添加当前 IDE 的 MCP Server 连接，如 Claude Code 的 `use_idea_mcp`，工具列表里即可看到 `sqlv_*` 工具
-3. 直接调用：把一段 mapper XML 丢给 `sqlv_render_sql`，拿回参数已回填、可直接执行的真 SQL
+1. 确认 IDEA 为 2025.2 及以上，MCP Server 平台内置，无需另装
+2. 在支持 MCP 的 agent 里添加当前 IDE 的 MCP Server 连接（如 Claude Code 的 `use_idea_mcp`），工具列表即见 `sqlv_*`
+3. 直接调用：把一段 mapper XML 丢给 `sqlv_render_sql`，拿回参数已回填的可直接执行 SQL
 
-不改项目代码，零额外配置；想控制哪些工具对 agent 可见，见下文「设置页门控」。
+不改项目代码，零额外配置；控制工具对 agent 的可见性见「设置页门控」。
 
 ## 十二个工具
 
 按 agent 工作流分三组：拿 SQL 5 / 看库 2 / 执行前把关 5。
 
-### 拿 SQL
-
-| 工具 | 输入 | 产出 |
+| 工具 | 入参 | 产出 |
 |------|------|------|
-| `sqlv_render_sql` | `filePath` + `line`（项目相对路径或项目内绝对路径，配行号），或直接贴 `xmlSnippet`（mapper XML 片段）；配了外部模板渲染时另可传 `paramsJson` | 真实可执行 SQL——参数已回填，渲染降级处附说明 |
-| `sqlv_render_logs` | `logText` 整段控制台日志原文（可选自定义 `sqlPrefix` / `paramPrefix` 等前缀） | MyBatis / Hibernate / JdbcTemplate 日志还原成的可执行 SQL |
-| `sqlv_crud_sql` | `filePath` 或 `className`（MyBatis-Plus 实体类） | INSERT / UPDATE / SELECT / DELETE 四件套 |
-| `sqlv_reverse_sql` | `sql` 一条 SQL | 反向生成的 MyBatis-Plus Java 代码 |
-| `sqlv_history_search` | 关键词 / 正则 / 时间范围 / 来源文件四维过滤（默认只搜当日，`allDates=true` 搜全量） | 历史落盘 SQL 的命中摘要与计数（时间戳、SQL 预览、来源位置、耗时、mapper 语句 id），新的在前、有上限不整段倾倒 |
+| `sqlv_render_sql` | `filePath` + `line`，或 `xmlSnippet`；配外部模板时传 `paramsJson` | 参数已回填的可执行 SQL，降级处附注 |
+| `sqlv_render_logs` | `logText` 整段日志（可选 `sqlPrefix` / `paramPrefix`） | MyBatis / Hibernate / JdbcTemplate 日志还原的 SQL |
+| `sqlv_crud_sql` | `filePath` 或 `className`（实体类） | INSERT / UPDATE / SELECT / DELETE 四件套 |
+| `sqlv_reverse_sql` | `sql` | 反向生成的 MyBatis-Plus Java 代码 |
+| `sqlv_history_search` | 关键词 / 正则 / 时间范围 / 来源文件（默认当日，`allDates=true` 全量） | 落盘 SQL 命中摘要（时间戳、预览、来源位置、耗时、mapper 语句 id），新的在前、限量 |
+| `sqlv_schema_context` | `tables` 表名清单（可选 `dataSource`、`maxTables`，默认 8、上限 20） | 表列结构、类型与注释的紧凑上下文 |
+| `sqlv_explain` | `selectSql` 单条 SELECT（可选 `dataSource`；`dialect` 可省，按 URL 自动识别） | 按方言派发的 EXPLAIN 文本，附 notices 与 index hints |
+| `sqlv_check_sql` | `sql` | 静态写风险与类型核查结论 |
+| `sqlv_mapper_check` | mapper XML（`xmlSnippet` 或 `filePath`），可选 `simulate` | 契约核查；simulate 另做写风险与性能分析——静态校验器给不出的证据 |
+| `sqlv_rollback_plan` | `sql` 一条 INSERT / UPDATE / DELETE（可选 `primaryKeyColumns`） | 回滚预案——只产出不执行 |
+| `sqlv_perf_advice` | `sql` | 21 条内置规则出建议，最多 30 条、超限按严重级裁剪保留高危 |
+| `sqlv_index_stats` | - | 索引统计（OpenIDEA 专有通道；IntelliJ 版恒 `unsupported`） |
 
-### 看库
+仅 `sqlv_index_stats` 占位返 `unsupported`，其余均为只读
 
-| 工具 | 输入 | 产出 |
-|------|------|------|
-| `sqlv_schema_context` | `tables` 表名清单（可选 `dataSource`、`maxTables`，默认最多 8 张、上限 20） | 数据源真实的表列结构、类型与注释，紧凑上下文 |
-| `sqlv_explain` | `selectSql` 单条 SELECT（可选 `dataSource`；`dialect` 可省略，按数据源 URL 自动识别） | 按方言派发的 EXPLAIN 执行计划文本，附驱动 notices 与 index hints 建议 |
+### 校验给置信度，这里给证据
 
-### 执行前把关
+插件里的校验给的是置信度——「可能有风险」「建议关注」。MCP 工具走另一条路：把渲染链产出的真实 SQL 交给 agent，不用猜，拿证据改代码。`sqlv_mapper_check` 即典型：除契约核查外还能对渲染产物做写风险与性能分析。
 
-| 工具 | 输入 | 产出 |
-|------|------|------|
-| `sqlv_check_sql` | `sql` 一条 SQL | 静态写风险与类型核查结论 |
-| `sqlv_mapper_check` | mapper XML（`xmlSnippet` 或 `filePath`），可选 `simulate` | mapper 契约核查；simulate 模式对渲染产物做写风险与性能分析——校验器给不出的证据形态 |
-| `sqlv_rollback_plan` | `sql` 一条 INSERT / UPDATE / DELETE（可选 `primaryKeyColumns`） | 回滚预案——只产出预案，不执行任何语句 |
-| `sqlv_perf_advice` | `sql` 一条 SQL | 按 21 条内置规则给性能建议，最多 30 条、超限按严重级别裁剪保留高危 |
-| `sqlv_index_stats` | - | 索引统计（OpenIDEA 版专有索引通道；IntelliJ 版恒返回 `unsupported`，不可当可用能力） |
-
-12 个工具中仅此项为占位返回 `unsupported`，其余均为实质只读。
-
-## 校验给置信度，这里给证据
-
-插件里的各类校验与提示，给出的是置信度评分——「可能有风险」「建议关注」。MCP 工具走的是另一条路：把渲染链真实产出的可执行 SQL 本体交给 agent，agent 不用猜，拿着证据改代码。
-
-比如 `sqlv_mapper_check` 除了静态契约核查，还能对渲染产物做写风险与性能分析——这是静态校验器产不出的实证形态。
-
-### 输出分档（省 AI 上下文）
-
-`sqlv_render_logs` 与 `sqlv_history_search` 支持一个可选的 `detail` 参数。不传时行为与原来完全一致——每条语句都带完整还原 SQL，历史契约不变；传 `detail=false` 拿到的是摘要档：一行头部加 160 字符的 SQL 预览，适合上下文预算紧张、只需要先看「有哪些」的场景。默认档不变意味着老会话里的调用不需要任何改动。
-
-## 统一 JSON 信封
-
-12 个工具的返回统一走 JSON 信封：成功时 `ok: true` 并带 `confidence` 与 `data`，失败时 `ok: false` 并带 `error`（小写契约码，旧大写码进 `aliases`）。入参名不变，`data.text` 逐字保留旧返回文本，旧调用方继续读它即可。
-
-::: details 信封示例、置信度与覆盖度自证
-成功响应：`{"ok":true,"confidence":"exact|partial|unresolved","data":{…,"text":"<旧返回文本逐字>"}}`。结构化字段与 `data.text` 并列在 `data` 中；`confidence` 只降不升——有未解析参数、渲染告警或降级信号时如实标 `partial` / `unresolved`，不会把 `partial` 抬回 `exact`。
-
-失败响应：`{"ok":false,"confidence":"unresolved","error":{"code","messageKey","detail","aliases"}}`。`messageKey` 为消息键、`detail` 为 agent 可读原因；不抛平台异常、不在 IDE 里弹框，agent 拿到就能自行决定重试还是换路。
-
-MCP 覆盖度自证字段 `checksExecuted` / `checksSkipped` 只接入 `sqlv_explain` 与 `sqlv_mapper_check` 的成功响应，落在原有正文末尾：前者列出实际执行的检查码，后者列出跳过的检查码及原因，让 agent 能判断这份结论覆盖了哪些环节。
-:::
-
-## 典型工作流
-
-<GifPlayer src="/demo/mcp-agent.gif" alt="AI Assistant 的 agent 经 IDE 内置 MCP 调用 sqlv_check_sql，面板出现调用卡并给出分析结论" />
-以「让 agent 查一条慢 SQL 的病根」为例，agent 会按需串起这些工具：
-
-1. `sqlv_render_sql` 按文件与行号拿到真实可执行 SQL（参数已回填，不是源码里的 `?` 占位）
-2. `sqlv_explain` 对这条 SELECT 拿执行计划——末尾如果命中全表扫描、filesort 之类模式，还会附 `index hints` 建议
-3. `sqlv_perf_advice` 按 21 条规则拿性能建议；`sqlv_schema_context` 顺带取回表的列注释与结构佐证
-4. 改完代码再用 `sqlv_render_sql` 复验渲染产物；写操作改动前可用 `sqlv_rollback_plan` 备好回滚预案
-
-每一步都是确定性输出：SQL 是渲染链的真实产物，计划是数据库真实返回，建议有规则出处——不掺杂「我觉得」。
-
-## 使用口径
+**输出分档**：`sqlv_render_logs` 与 `sqlv_history_search` 支持可选 `detail`——不传同原来（每条带完整 SQL）；`detail=false` 取摘要档：一行头部 + 160 字符预览。
 
 ::: details 使用口径（何时看：多数据源 / 路径 / 输出截断）
 
 | 工具 / 场景 | 口径 |
 |------------|------|
-| `sqlv_render_sql` | 一次渲染一条语句；同一位置有多个候选时取第一个并注明，多语句日志请交给 `sqlv_render_logs` |
-| 带 `filePath` 的三个工具（`sqlv_render_sql` / `sqlv_crud_sql` / `sqlv_mapper_check`） | 路径口径一致：项目相对路径（相对项目根，如 `src/main/resources/mapper/UserMapper.xml`）或项目内绝对路径都收；项目外路径与 `..` 上跳一律拒绝 |
-| `sqlv_schema_context` / `sqlv_explain` | 配置了多个数据源时显式指名 `dataSource`——目标数据源未在 Database 工具窗连接并内省时，同名表可能改从其他数据源解析；`sqlv_schema_context` 的成功输出首行会披露实际命中的数据源（`source: …`），未指名 `dataSource` 时标注 `auto-resolved` 并附 pin 提示，照提示重试即可锁定意图库 |
-| `sqlv_render_logs` / `sqlv_rollback_plan` / `sqlv_mapper_check` | 语句头会带上语句名（取自日志前导 `-- Name:` 注释），多语句输出一目了然 |
-| `sqlv_perf_advice` | 单条文案超长会被截断，避免无上限输出 |
+| `sqlv_render_sql` | 一次一条；同位置多候选取第一个并注明，多语句日志交 `sqlv_render_logs` |
+| 带 `filePath` 的三个工具（`sqlv_render_sql` / `sqlv_crud_sql` / `sqlv_mapper_check`） | 项目相对（如 `src/main/resources/mapper/UserMapper.xml`）或项目内绝对路径都收；项目外与 `..` 上跳拒 |
+| `sqlv_schema_context` / `sqlv_explain` | 多源时显式指名 `dataSource`——目标库未在 Database 窗连接内省时同名表可能从别处解析；成功输出首行披露命中源（`source: …`），未指名时标 `auto-resolved` 并附 pin 提示 |
+| `sqlv_render_logs` / `sqlv_rollback_plan` / `sqlv_mapper_check` | 语句头带语句名（取自日志前导 `-- Name:`） |
+| `sqlv_perf_advice` | 单条文案超长即截断，防无上限输出 |
 
 :::
 
-## 错误码
+## 统一 JSON 信封
 
-失败时 `error.code` 取下表小写契约码，第三列为 `aliases` 中的旧大写码：
+12 个工具统一走 JSON 信封：成功 `ok: true` 带 `confidence`（`exact` / `partial` / `unresolved`，只降不升）与 `data`；失败 `ok: false` 带 `error{code, messageKey, detail, aliases}`。入参名不变，`data.text` 逐字保留旧文本。
 
-| 小写契约码 | 含义 | 旧大写码（`aliases`） |
-|-----------|------|----------------------|
-| `mcp_read_only` | 语句本身是写操作——需要连库执行的入口只接受 SELECT，这是第一道结构判定 | `MCP_READ_ONLY` |
-| `sql_blocked` | 语句形态违规：多条语句、锁读（`FOR UPDATE` / `FOR SHARE`）、`SELECT … INTO`、解析失败（判不了就拒绝，不放行） | `SQL_BLOCKED` |
-| `invalid_argument` | 入参缺失或形态非法（路径给得不全、`line` 越界、方言名不认识等） | `INVALID_ARGUMENT` |
-| `datasource_not_found` | 数据源别名不匹配，或项目里还没有数据源；错误文本会列出可用的数据源名 | `DATASOURCE_NOT_FOUND` |
-| `datasource_unreachable` | 建连或执行失败（不可达、鉴权失败等） | `DATASOURCE_UNREACHABLE` |
-| `schema_not_available` | 表在所有数据源都取不到元数据（数据源未连接或内省未完成） | `SCHEMA_NOT_AVAILABLE` |
-| `dialect_unsupported` | 当前方言没有对应的 EXPLAIN 渲染 | `DIALECT_UNSUPPORTED` |
-| `source_not_found` | 给定位置找不到可识别的 SQL 源：不是语句行、路径在项目外、文件不存在，或该位置是插件尚未支持的模板格式 | `SOURCE_NOT_FOUND` |
-| `tool_disabled` | 该工具在设置页被禁用；外部会话即使记住工具名直接调用也会拿到这个码，不执行任何工具逻辑 | `TOOL_DISABLED` |
-| `project_not_ready` | 项目索引未完成或正在关闭，稍后重试 | `PROJECT_NOT_READY` |
-| `unsupported` | 本宿主不提供该工具 | `UNSUPPORTED` |
+::: details 信封示例与覆盖度自证（何时看：写对接代码或排查字段含义）
+
+```json
+{"ok":true,"confidence":"exact|partial|unresolved","data":{"…":"…","text":"<旧返回文本逐字>"}}
+{"ok":false,"confidence":"unresolved","error":{"code":"…","messageKey":"…","detail":"…","aliases":["…"]}}
+```
+
+**成功**：结构化字段与 `data.text` 并列在 `data`；`confidence` 只降不升——有未解析参数、渲染告警或降级即标 `partial` / `unresolved`。
+
+**失败**：`messageKey` 为消息键、`detail` 为 agent 可读原因；不抛平台异常、不弹框，由 agent 决定重试或换路。
+
+**覆盖度自证**：`checksExecuted` / `checksSkipped` 只接入 `sqlv_explain` 与 `sqlv_mapper_check` 的成功响应，落在正文末尾——前者列实际执行的检查码，后者列跳过项及原因。
+
+:::
+
+`error.code` 取小写契约码，`aliases` 同时带旧大写码（小写码的大写形式）。
+
+::: details 错误码（何时看：调用返回 ok:false）
+
+| 小写契约码 | 含义 |
+|-----------|------|
+| `mcp_read_only` | 语句是写操作——连库入口只收 SELECT |
+| `sql_blocked` | 形态违规：多语句、锁读（`FOR UPDATE` / `FOR SHARE`）、`SELECT … INTO`、解析失败即拒 |
+| `invalid_argument` | 入参缺失或非法（路径不全、`line` 越界、方言名不识） |
+| `datasource_not_found` | 别名不匹配或项目无数据源；错误文本列可用名 |
+| `datasource_unreachable` | 建连或执行失败（不可达、鉴权失败） |
+| `schema_not_available` | 各源都取不到该表元数据（未连接或内省未完成） |
+| `dialect_unsupported` | 当前方言无 EXPLAIN 渲染 |
+| `source_not_found` | 该位置无可用 SQL 源：非语句行、路径在项目外、文件不存在或模板未支持 |
+| `tool_disabled` | 工具在设置页被禁用；直接调用也拿到此码，不执行逻辑 |
+| `project_not_ready` | 索引未完成或项目正在关闭，稍后重试 |
+| `unsupported` | 本宿主不提供该工具 |
+
+:::
+
+## 典型工作流
+
+<GifPlayer src="/demo/mcp-agent.gif" alt="agent 经 IDE 内置 MCP 调用 sqlv_check_sql，面板出现调用卡并给出结论" />
+
+以「查一条慢 SQL 的病根」为例，agent 按需串起这些工具，每步都是确定性输出（SQL 是渲染链真实产物，计划由数据库真实返回，建议有规则出处）：
+
+1. `sqlv_render_sql` 按文件与行号拿可执行 SQL（参数已回填，不是源码里的 `?`）
+2. `sqlv_explain` 取执行计划——命中全表扫描、filesort 时附 `index hints`
+3. `sqlv_perf_advice` 按 21 条规则出建议；`sqlv_schema_context` 取回列注释与结构佐证
+4. 改完代码用 `sqlv_render_sql` 复验；写操作前用 `sqlv_rollback_plan` 备预案
 
 ## 使用前提
 
-- IDEA 2025.2 及以上：MCP Server 为平台内置，无需另装
-- IDEA 2024.3 ~ 2025.1 不支持此功能面（平台没有内置 MCP Server），插件其余功能不受影响
-- LightEdit 单文件模式下也注册 `sqlv_` 工具
-- 环境里没有 MCP Server 插件时零影响：插件的 MCP 注册整份不加载，其余功能照常
+- IDEA 2025.2+：MCP Server 平台内置
+- IDEA 2024.3 ~ 2025.1 不支持此功能面（平台无内置 MCP Server），其余功能照常
+- LightEdit 单文件模式也注册 `sqlv_` 工具
+- 无 MCP Server 插件时零影响：MCP 注册整份不加载
 
-### 版本兼容矩阵（何时看：想确认当前 IDE 上「设置页门控」是否生效）
+## 设置页门控
 
-平台过滤器扩展点在不同版本线上形态不同，插件按探测结果适配：
+<GifPlayer src="/demo/mcp.gif" alt="设置页「MCP 工具」子页：总开关整组置灰，停用单工具即时提示" />
+
+设置 → 「MCP 工具」子页：总开关整体启停 MCP 功能，12 个工具逐项启用 / 禁用，另有「全部启用」「全部禁用」。
+
+变更即时生效，无需重启 IDE：子页确定即广播，过滤 provider 当场热注册或热注销。禁用不只是「从清单消失」——共用入口每次调用前重核开关，记住工具名直接调用也返 `tool_disabled`。
+
+::: details 门控状态与探测白名单（何时看：状态行怎么看、平台契约再变形时）
+
+**状态行**：一行只读状态回答门控是否挂上——已生效 / 平台契约未识别 / 已关闭 / 无此能力 / 已熔断 / 尚未探测，不必翻日志。
+
+**探测策略**：契约再变形走白名单——出现未登记形态即整份不注册。
+
+**运行期兜底**：被调到未知方法时代理按返回类型给安全值并立刻摘掉自己；最坏是门控不生效，非服务不可用。
+
+**逃生**：可只关过滤注册，不卸载插件。
+
+:::
+
+::: details 与平台 MCP 开关的关系（何时看：关了插件开关 agent 仍见别的工具，或想彻底关闭 MCP 服务）
+
+**相互独立**：这里只管插件 12 个工具对 agent 是否可见，与 IDE「工具 → MCP 服务器」页的「启用 MCP 服务器」独立。
+
+**平台开关**：后者是平台内置 MCP 服务（`127.0.0.1:64342`）总开关，其他插件与平台工具都挂其下。
+
+**关插件开关**：不动平台开关——经 `mcpToolFilterProvider` 把 `sqlv_*` 摘掉，下次刷新或新会话生效。
+
+:::
+
+### 版本兼容
+
+平台过滤器扩展点各版本线形态不同，插件按探测结果适配。
+
+::: details 版本兼容矩阵（何时看：想确认当前 IDE 上门控是否生效）
 
 | IDEA 版本（实测 build） | 平台过滤器扩展点 | MCP 服务 | 设置页门控 |
 |---|---|---|---|
@@ -142,46 +164,25 @@ MCP 覆盖度自证字段 `checksExecuted` / `checksSkipped` 只接入 `sqlv_exp
 | 2026.1.x（261.24374 / 261.25134） | 有，`getFilters` 形态 | 正常 | 生效 |
 | 2026.2 / 2026.3（262.10968 / 263.7307） | 有，`applyFilters` 形态 | 正常 | 生效 |
 
-标「不生效」的版本上，插件注册的工具和其他工具一样正常可见可用，只是设置页里逐个关掉的工具不会从 agent 的工具清单里隐藏——那一代平台没有对应扩展点，不是插件故障。
+「不生效」的版本上插件工具照常可用，只是设置页关掉的工具不从 agent 清单隐藏——该代平台无对应扩展点，非插件故障。
+
+:::
 
 ::: warning IDEA 2026.1.x（261）升级提示
 插件 2026.10.29 及更早的版本在 IDEA 2026.1.x（261.22158 起）上会让**内置 MCP Server 对所有客户端不可用**：任何客户端连接都返回 500，其他插件注册的工具也一并消失，关掉插件里的 MCP 总开关同样无效（只能卸载插件）。升级到修复版即恢复，无需改任何配置。
 :::
 
-## 设置页门控
-
-<GifPlayer src="/demo/mcp.gif" alt="插件设置页「MCP 工具」子页门控：总开关整组置灰，单独停用 sqlv_rollback_plan 后横幅即时提示" />
-设置 → 「MCP 工具」子页提供门控区：
-
-- 总开关：整体启停插件的 MCP 功能
-- 12 个 MCP 工具逐项启用 / 禁用
-- 「全部启用」「全部禁用」快捷切换
-
-所有变更即时生效：下一次工具列表刷新或工具调用就按新配置走，无需重启 IDE；子页确定即广播，过滤 provider 当场热注册或热注销。
-
-::: details 门控状态与探测白名单（何时看：状态行怎么看、平台契约再变形时）
-设置页 MCP 区有一行只读状态直接回答门控是否挂上：已生效 / 平台契约未识别 / 已关闭 / 无此能力 / 已熔断 / 尚未探测，不用翻 `idea.log` 猜。平台过滤器契约若再变形，探测走的是白名单策略——出现任何未登记的方法形态就整份不注册；万一运行期仍被调到未知方法，代理先按返回类型给出安全值、并立刻把自己从平台扩展点摘掉，最坏结果是门控不生效而不是 MCP 服务不可用。需要逃生时还可以只关掉过滤注册、不卸载插件。
-:::
-
-禁用也不只是「从清单里消失」：所有工具共用的执行入口在每次调用前都会重新核对开关——外部会话即使记住了工具名直接调用，也会拿到 `tool_disabled` 错误，不会执行任何工具逻辑。
-
-::: details 与平台 MCP 开关的关系（何时看：关了插件开关 agent 仍能看到别的工具，或想彻底关闭 MCP 服务时）
-这里的开关只管插件的 12 个 MCP 工具对 agent 是否可见，与 IDE「工具 → MCP 服务器」页的「启用 MCP 服务器」相互独立——后者是平台内置 MCP 服务（127.0.0.1:64342）的总开关，其他插件与平台自带的工具都挂在同一个服务下。关掉插件开关不会动平台开关：插件经 `mcpToolFilterProvider` 把 `sqlv_*` 从 agent 的工具清单摘掉，下一次列表刷新或新会话即生效。
-:::
-
 ## 只读与安全
 
-所有可用工具均向 agent 显式声明只读、幂等、非破坏性，可以放心交给 agent 自动调用；此外还有三道防线：
+所有工具均向 agent 声明只读、幂等、非破坏性，可放心自动调用。三道防线：
 
-- 查询白名单：需要连库执行的入口只接受 SELECT——语句结构判定加关键字粗扫两道保险，判不了的一律拒绝而不是放行；判定前会剥离字符串字面量，避免字面量里的关键字造成误判
-- 全程零弹窗：MCP 调用链不会在 IDE 里弹任何对话框打断你——不合规的请求以错误消息返回给 agent，数据库建连也不会弹密码询问
-- 审计留痕：每次工具调用都会在 IDE 日志（idea.log）写一条 `[MCP-AUDIT]` 审计记录
+- **查询白名单**：连库入口只接受 SELECT——结构判定 + 关键字粗扫两道保险，判不了一律拒绝；判定前剥离字符串字面量防误判
+- **全程零弹窗**：调用链不在 IDE 弹任何对话框——不合规请求以错误消息回给 agent，建连不弹密码
+- **审计留痕**：每次调用在 idea.log 写一条 `[MCP-AUDIT]` 记录
 
-## 计划与建议类输出
+连库输出另带附加信息：
 
-涉及连接数据库的输出还带几类附加信息：
+- `sqlv_explain`：执行前清掉连接上残留的驱动消息，PostgreSQL 的 NOTICE / WARNING 以 `notices` 节随计划返回；末尾对高频低效模式（大表全表扫、filesort / temporary、PG Seq Scan）追加 `index hints`——只提示，不改不执行
+- 连库查询：查不存在的表名（AI 幻觉表名高频）时，负结果按数据源缓存 30 秒，不反复触发全库扫
 
-- `sqlv_explain`：执行前先清掉连接上残留的驱动消息，PostgreSQL 的 NOTICE / WARNING 等以 `notices` 节随计划返回；计划末尾对高频低效模式（大表全表扫描、filesort / temporary、PG Seq Scan 等）追加 `index hints` 建议——只提示，不改 SQL 也不执行
-- 连库查询：查询不存在的表名（AI 生成的幻觉表名是高频场景）时，负结果按数据源缓存 30 秒，长会话里同一个幻觉表名不会反复触发全库扫描
-
-> 对 MCP 工具有建议或遇到问题？[直达需求反馈池](/about/feedback?category=mcp)
+> 对 MCP 工具有建议或问题？[直达需求反馈池](/about/feedback?category=mcp)

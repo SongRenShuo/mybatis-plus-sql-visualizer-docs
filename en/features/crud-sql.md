@@ -11,11 +11,7 @@ Right-click an entity class or a database table to generate SELECT / INSERT / UP
 
 ## Trigger Method
 
-Three entry points — right-click and choose "Generate CRUD SQL":
-
-- **Entity class file**: right-click inside the editor (MyBatis-Plus annotated entities are detected automatically)
-- **Project-view entity node**: right-click the entity file in the Project tool window
-- **Database table node**: right-click a table node in the Database tool window (requires IntelliJ IDEA Ultimate; on Community only the entity-side entries are available)
+Right-click and choose "Generate CRUD SQL", three entry points: **entity class file** (right-click inside the editor; MP-annotated entities are detected automatically), **project-view entity node** (right-click the entity file in the Project tool window), **database table node** (right-click a table node in the Database tool window, requires Ultimate; on Community only the entity-side entries are available).
 
 ## Candidate Popup
 
@@ -23,8 +19,9 @@ Three entry points — right-click and choose "Generate CRUD SQL":
 
 A native popup lists the candidate statements first; picking one opens the preview:
 
-- Candidates appear in order: SELECT (full table), SELECT (by primary key), INSERT, UPDATE, DELETE; when the entity has an `@TableLogic` logic-delete column, the entity-side entry additionally offers a "DELETE (logic delete)" variant (generates `UPDATE t SET logic_col = 1 WHERE pk = ?`; the delete marker value defaults to 1 per MP `logic-delete-value`, and custom `@TableLogic(delval = ...)` values can be edited right in the preview)
-- Type to filter candidates by summary, Enter or double-click to select, ESC to close; each row renders on two lines — a bold summary plus a secondary monospace SQL line
+- Candidates appear in order: SELECT (full table), SELECT (by primary key), INSERT, UPDATE, DELETE
+- When the entity has an `@TableLogic` logic-delete column the entity-side entry adds a "DELETE (logic delete)" variant: generates `UPDATE t SET logic_col = 1 WHERE pk = ?`; the marker value defaults to 1 per MP `logic-delete-value`, and custom `@TableParam(delval=...)` values can be edited in the preview
+- Type to filter by summary, Enter or double-click to select, ESC to close; each row renders on two lines — a bold summary plus a secondary monospace SQL line
 - The table-node entry reads real columns from the table schema; the entity side resolves table name and column list from entity annotations
 
 ## Preview and Column Toggles
@@ -33,10 +30,17 @@ The selected statement opens in the existing SQL preview window, ready to edit, 
 
 - INSERT / UPDATE reuse the batch panel's per-column toggles: auto-increment primary keys are unchecked by default, matching MP runtime behavior
 - The `@Version` optimistic-lock column is appended to UPDATE's WHERE automatically, with `version = version + 1` at the end of SET
-- When the entity carries `@TableField(fill = …)`, the parameter panel offers "FieldFill safe simulation": those fill columns get a simulated-value input for INSERT / UPDATE; a value you type goes into the SQL (the normal input grays out), leaving it blank omits the column — your `MetaObjectHandler` is never executed
-- UPDATE / DELETE locate rows by primary key; tables without a primary key degrade the WHERE clause to a `1 = 0` placeholder, flagged as "no primary key recognized" in the candidate list to prevent accidental full-table statements
 - Logic-delete semantics travel with the "DELETE (logic delete)" variant, leaving the physical DELETE untouched
-- On SQL Server and DM (Dameng), generated INSERTs touching identity columns are wrapped in `SET IDENTITY_INSERT ... ON/OFF` automatically, so the statement replays directly; other dialects need no wrapping and the output is byte-for-byte unchanged (rollback snapshots carry the dialect and identity-column info too)
-- Parameter input rows follow a per-type contract: placeholder hints by category, a faint end-of-line warning when a number field gets non-numeric or a date field gets an unparseable input (a hint only, never a blocker), and mock values dispatched by category
+
+::: details Generation details (When to read: the table has no primary key, or you are on SQL Server / Dameng with identity columns)
+
+**FieldFill safe simulation**: when the entity carries `@TableField(fill = …)` the parameter panel offers "FieldFill safe simulation" — those fill columns get a simulated-value input for INSERT / UPDATE; a value you type goes into the SQL (the normal input grays out), leaving it blank omits the column, and your `MetaObjectHandler` is **never executed**.
+
+**Primary-key lookup**: UPDATE / DELETE locate rows by primary key; tables without one degrade the WHERE clause to a `1 = 0` placeholder, flagged as "no primary key recognized" in the candidate list to prevent accidental full-table statements.
+
+**Identity columns**: on SQL Server and DM (Dameng) generated INSERTs touching identity columns are wrapped in `SET IDENTITY_INSERT ... ON/OFF` automatically, so the statement replays directly; other dialects need no wrapping and the output is byte-for-byte unchanged (rollback snapshots carry the dialect and identity-column info too).
+
+**Parameter-row validation**: parameter input rows follow a per-type contract — placeholder hints by category, a faint end-of-line warning when a number field gets non-numeric or a date field gets an unparseable input (a hint only, never a blocker), and mock values dispatched by category.
+:::
 
 > Have a suggestion or hit an issue with CRUD SQL generation? [Go to the feedback pool](/en/about/feedback?category=other)

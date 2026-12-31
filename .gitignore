@@ -49,3 +49,9 @@ wrangler.toml
 # 发布侧已由 config.mts srcExclude 挡住，这里再挡住版本管理噪音
 tmp/
 .alma-snapshots
+
+# 可读性量化临时基线（本轮精简用，不入库）
+.local-readability-before.*
+.tmp-compress.py
+.tmp-metrics.py
+.tmp-*.py
