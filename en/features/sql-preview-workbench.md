@@ -40,6 +40,8 @@ The input is capped at 100,000 characters, the same limit MCP uses for fragments
 
 ## What you can do with the result
 
+<GifPlayer src="/demo/d2_sql_preview_workbench.gif" alt="Standalone SQL preview workbench: paste a SELECT with #{keyword} / #{status} into the input box, click Parse &amp; Preview and the parameter rows plus static performance advice appear below; Clear returns it to the empty state" />
+
 The top toolbar holds the input-side actions: Parse & Preview, Format, Clear, Open in Dialog, Load from File…. Once parsing succeeds, two output actions appear at the bottom:
 
 | Action | What it does |
