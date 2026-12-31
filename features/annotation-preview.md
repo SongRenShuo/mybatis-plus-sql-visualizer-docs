@@ -22,6 +22,8 @@ Java Mapper 接口中的 `@Select` / `@Update` / `@Delete` / `@Insert` 注解同
 
 ## 注解 SQL 当模版：`${ew.customSqlSegment}` 按调用处填充
 
+<GifPlayer src="/demo/d3_annotation_preview_template.gif" alt="注解 SQL 当模版：光标所在的 QueryWrapper 链下方就是 mapper.selectByAnnotationEw(qw) 调用，点链起始行左侧的 gutter 图标，预览弹窗给出注解骨架 SQL —— SELECT id, order_no, status FROM t_order t1 WHERE (order_no = ? AND status = 1)，三列取自注解而不是实体全列" />
+
 Mapper 方法把 Wrapper 片段拼进注解 SQL 时，注解本身只是个模版：
 
 ```java

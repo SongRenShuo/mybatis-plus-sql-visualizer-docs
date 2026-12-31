@@ -22,6 +22,8 @@ Gutter icon at the annotation line. Click to preview.
 
 ## Annotation SQL as a Template: `${ew.customSqlSegment}` Filled From the Call Site
 
+<GifPlayer src="/demo/d3_annotation_preview_template.gif" alt="Annotation SQL as a template: the QueryWrapper chain sits right above the mapper.selectByAnnotationEw(qw) call; clicking the gutter icon on the chain's first line opens the preview with the annotation skeleton — SELECT id, order_no, status FROM t_order t1 WHERE (order_no = ? AND status = 1), the three columns coming from the annotation rather than the full entity column list" />
+
 When a Mapper method splices a Wrapper fragment into annotation SQL, the annotation itself is only a template:
 
 ```java
