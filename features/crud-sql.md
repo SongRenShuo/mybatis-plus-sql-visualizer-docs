@@ -19,6 +19,8 @@ description: "根据实体类或表生成 INSERT 语句与完整 CRUD SQL——�
 
 ## 候选语句浮层
 
+<GifPlayer src="/demo/d4_crud_sql_candidates.gif" alt="CRUD SQL 候选语句浮层：在 User 实体类上右键 → 生成 CRUD SQL → 浮层列出六项候选（SELECT 全表 / SELECT 按主键 / INSERT / UPDATE / DELETE / DELETE 逻辑删除）→ 选 INSERT 进入预览 → 取消勾选 password 后 INSERT 列清单从 11 列收缩到 10 列" />
+
 触发后先弹原生浮层列出候选语句，再进入预览：
 
 - 候选按顺序列出：SELECT（全表）、SELECT（按主键）、INSERT、UPDATE、DELETE；实体含 `@TableLogic` 逻辑删除字段时，实体侧入口额外提供「DELETE（逻辑删除）」变体（生成 `UPDATE 表 SET 逻辑列 = 1 WHERE 主键 = ?`，删除标记值按 MP `logic-delete-value` 默认取 1，`@TableLogic(delval = ...)` 自定义值可在预览里直接改）

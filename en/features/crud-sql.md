@@ -19,6 +19,8 @@ Three entry points — right-click and choose "Generate CRUD SQL":
 
 ## Candidate Popup
 
+<GifPlayer src="/demo/d4_crud_sql_candidates.gif" alt="CRUD SQL candidate popup: right-click on the User entity → Generate CRUD SQL → the popup lists six candidates (SELECT full table / SELECT by primary key / INSERT / UPDATE / DELETE / DELETE logic delete) → picking INSERT opens the preview → unticking password shrinks the INSERT column list from 11 to 10" />
+
 A native popup lists the candidate statements first; picking one opens the preview:
 
 - Candidates appear in order: SELECT (full table), SELECT (by primary key), INSERT, UPDATE, DELETE; when the entity has an `@TableLogic` logic-delete column, the entity-side entry additionally offers a "DELETE (logic delete)" variant (generates `UPDATE t SET logic_col = 1 WHERE pk = ?`; the delete marker value defaults to 1 per MP `logic-delete-value`, and custom `@TableLogic(delval = ...)` values can be edited right in the preview)
