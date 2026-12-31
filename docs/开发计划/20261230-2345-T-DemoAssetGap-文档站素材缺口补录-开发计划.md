@@ -155,4 +155,40 @@
 
 ## 9. 实施记录
 
-（录制完成后回填：场景脚本路径、录制日期、三件套文件名与体积、抽帧核对读数、构建与部署读数）
+### 9.1 D1 `source-format` —— ✅ 已录制并落地（2026-12-31 08:0x–08:2x）
+
+**拆成两张录**：该页正文声称「能格式化的两种形态」，按形态各配一张，图数 == 形态数。
+
+| 项 | D1（注解串接） | D1b（mapper XML 语句体） |
+|---|---|---|
+| 场景脚本 | `record/scene_d1_source_format_annot.py` | `record/scene_d1b_source_format_xml.py` |
+| 靶子 | demo 仓 `src/test/java/cn/song/fr0068format/AnnoMessySqlMapper.java:26`（`selectOneLongLine`，一行压到底的 `@Select`） | demo 仓 `src/test/resources/fr0068/Fr0068MessyMapper.xml:17`（`insertOneLine`，挤在一行的 INSERT） |
+| 入口 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd> | 同左 |
+| 分镜 | 光标入 `@Select` 停 1.3s → 格式化（10 列逐列展开）→ <kbd>Ctrl</kbd>+<kbd>Z</kbd> | 光标入语句体停 1.3s → 格式化（拆 INSERT/INTO/VALUES 三行）→ <kbd>Ctrl</kbd>+<kbd>Z</kbd> |
+| 时长 | 10.1s | 9.8s |
+| **MP4** | **352KB** | **226KB** |
+| GIF | 735KB | 418KB |
+| WebP poster | 95KB | 89KB |
+| MP4/GIF | 0.48 | 0.54 |
+| PSNR | **inf**（转制无损） | **inf** |
+| loop seam diff | 0.03 | 0.28 |
+
+**成品**：`public/demo/d1_source_format_annot.{mp4,gif,webp}`、`public/demo/d1b_source_format_xml.{mp4,gif,webp}`，四件同名（`GifPlayer` 靠同名约定自动推导 mp4 与 poster）。
+
+**抽帧核对（首/中/末，逐帧目视）**：
+- D1：首帧第 26 行 SQL 全压一行、末尾被编辑器右缘截断（状态栏 `26:57`）；中帧格式化后 10 个列名逐列展开、`FROM/WHERE/AND/ORDER BY` 各占一行、`#{deptId}` 与 `%张%` 原样保留；末帧 <kbd>Ctrl</kbd>+<kbd>Z</kbd> 回到压扁态（状态栏仍 `26:57`）。
+- D1b：首帧第 17 行 INSERT 挤成一行（状态栏 `17:57`）；中帧拆成 `INSERT` / `INTO t_user (id, name, status, dept_id, email, created_at)` / `VALUES (#{id}, #{name}, …)` 三行、所有 `#{}` 逐字保留；末帧回退（状态栏仍 `17:57`）。
+- 两片全程**无通知浮层、无试用横幅、无气球、无 `IDE error occurred`**。
+
+**闸门核验**：`python gate_frame_scan.py perf/deliver/<片>.mp4` → 红字簇 **0/5 帧**；跳行弹窗项因 `templates/goto_dialog.png` 缺失报 **NOT RUN**（如实声明，未冒充通过；顺带修掉该脚本「缺模板即崩」的缺陷，见插件仓提交 `a925cf10a`）。
+
+**环境要点（本轮新增经验）**：IDE 窗口左移到 `x=140`（录制区 `(148,26,1354,974)`，右边界 1502）避开屏幕右下 Alma 通知区（该区从 `x=1504` 起）；目标行用 <kbd>Ctrl</kbd>+<kbd>F</kbd> 搜方法名定位到视口中上部 `y≈406`（<kbd>Ctrl</kbd>+<kbd>G</kbd> 会往文档塞杂散空行，不用）。
+
+### 9.2 待办（下一批）
+
+- **D2** `sql-preview-workbench`（零素材，86 行）：面板默认宽 438px 偏窄，需先拉宽再录；片段解析有 ~0.8s 静默（`SqlPreviewDialog` 400ms×2），不能急。
+- **D3** `annotation-preview` 调用处入口；**D4** `crud-sql` 候选浮层（可复用 `record/scene_r01_crudsql.py`）。
+
+### 9.3 部署读数
+
+待部署后回填（`npm run deploy` + 生产页核验）。
