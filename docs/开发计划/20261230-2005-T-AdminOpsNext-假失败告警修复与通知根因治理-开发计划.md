@@ -96,3 +96,17 @@
 **门禁**：`typecheck` / `typecheck:tests` / `lint` / `test` 120 files / 1373 tests 0 failed / `check:doc` 39 迁移 / `cd admin && npm run build` 16.86s 全绿；反向探针（告警去重、24h 合并窗口、批量采纳白名单、Gitee 兜底）摘除即红、还原全绿。
 
 **部署与线上复验**：Worker + 管理台 Pages 部署成功（c90ecc92）；admin Gitee 推 `003e55f`；线上 `#/ops` 背景 `rgb(245,245,245)` 亮色、采集源 6 路全绿（`0 FAILED`，Gitee 兜底生效）、超龄 >7 天 6 项上浮带催办；1440/1280/390 三视口 0 溢出，截图已发用户；公开载荷 §3.1 白名单与禁用词 0 命中不变。
+
+### §附 采集器心跳误报根治（2027-01-01 16:28–17:20 UTC+8）
+
+**报障**：用户收到「🚨 安全预警[中危] 采集器心跳中断」邮件（2027-01-01T08:25:18Z），说上报相关。
+
+**根因（实测时间线）**：`sys_alert_events` id 98 `reason=stale_report`、`last_report_at=2027-01-01T08:10:04.389Z`、`age_minutes=15`、`max_age_minutes=15`。采集器 08:10:04 上报 → 摘要无变化、按 15min 心跳 08:25:13 补报 → cron 08:25:16 读到 KV 旧值（最终一致 + 3s 传播差），算得 **15.2min > 阈值 15min** ⇒ 误判停摆。**告警阈值与采集器心跳间隔同为 15 分钟、零余量**，采集循环又是 300s(5min) 一轮 ⇒ 实际补报间隔落在 [15,20) 分钟，边界必然误报。采集器本身全程健康（PID 13140 自 2026-12-31 10:03 稳定运行、计划任务 LastTaskResult 0、lastReportedAt 持续刷新）。同类事件 id 95（2026-12-30 19:40:15）同形态。
+
+**修复（`93fe5f6`，Gitee）**：
+- `src/services/alert.ts`：`AI_COLLECTOR_MAX_AGE_MS` 15→**25** 分钟（15min 心跳 + 5min 循环 + 5min 余量），标题「超过 15 分钟」→「超过 25 分钟」。
+- `admin/src/views/Alerts.vue`：规则窗口「15 分钟」→「25 分钟」。
+- `src/index.ts` 注释同步。
+- `tests/admin-ops-next.test.ts`：心跳用例改用常量；新增**余量守卫**用例——断言 阈值 > 15min+5min，且 20 分钟龄的运行态必须 healthy、0 告警。
+
+**读数**：123 files 全绿、39 迁移、admin build 17.39s；反向探针把阈值改回 15min → `expected 900000 to be greater than 1200000` 恰红、还原绿。部署 Worker+Pages（Pages `b5cd9d99`）。**线上跨边界守望**：09:15:43 上报龄 15.0min（旧误报边界）时告警事件数仍为 2 未新增；09:16:48 心跳补报龄回 1.0min。误报事件 id 98 已标记 resolved（写审计）。
